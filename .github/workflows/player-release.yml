@@ -85,7 +85,11 @@ jobs:
           V="${{ steps.versao.outputs.version }}"
           git config user.name "vertice-bot"
           git config user.email "actions@github.com"
-          git add apps/player/package.json apps/panel/package.json package-lock.json apps/player/android/app/build.gradle
+          # Tudo o que o bump mexe (player, painel, instalador do servidor, lock e gradle). Se faltar um
+          # arquivo aqui, a alteração fica solta e o "git pull --rebase" abaixo para com erro 128 (foi o que
+          # derrubou a 0.3.9). A conferência logo abaixo avisa com clareza se o bump passar a mexer em outro.
+          git add apps/player/package.json apps/panel/package.json apps/installer/package.json package-lock.json apps/player/android/app/build.gradle
+          git diff --quiet || { echo "::error::O bump mexeu em arquivos fora da lista do git add:"; git diff --stat; exit 1; }
           git commit -m "chore(release): player v$V [skip release]"
           # Alguém deu push enquanto os testes rodavam: põe o commit da versão por cima.
           git pull --rebase origin main
