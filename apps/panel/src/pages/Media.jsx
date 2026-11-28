@@ -8,9 +8,9 @@ import { syncQrLink } from '@vertice/shared';
 import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Segmented, Modal } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { MediaSettings } from './MediaSettings.jsx';
+import { MEDIA_ACCEPT, mediaProblem, uploadMedia } from '../data/mediaUpload.js';
 
-const MAX_BYTES = 500 * 1024 * 1024;
-const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm';
+const ACCEPT = MEDIA_ACCEPT;
 const PICK = `${ACCEPT},application/pdf`;
 // pdf.js vem da CDN só quando alguém envia um PDF (o painel está online nessa hora).
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
@@ -44,39 +44,6 @@ async function pdfPages(file, onPage) {
     page.cleanup();
   }
   return { total, all: doc.numPages };
-}
-
-/** Lê dimensões/duração e gera um pôster (para vídeos) antes de subir. */
-async function inspect(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    if (file.type.startsWith('image/')) {
-      const img = await new Promise((res, rej) => {
-        const i = new Image();
-        i.onload = () => res(i);
-        i.onerror = rej;
-        i.src = url;
-      });
-      // GIF animado: guarda a duração de uma volta (0 = parado) para o tempo na tela sair sozinho.
-      const animSec = file.type === 'image/gif' ? gifAnimationSeconds(new Uint8Array(await file.arrayBuffer())) || 0 : null;
-      return { type: 'image', width: img.naturalWidth, height: img.naturalHeight, animSec };
-    }
-    const v = document.createElement('video');
-    v.muted = true;
-    v.preload = 'auto';
-    v.src = url;
-    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; });
-    v.currentTime = Math.min(1, (v.duration || 2) / 2);
-    await new Promise((res) => { v.onseeked = res; setTimeout(res, 1500); });
-    const c = document.createElement('canvas');
-    c.width = 480;
-    c.height = Math.round((480 * v.videoHeight) / (v.videoWidth || 16)) || 270;
-    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    const thumb = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.8));
-    return { type: 'video', width: v.videoWidth, height: v.videoHeight, durationSec: Math.round(v.duration * 10) / 10, thumb };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 export function Media() {
@@ -144,29 +111,9 @@ export function Media() {
       setUploads((u) => [...u, row]);
       const patch = (p) => setUploads((u) => u.map((x) => (x.id === row.id ? { ...x, ...p } : x)));
       try {
-        if (!ACCEPT.split(',').includes(file.type)) throw new Error('Formato não suportado. Use JPG, PNG, WEBP, GIF, MP4, WEBM ou PDF.');
-        if (file.size > MAX_BYTES) throw new Error('Arquivo acima de 500 MB.');
-        if (quota && file.size > budget) throw new Error('Sem espaço no plano. Exclua mídias ou amplie o plano.');
-        const meta = await inspect(file);
-        const id = api.newId(`${base}/media`);
-        const ext = (file.name.split('.').pop() || (meta.type === 'video' ? 'mp4' : 'jpg')).toLowerCase();
-        const storagePath = `${base}/media/${id}.${ext}`;
-        const { url } = await api.upload(storagePath, file, (p) => patch({ progress: p }));
-        let thumbUrl = meta.type === 'image' ? url : null;
-        let thumbPath = null;
-        if (meta.thumb) {
-          thumbPath = `${base}/media/${id}_thumb.jpg`;
-          thumbUrl = (await api.upload(thumbPath, new File([meta.thumb], 'thumb.jpg', { type: 'image/jpeg' }))).url;
-        }
-        await api.batch([
-          { op: 'set', path: `${base}/media/${id}`, data: {
-            name: file.name, type: meta.type, url, thumbUrl, ext, sizeBytes: file.size, storagePath, thumbPath,
-            width: meta.width, height: meta.height, durationSec: Number.isFinite(meta.durationSec) && meta.durationSec > 0 ? meta.durationSec : null,
-            ...(meta.animSec != null ? { animSec: meta.animSec } : {}),
-            createdAt: api.NOW, createdBy: member?.name || user?.email,
-          } },
-          { op: 'update', path: base, data: { storageUsedBytes: api.inc(file.size) } },
-        ]);
+        const problem = mediaProblem(file, quota ? budget : null);
+        if (problem) throw new Error(problem);
+        await uploadMedia({ base, file, actor: member?.name || user?.email, onProgress: (p) => patch({ progress: p }) });
         budget -= file.size;
         setUploads((u) => u.filter((x) => x.id !== row.id));
       } catch (e) {

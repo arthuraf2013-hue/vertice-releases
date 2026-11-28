@@ -31,6 +31,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
     validFrom: common(items, (m) => m.validFrom || ''),
     validTo: common(items, (m) => m.validTo || ''),
     advertiserId: common(items, (m) => m.advertiserId || ''),
+    notes: single?.notes || '',
     // Só numa mídia por vez: dias e horários e QR na tela.
     dpOn: !!normalizeDaypart(single?.daypart),
     dpDays: (normalizeDaypart(single?.daypart)?.days || [1, 2, 3, 4, 5]).map(String),
@@ -53,7 +54,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
   const DP = ['dpOn', 'dpDays', 'dpStart', 'dpEnd'];
   const QR = ['qrOn', 'qrKind', 'qrTarget', 'qrMessage', 'qrLabel', 'qrPos', 'qrSize'];
   const changedAny = (keys) => keys.some((k) => JSON.stringify(f[k]) !== JSON.stringify(initial[k]));
-  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId'].some(changed) || (single && (changedAny(DP) || changedAny(QR)));
+  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId', 'notes'].some(changed) || (single && (changedAny(DP) || changedAny(QR)));
   const qrDraft = { enabled: f.qrOn, kind: f.qrKind, target: f.qrTarget, message: f.qrMessage, label: f.qrLabel, position: f.qrPos, size: f.qrSize };
   const qrOk = !f.qrOn || !!normalizeMediaQr(qrDraft);
 
@@ -79,6 +80,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
       if (changed('validFrom')) p.validFrom = f.validFrom || null;
       if (changed('validTo')) p.validTo = f.validTo || null;
       if (changed('advertiserId')) p.advertiserId = f.advertiserId || null;
+      if (single && changed('notes')) p.notes = f.notes.trim().slice(0, 500) || null;
       if (single && changedAny(DP)) p.daypart = f.dpOn ? normalizeDaypart({ days: f.dpDays.map(Number), start: f.dpStart, end: f.dpEnd }) : null;
       if (single && changedAny(QR)) p.qr = { ...(single.qr || {}), ...qrDraft };
       return p;
@@ -147,6 +149,14 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
             <DateField label="Exibir até" value={f.validTo} onChange={(validTo) => set({ validTo })} />
           </div>
           <p className="vx-help">Fora dessas datas a mídia sai das TVs sozinha, em todas as playlists. Vazio = sem limite.</p>
+          {single && (
+            <label className="vx-field">
+              <span className="vx-label">Observações</span>
+              <textarea className="vx-input vx-textarea" rows={2} maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })}
+                placeholder="Ex.: só no caixa; pedido da gerente; trocar quando acabar o estoque" />
+              <span className="vx-help">Só para a equipe: não aparece na TV. A Vera preenche quando cadastra pelo chat.</span>
+            </label>
+          )}
           {single && (
             <div className="vx-mset-block">
               <Toggle label="Só em alguns dias e horários" help="Vale em todas as playlists. Fora disso, a TV pula esta mídia." checked={f.dpOn} onChange={(v) => set({ dpOn: v })} />

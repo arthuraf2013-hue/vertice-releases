@@ -790,3 +790,13 @@ test('sobreposição, tarefas agendadas e audiência: quem grava cada parte', as
   await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}`), { adPricing: { cpm: 20 } }));
   await assertFails(updateDoc(doc(as('editor'), `companies/${CID}`), { adPricing: { cpm: 1 } }));
 });
+
+test('Vera: cada pessoa grava o próprio progresso do acompanhamento; observações da mídia pelo editor', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), 'users/editor'), { companyId: CID }));
+  await assertSucceeds(updateDoc(doc(as('editor'), 'users/editor'), { vera: { [CID]: { logins: 2, lastAt: 1 } } }));
+  await assertFails(updateDoc(doc(as('viewer'), 'users/editor'), { vera: { [CID]: { dismissed: true } } }));
+  await env.withSecurityRulesDisabled(async (c) => setDoc(doc(c.firestore(), `companies/${CID}/media/mx`), { name: 'a.jpg', type: 'image' }));
+  await assertSucceeds(updateDoc(doc(as('editor'), `companies/${CID}/media/mx`), { notes: 'Só no caixa' }));
+  await assertFails(updateDoc(doc(as('viewer'), `companies/${CID}/media/mx`), { notes: 'x' }));
+});

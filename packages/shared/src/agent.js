@@ -21,7 +21,7 @@ import { healthIssue } from './health.js';
 import { ALERT_PRESETS, ALERT_THEMES, alertReach } from './signage.js';
 import { STUDIO_TEMPLATES, studioFields } from './studio.js';
 import { APP_THEMES, parsePrice, formatMoney } from './apps.js';
-import { normalizeDaypart, daypartLabel, normalizeMediaQr, QR_POSITIONS, QR_SIZES } from './manifest.js';
+import { normalizeDaypart, daypartLabel, normalizeMediaQr, QR_POSITIONS, QR_SIZES, mediaSeconds } from './manifest.js';
 
 export const ROLE_RANK = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 const rankOf = (r) => ROLE_RANK[r] ?? -1;
@@ -29,7 +29,7 @@ const rankOf = (r) => ROLE_RANK[r] ?? -1;
 /** Grupos de ações que o administrador liga ou desliga (Empresa › Assistente de IA). */
 export const AGENT_GROUPS = {
   telas: { label: 'Telas', desc: 'Reiniciar o player e pedir foto da tela.', minRole: 'admin' },
-  conteudo: { label: 'Conteúdo', desc: 'Programar mídia, dias e horários, QR na tela e criar artes no Estúdio.', minRole: 'editor' },
+  conteudo: { label: 'Conteúdo', desc: 'Cadastrar mídias (inclusive as anexadas no chat), montar blocos e grades, programar mídia, dias e horários, QR na tela e artes no Estúdio.', minRole: 'editor' },
   alerta: { label: 'Alerta urgente', desc: 'Mandar e encerrar alertas nas telas.', minRole: 'editor' },
   precos: { label: 'Preços', desc: 'Mudar preço e oferta nas tabelas do Price.', minRole: 'editor' },
 };
@@ -84,6 +84,61 @@ export const AGENT_TOOLS = [
     name: 'leituras_qr', title: 'Leituras do QR', group: null, minRole: 'viewer',
     description: 'Quantas pessoas leram o QR das mídias (total, por tela e por dia).',
     input_schema: { type: 'object', properties: { midia: { type: 'string', description: 'Nome da mídia (vazio = todas com QR).' } } },
+  },
+  {
+    name: 'situacao_cadastro', title: 'Conferir o cadastro', group: null, minRole: 'viewer',
+    description: 'Mostra o que já está cadastrado e o que falta para as TVs passarem a programação: mídias fora de qualquer bloco, blocos vazios ou fora das grades, grades em rascunho, telas sem grade e mídias vencidas. Use no começo do acompanhamento e sempre que for perguntar à pessoa os blocos ou grades que faltam.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'listar_blocos', title: 'Ver blocos', group: null, minRole: 'viewer',
+    description: 'Lista os blocos (playlists): as mídias de cada um, na ordem, o tempo total da volta e em quais grades ele entra.',
+    input_schema: { type: 'object', properties: { busca: { type: 'string', description: 'Parte do nome do bloco (vazio = todos).' } } },
+  },
+  {
+    name: 'listar_grades', title: 'Ver grades', group: null, minRole: 'viewer',
+    description: 'Lista as grades (programações): situação (publicada ou rascunho), em quais telas valem e qual bloco passa em cada dia e horário.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'cadastrar_midia', title: 'Cadastrar mídia', group: 'conteudo', minRole: 'editor',
+    description: 'Completa o cadastro de uma mídia que já está em Mídias (por exemplo, a que a pessoa acabou de anexar no chat): nome, tempo na tela, validade, dias e horários, anunciante e observações. Pergunte o que faltar antes de chamar. Uma chamada por mídia.',
+    input_schema: { type: 'object', properties: {
+      midia: { type: 'string', description: 'Nome atual da mídia (o nome do arquivo anexado) ou o id entre colchetes, ex.: [id:abc123].' },
+      nome: { type: 'string', description: 'Nome novo, claro para a pessoa (ex.: "Promoção pão francês - novembro").' },
+      duracao: { type: 'integer', minimum: 3, maximum: 600, description: 'Segundos na tela (só imagem; vídeo usa a própria duração).' },
+      validade_inicio: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Começa a passar em (AAAA-MM-DD).' },
+      validade_fim: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Para de passar depois de (AAAA-MM-DD).' },
+      dias: DAYS, inicio: TIME('Só passa a partir de HH:MM (opcional).'), fim: TIME('Só passa até HH:MM (opcional).'),
+      anunciante: { type: 'string', description: 'Nome do anunciante já cadastrado, se a mídia for de um anunciante.' },
+      observacoes: { type: 'string', maxLength: 500, description: 'Observações da pessoa sobre a mídia (para que serve, cuidados, quem pediu, onde deve passar).' },
+    }, required: ['midia'] },
+  },
+  {
+    name: 'montar_bloco', title: 'Montar bloco', group: 'conteudo', minRole: 'editor',
+    description: 'Cria um bloco (playlist) ou põe mídias num bloco que já existe, na ordem dada. Ex.: bloco "Café da manhã" com as mídias X e Y. Se o bloco não existir, ele é criado.',
+    input_schema: { type: 'object', properties: {
+      bloco: { type: 'string', description: 'Nome do bloco.' },
+      midias: { type: 'array', items: { type: 'string' }, description: 'Nomes das mídias (ou [id:...]), na ordem em que devem passar.' },
+      modo: { type: 'string', enum: ['adicionar', 'substituir'], description: 'adicionar = no fim do bloco (padrão); substituir = o bloco fica só com estas mídias.' },
+      duracao: { type: 'integer', minimum: 3, maximum: 600, description: 'Segundos de cada imagem neste bloco (opcional; sem isso vale o tempo da mídia).' },
+      observacoes: { type: 'string', maxLength: 500, description: 'Observações do bloco (para que serve, quando usar).' },
+    }, required: ['bloco'] },
+  },
+  {
+    name: 'montar_grade', title: 'Montar grade', group: 'conteudo', minRole: 'editor',
+    description: 'Cria ou muda uma grade (programação): qual bloco passa em cada dia e horário e em quais telas. Ex.: "Grade da loja": Café da manhã de segunda a sábado das 6h às 11h, Almoço das 11h às 15h, nas telas da unidade Centro. Publicada, as TVs passam a seguir na hora.',
+    input_schema: { type: 'object', properties: {
+      grade: { type: 'string', description: 'Nome da grade.' },
+      faixas: { type: 'array', description: 'Faixas de horário. Sem faixas = só o bloco padrão o dia todo.', items: { type: 'object', properties: {
+        bloco: { type: 'string' }, dias: DAYS, inicio: TIME('HH:MM'), fim: TIME('HH:MM (24:00 = fim do dia)'),
+      }, required: ['bloco', 'inicio', 'fim'] } },
+      bloco_padrao: { type: 'string', description: 'Bloco que passa nos horários sem faixa (opcional).' },
+      todas: { type: 'boolean', description: 'true = todas as telas da empresa.' },
+      unidade: { type: 'string' }, grupo: { type: 'string' }, telas: { type: 'array', items: { type: 'string' } },
+      modo: { type: 'string', enum: ['adicionar', 'substituir'], description: 'Se a grade já existe: adicionar faixas (padrão) ou substituir todas.' },
+      publicar: { type: 'boolean', description: 'false = deixa em rascunho. Padrão: publica.' },
+    }, required: ['grade'] },
   },
   {
     name: 'reiniciar_tela', title: 'Reiniciar tela', group: 'telas', minRole: 'admin',
@@ -268,9 +323,112 @@ const problemOf = (s, company, now) => {
   return { st, h, bad: st.key === 'offline' || st.key === 'warn' || st.key === 'idle' || !!h };
 };
 
+
+/* ---------------- Cadastro: mídias, blocos e grades ---------------- */
+
+const ID_REF = /^\[?id:([A-Za-z0-9_-]{1,64})\]?$/;
+/** Mídia pelo nome ou pela referência [id:...] (o que o chat usa para os anexos). */
+function mediaRef(media, q) {
+  const m = ID_REF.exec(String(q || '').trim());
+  if (m) {
+    const x = media.find((d) => d.id === m[1]);
+    if (!x) fail(`Não achei a mídia ${q}.`);
+    return x;
+  }
+  return one(media, q, 'a mídia');
+}
+const secText = (s) => (s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`);
+const slotText = (sl, plName) => `${daysText(cleanDays(sl.days).length ? cleanDays(sl.days) : [0, 1, 2, 3, 4, 5, 6])}, ${sl.start} às ${sl.end}: ${plName}`;
+const blockSeconds = (pl, byId) => (pl.items || []).reduce((t, it) => t + (Number(it.durationSec) || mediaSeconds(byId.get(it.mediaId)) || 0), 0);
+const scheduleReaches = (sc, s) => (sc.screenIds || []).includes(s.id) || (sc.groupIds || []).some((g) => (s.groupIds || []).includes(g));
+
+/** Telas de uma grade: todas, unidade, grupo ou telas. */
+function scheduleTargets(input, { screens, units, groups }) {
+  if (input.todas) return { screenIds: screens.map((s) => s.id), groupIds: [], where: 'todas as telas', count: screens.length };
+  if (input.unidade) {
+    const u = one(units, input.unidade, 'a unidade');
+    const list = screens.filter((s) => s.unitId === u.id);
+    return { screenIds: list.map((s) => s.id), groupIds: [], where: `as telas da unidade ${u.name}`, count: list.length };
+  }
+  if (input.grupo) {
+    const g = one(groups, input.grupo, 'o grupo');
+    return { screenIds: [], groupIds: [g.id], where: `o grupo ${g.name}`, count: screens.filter((s) => (s.groupIds || []).includes(g.id)).length };
+  }
+  if (input.telas?.length) {
+    const list = screensMatching(screens, input.telas, units);
+    return { screenIds: list.map((s) => s.id), groupIds: [], where: list.map(scrLabel).join(', '), count: list.length };
+  }
+  return null;
+}
+
 /* ---------------- Consultas ---------------- */
 
 const READERS = {
+
+  async situacao_cadastro(input, ctx) {
+    const { media, playlists, schedules, screens } = await load(ctx, 'media', 'playlists', 'schedules', 'screens');
+    const content = media.filter((m) => m.type !== 'app' || m.app?.kind === 'studio');
+    const inBlock = new Set(playlists.flatMap((p) => (p.items || []).map((i) => i.mediaId)));
+    const published = schedules.filter((x) => x.status === 'published');
+    const usedBlocks = new Set(schedules.flatMap((x) => [...(x.slots || []).map((sl) => sl.playlistId), x.fallbackPlaylistId].filter(Boolean)));
+    const today = new Date(ctx.now()).toISOString().slice(0, 10);
+    const loose = content.filter((m) => !inBlock.has(m.id));
+    const empty = playlists.filter((p) => !(p.items || []).length);
+    const unused = playlists.filter((p) => (p.items || []).length && !usedBlocks.has(p.id));
+    const drafts = schedules.filter((x) => x.status !== 'published');
+    const bare = screens.filter((s) => !published.some((x) => scheduleReaches(x, s)));
+    const expired = content.filter((m) => m.validTo && m.validTo < today);
+    const noNotes = content.filter((m) => !m.notes).length;
+    const lines = [
+      `Cadastro: ${content.length} mídias, ${playlists.length} blocos, ${schedules.length} grades (${published.length} publicadas), ${screens.length} telas.`,
+    ];
+    const missing = [];
+    if (!content.length) missing.push('Nenhuma mídia ainda: anexe imagens ou vídeos aqui no chat ou envie em Conteúdo › Mídias.');
+    if (loose.length) missing.push(`${loose.length} mídia(s) fora de qualquer bloco: ${loose.slice(0, 10).map((m) => m.name).join(', ')}${loose.length > 10 ? '…' : ''}.`);
+    if (content.length && !playlists.length) missing.push('Nenhum bloco ainda: um bloco é a sequência de mídias que a TV repete (ex.: Café da manhã, Almoço, Institucional).');
+    if (empty.length) missing.push(`Bloco(s) vazio(s): ${empty.map((p) => p.name).join(', ')}.`);
+    if (unused.length) missing.push(`Bloco(s) fora de qualquer grade: ${unused.map((p) => p.name).join(', ')}.`);
+    if (playlists.length && !schedules.length) missing.push('Nenhuma grade ainda: a grade diz qual bloco passa em cada dia e horário, e em quais telas.');
+    if (drafts.length) missing.push(`Grade(s) em rascunho (as TVs não seguem): ${drafts.map((x) => x.name).join(', ')}.`);
+    if (bare.length && screens.length) missing.push(`Tela(s) sem grade publicada: ${bare.slice(0, 10).map(scrLabel).join(', ')}.`);
+    if (!screens.length) missing.push('Nenhuma tela pareada ainda (Operação › Telas › Parear tela).');
+    if (expired.length) missing.push(`Mídia(s) vencida(s), que não passam mais: ${expired.slice(0, 8).map((m) => m.name).join(', ')}.`);
+    lines.push(missing.length ? `Falta:\n- ${missing.join('\n- ')}` : 'Nada faltando: as telas têm grade publicada e todas as mídias estão em blocos.');
+    if (content.length && noNotes) lines.push(`${noNotes} mídia(s) sem observações.`);
+    return {
+      text: lines.join('\n'),
+      data: { media: content.length, blocks: playlists.length, grids: schedules.length, published: published.length, screens: screens.length, loose: loose.length, missing: missing.length },
+    };
+  },
+
+  async listar_blocos(input, ctx) {
+    const { media, playlists, schedules } = await load(ctx, 'media', 'playlists', 'schedules');
+    const byId = new Map(media.map((m) => [m.id, m]));
+    let list = input.busca ? findByName(playlists, input.busca) : playlists;
+    if (!list.length) return { text: input.busca ? `Nenhum bloco com "${input.busca}".` : 'Nenhum bloco ainda.' };
+    list = list.slice(0, 20);
+    const lines = list.map((p) => {
+      const names = (p.items || []).map((i) => byId.get(i.mediaId)?.name || 'mídia apagada');
+      const grids = schedules.filter((x) => (x.slots || []).some((sl) => sl.playlistId === p.id) || x.fallbackPlaylistId === p.id).map((x) => x.name);
+      return `- ${p.name}: ${names.length} mídia(s), volta de ${secText(blockSeconds(p, byId))}${grids.length ? ` · nas grades ${grids.join(', ')}` : ' · fora de grade'}${names.length ? `\n  ${names.slice(0, 12).join(' → ')}${names.length > 12 ? ' …' : ''}` : ''}${p.notes ? `\n  Obs.: ${p.notes}` : ''}`;
+    });
+    return { text: lines.join('\n') };
+  },
+
+  async listar_grades(input, ctx) {
+    const { playlists, schedules, screens, groups } = await load(ctx, 'playlists', 'schedules', 'screens', 'groups');
+    if (!schedules.length) return { text: 'Nenhuma grade ainda.' };
+    const pl = (id) => playlists.find((p) => p.id === id)?.name || 'bloco apagado';
+    const lines = schedules.slice(0, 20).map((x) => {
+      const where = [
+        ...(x.groupIds || []).map((g) => `grupo ${groups.find((y) => y.id === g)?.name || '?'}`),
+        ...(x.screenIds || []).map((id) => screens.find((y) => y.id === id)?.name).filter(Boolean),
+      ];
+      const reach = screens.filter((s) => scheduleReaches(x, s)).length;
+      return `- ${x.name} (${x.status === 'published' ? 'publicada' : 'rascunho'}) · ${reach} tela(s)${where.length ? `: ${where.slice(0, 6).join(', ')}` : ''}\n${(x.slots || []).map((sl) => `  ${slotText(sl, pl(sl.playlistId))}`).join('\n') || '  sem faixas'}${x.fallbackPlaylistId ? `\n  Fora das faixas: ${pl(x.fallbackPlaylistId)}` : ''}`;
+    });
+    return { text: lines.join('\n') };
+  },
   async listar_telas(input, ctx) {
     const now = ctx.now();
     const { screens, units, company } = await load(ctx, 'screens', 'units', 'company');
@@ -320,6 +478,7 @@ const READERS = {
         m.validFrom || m.validTo ? `válida ${m.validFrom || '…'} a ${m.validTo || '…'}` : null,
         normalizeDaypart(m.daypart) ? daypartLabel(m.daypart) : null,
         normalizeMediaQr(m.qr) ? 'com QR' : null,
+        m.notes ? `obs.: ${String(m.notes).slice(0, 80)}` : null,
       ].filter(Boolean);
       return `- ${m.name} (${kind(m)})${extra.length ? ` · ${extra.join(' · ')}` : ''}`;
     });
@@ -378,6 +537,115 @@ const daysText = (days) => {
 const cleanDays = (d) => [...new Set((Array.isArray(d) ? d : []).map(Number).filter((x) => x >= 0 && x <= 6))].sort();
 
 const PLANNERS = {
+
+  async cadastrar_midia(input, ctx) {
+    const { media, advertisers } = await load(ctx, 'media', 'advertisers');
+    const m = mediaRef(media, input.midia);
+    const patch = {};
+    const details = [];
+    if (input.nome && input.nome.trim() && input.nome.trim() !== m.name) { patch.name = input.nome.trim().slice(0, 120); details.push(`Nome: ${patch.name}`); }
+    if (input.duracao) {
+      if (m.type !== 'image') details.push('Tempo na tela: vídeo usa a própria duração (ignorado).');
+      else { patch.defaultDurationSec = Math.max(3, Math.min(600, Math.round(input.duracao))); details.push(`Tempo na tela: ${patch.defaultDurationSec} s`); }
+    }
+    const date = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    if (input.validade_inicio !== undefined) { patch.validFrom = date(input.validade_inicio); details.push(`Começa a passar: ${patch.validFrom ? patch.validFrom.split('-').reverse().join('/') : 'já'}`); }
+    if (input.validade_fim !== undefined) { patch.validTo = date(input.validade_fim); details.push(`Para de passar depois de: ${patch.validTo ? patch.validTo.split('-').reverse().join('/') : 'sem data'}`); }
+    if (patch.validFrom && patch.validTo && patch.validFrom > patch.validTo) fail('A data de início é depois da data de fim.');
+    if (input.dias || input.inicio || input.fim) {
+      const days = cleanDays(input.dias);
+      const dp = normalizeDaypart({ days: days.length ? days : [0, 1, 2, 3, 4, 5, 6], start: hhmm(input.inicio, '00:00'), end: hhmm(input.fim, '24:00') });
+      patch.daypart = dp;
+      details.push(`Quando passa: ${daypartLabel(dp)}`);
+    }
+    if (input.anunciante) {
+      const a = one(advertisers, input.anunciante, 'o anunciante');
+      patch.advertiserId = a.id;
+      details.push(`Anunciante: ${a.name}`);
+    }
+    if (input.observacoes !== undefined) { patch.notes = String(input.observacoes || '').trim().slice(0, 500) || null; details.push(`Observações: ${patch.notes || '(sem)'}`); }
+    if (!Object.keys(patch).length) fail('Nada para mudar. Diga o nome, o tempo na tela, a validade, os horários ou as observações.');
+    return { summary: `Cadastrar a mídia "${m.name}"`, details, plan: { mediaId: m.id, name: patch.name || m.name, patch } };
+  },
+
+  async montar_bloco(input, ctx) {
+    const { media, playlists } = await load(ctx, 'media', 'playlists');
+    const name = String(input.bloco || '').trim().slice(0, 80);
+    if (!name) fail('Qual é o nome do bloco?');
+    const found = findByName(playlists, name);
+    const exact = found.find((p) => fold(p.name) === fold(name));
+    const pl = exact || (found.length === 1 ? found[0] : null);
+    if (!pl && found.length > 1) fail(`Achei mais de um bloco com "${name}": ${found.map((p) => p.name).join(', ')}. Qual deles?`);
+    const items = [];
+    for (const q of input.midias || []) {
+      const m = mediaRef(media, q);
+      items.push({ mediaId: m.id, name: m.name, ...(input.duracao && m.type === 'image' ? { durationSec: Math.max(3, Math.min(600, Math.round(input.duracao))) } : {}) });
+    }
+    if (!pl && !items.length) fail(`O bloco "${name}" ainda não existe. Quais mídias entram nele?`);
+    const replace = input.modo === 'substituir';
+    const before = pl?.items || [];
+    const next = [...(replace ? [] : before), ...items.map(({ name: _n, ...it }) => it)];
+    const byId = new Map(media.map((m) => [m.id, m]));
+    const total = blockSeconds({ items: next }, byId);
+    const details = [
+      items.length ? `${replace ? 'Fica só com' : 'Entram'}: ${items.map((i) => i.name).join(' → ')}` : null,
+      `${next.length} mídia(s), volta de ${secText(total)}.`,
+      input.observacoes ? `Observações: ${input.observacoes}` : null,
+      pl ? 'As telas com este bloco na grade recebem a mudança em segundos.' : 'Depois, ponha o bloco numa grade para as TVs passarem.',
+    ].filter(Boolean);
+    return {
+      summary: pl ? `${replace ? 'Refazer' : 'Atualizar'} o bloco "${pl.name}"` : `Criar o bloco "${name}"`,
+      details,
+      plan: { playlistId: pl?.id || null, name: pl?.name || name, items: next, notes: input.observacoes !== undefined ? String(input.observacoes || '').slice(0, 500) : undefined },
+    };
+  },
+
+  async montar_grade(input, ctx) {
+    const { playlists, schedules, screens, units, groups } = await load(ctx, 'playlists', 'schedules', 'screens', 'units', 'groups');
+    const name = String(input.grade || '').trim().slice(0, 80);
+    if (!name) fail('Qual é o nome da grade?');
+    const found = findByName(schedules, name);
+    const sc = found.find((x) => fold(x.name) === fold(name)) || (found.length === 1 ? found[0] : null);
+    if (!sc && found.length > 1) fail(`Achei mais de uma grade com "${name}": ${found.map((x) => x.name).join(', ')}. Qual delas?`);
+    const block = (q) => one(playlists, q, 'o bloco');
+    const slots = (input.faixas || []).map((f) => {
+      const p = block(f.bloco);
+      const days = cleanDays(f.dias);
+      const start = hhmm(f.inicio, null);
+      const end = hhmm(f.fim, null);
+      if (!start || !end) fail(`Diga o horário de início e de fim do bloco ${p.name}.`);
+      if (start === end) fail(`O início e o fim do bloco ${p.name} são iguais.`);
+      return { days: days.length ? days : [0, 1, 2, 3, 4, 5, 6], start, end, playlistId: p.id };
+    });
+    const fallback = input.bloco_padrao ? block(input.bloco_padrao) : null;
+    const tg = scheduleTargets(input, { screens, units, groups });
+    if (!sc && !tg) fail('Em quais telas a grade vale? Diga todas, a unidade, o grupo ou as telas.');
+    if (!sc && !slots.length && !fallback) fail('Quais blocos entram na grade, e em que dias e horários?');
+    if (tg && !tg.count) fail(`Não há telas em ${tg.where}.`);
+    const replace = input.modo === 'substituir';
+    const nextSlots = [...(replace || !sc ? [] : sc.slots || []), ...slots];
+    const publish = input.publicar !== false;
+    const pl = (id) => playlists.find((p) => p.id === id)?.name || '?';
+    // Faixas que se cruzam no mesmo dia: avisa (a TV toca a que começou por último).
+    const toM = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+    const clash = nextSlots.some((a, i) => nextSlots.some((b, j) => j > i && a.days.some((d) => b.days.includes(d)) && toM(a.start) < toM(b.end === '24:00' ? '23:59' : b.end) && toM(b.start) < toM(a.end === '24:00' ? '23:59' : a.end)));
+    const details = [
+      ...nextSlots.map((sl) => slotText(sl, pl(sl.playlistId))),
+      fallback ? `Fora das faixas: ${fallback.name}` : null,
+      tg ? `Telas: ${tg.where} (${tg.count}).` : null,
+      clash ? 'Atenção: há faixas que se cruzam no mesmo horário.' : null,
+      publish ? 'Publicada: as TVs passam a seguir em segundos.' : 'Fica em rascunho: as TVs não seguem até publicar.',
+    ].filter(Boolean);
+    return {
+      summary: sc ? `${replace ? 'Refazer' : 'Atualizar'} a grade "${sc.name}"` : `Criar a grade "${name}"`,
+      details,
+      plan: {
+        scheduleId: sc?.id || null, name: sc?.name || name, slots: nextSlots, publish,
+        fallbackPlaylistId: fallback ? fallback.id : sc?.fallbackPlaylistId || null,
+        ...(tg ? { screenIds: tg.screenIds, groupIds: tg.groupIds } : {}),
+      },
+    };
+  },
   async reiniciar_tela(input, ctx) {
     const now = ctx.now();
     const { screens, units, company } = await load(ctx, 'screens', 'units', 'company');
@@ -586,6 +854,34 @@ export async function planAgentAction(name, input, ctx, settings) {
 /* ---------------- Ações: executar ---------------- */
 
 const EXEC = {
+
+  async cadastrar_midia(p, ctx) {
+    await ctx.store.update(`companies/${ctx.cid}/media/${p.mediaId}`, { ...p.patch, updatedAt: ctx.NOW });
+    await ctx.rebuild(null);
+    return `Mídia "${p.name}" cadastrada. Ela fica em Conteúdo › Mídias.`;
+  },
+  async montar_bloco(p, ctx) {
+    const base = `companies/${ctx.cid}/playlists`;
+    const data = { items: p.items, updatedAt: ctx.NOW, ...(p.notes !== undefined ? { notes: p.notes || null } : {}) };
+    let id = p.playlistId;
+    if (id) await ctx.store.update(`${base}/${id}`, data);
+    else id = await ctx.store.add(base, { name: p.name, ...data, createdAt: ctx.NOW, createdBy: String(ctx.actor || 'Vera').slice(0, 60) });
+    await ctx.rebuild(null);
+    return { text: `Bloco "${p.name}" ${p.playlistId ? 'atualizado' : 'criado'} com ${p.items.length} mídia(s). Ele fica em Conteúdo › Playlists.`, playlistId: id };
+  },
+  async montar_grade(p, ctx) {
+    const base = `companies/${ctx.cid}/schedules`;
+    const data = {
+      name: p.name, slots: p.slots, fallbackPlaylistId: p.fallbackPlaylistId || null, updatedAt: ctx.NOW,
+      status: p.publish ? 'published' : 'draft', ...(p.publish ? { publishedAt: ctx.NOW } : {}),
+      ...(p.screenIds ? { screenIds: p.screenIds, groupIds: p.groupIds || [] } : {}),
+    };
+    let id = p.scheduleId;
+    if (id) await ctx.store.update(`${base}/${id}`, data);
+    else id = await ctx.store.add(base, { priority: 0, screenIds: [], groupIds: [], ...data, createdAt: ctx.NOW });
+    await ctx.rebuild(null);
+    return { text: `Grade "${p.name}" ${p.scheduleId ? 'atualizada' : 'criada'}${p.publish ? ' e publicada: as TVs já seguem' : ' em rascunho'}. Ela fica em Conteúdo › Programação.`, scheduleId: id };
+  },
   async reiniciar_tela(p, ctx) {
     const at = ctx.now();
     await ctx.store.batch(p.ids.map((id, i) => ({
@@ -699,7 +995,7 @@ export const AGENT_PERSONA = {
 };
 
 /** Instruções do assistente (o painel e o MCP usam as mesmas). */
-export function agentSystemPrompt({ companyName = '', userName = '', role = 'viewer', today = '', timezone = 'America/Recife', whatsapp = '' } = {}) {
+export function agentSystemPrompt({ companyName = '', userName = '', role = 'viewer', today = '', timezone = 'America/Recife', whatsapp = '', coaching = null } = {}) {
   return [
     `Você é a ${AGENT_PERSONA.name}, ${AGENT_PERSONA.role.toLowerCase()}, um sistema de digital signage (TVs com propaganda, preços e avisos) da Vetta Sistemas.`,
     `Empresa: ${companyName || 'não informada'}. Pessoa: ${userName || 'não informada'} (papel: ${role}). Hoje: ${today}. Fuso: ${timezone}.${whatsapp ? ` WhatsApp da empresa: ${whatsapp}.` : ''}`,
@@ -712,6 +1008,15 @@ export function agentSystemPrompt({ companyName = '', userName = '', role = 'vie
     'Quando uma tela estiver fora do ar ou com problema, diga o próximo passo: reiniciar pelo painel, conferir internet e energia da TV, ou chamar alguém no local.',
     'Depois de uma ação, confirme em uma frase o que mudou e onde ver no painel.',
     'Não trate de pagamentos, senhas, dados de outras empresas nem de assuntos fora do Vértice.',
+    'Vocabulário: mídia = cada imagem, vídeo ou peça que passa na TV; bloco = playlist, a sequência de mídias que a TV repete; grade = programação, que diz qual bloco passa em cada dia e horário e em quais telas. No painel, blocos ficam em Conteúdo › Playlists e grades em Conteúdo › Programação.',
+    'Anexos: quando a pessoa anexar arquivos no chat, eles já foram enviados para Mídias e chegam como [id:...] com nome, tipo e tamanho; das imagens você recebe uma miniatura. Olhe as miniaturas para sugerir um nome claro. Antes de cadastrar, pergunte em uma mensagem só o que faltar: para que serve, em qual bloco entra (ou se é um bloco novo), quanto tempo fica na tela (imagem), se tem validade ou horário e alguma observação. Depois use cadastrar_midia (uma por mídia), montar_bloco e, se faltar, montar_grade. Use as palavras da pessoa nas observações. Não invente preço, data ou validade.',
+    'Para saber o que falta (mídias fora de bloco, blocos fora de grade, telas sem grade), use situacao_cadastro e pergunte à pessoa os blocos e grades que faltam, um assunto por vez.',
+    ...(coaching ? [
+      `MODO ACOMPANHAMENTO: esta pessoa está nos primeiros acessos (entrada ${coaching.login} de ${coaching.max}). Você é a professora dela: ensine o Vértice fazendo junto, passo a passo, até as telas passarem a programação.`,
+      `Passos e situação agora: ${coaching.steps.map((x) => `${x.title} (${x.done ? 'feito' : 'falta'})`).join('; ')}.`,
+      'Em cada passo: explique em uma ou duas frases o que é e para que serve, faça junto com as ferramentas (ou peça o anexo) e diga onde aquilo fica no painel para ela conseguir fazer sozinha depois. Termine perguntando se segue para o próximo passo.',
+      'Se a pessoa disser que não quer ajuda agora ou mudar de assunto, respeite e responda o que ela pediu, sem insistir.',
+    ] : []),
   ].join('\n');
 }
 

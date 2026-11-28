@@ -25,6 +25,14 @@ function parseDays(t) {
 }
 const hour = (h) => `${String(Math.min(23, Number(h))).padStart(2, '0')}:00`;
 
+// Cadastro pelo chat na demonstração: guarda os anexos da última mensagem e encadeia as ferramentas
+// (uma por volta), como a IA de verdade faria.
+let attached = [];
+let queue = [];
+let lastBlock = 'Café da manhã';
+let attachNote = '';
+const baseName = (n) => n.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+
 export async function demoAgent({ messages }) {
   await new Promise((r) => setTimeout(r, 650));
   const last = messages[messages.length - 1];
@@ -32,14 +40,52 @@ export async function demoAgent({ messages }) {
   if (results.length) {
     const r = results[results.length - 1];
     const body = typeof r.content === 'string' ? r.content : (r.content || []).map((c) => c.text || '').join('\n');
-    if (/cancelou/i.test(body)) return text('Tudo bem, não mudei nada.');
-    if (r.is_error) return text(body);
+    if (/cancelou/i.test(body)) { queue = []; return text('Tudo bem, não mudei nada.'); }
+    if (r.is_error) { queue = []; return text(body); }
+    if (queue.length) { const [name, input] = queue.shift(); return call(name, input); }
+    if (/^Bloco ".+" (criado|atualizado)/.test(body)) return text(`${body}\n\nPróximo passo: pôr o bloco na grade, para as TVs passarem nos horários certos. Quer que eu inclua na \"Grade da semana\", de segunda a sábado das 6h às 11h?`);
+    if (/^Cadastro:/.test(body)) return text(`${body}\n\nQuer começar pelo que falta? Me diga o horário de cada bloco e eu monto a grade.`);
     if (/^\d+ de \d+ telas com problema/.test(body)) {
       return text(`${body}\n\nPara as que estão sem contato, confira se a TV está ligada e com internet. Se a imagem estiver parada, posso reiniciar o player pelo painel: é só pedir.`);
     }
     return text(body);
   }
-  const t = fold(typeof last.content === 'string' ? last.content : (last.content || []).map((b) => b.text || '').join(' '));
+  const raw = typeof last.content === 'string' ? last.content : (last.content || []).map((b) => b.text || '').join(' ');
+  const t = fold(raw);
+
+  // Anexos: pergunta o que falta para cadastrar.
+  if (/anexos ja enviados/.test(t)) {
+    attachNote = raw.split('\n\nAnexos')[0].replace(/^Anexei estes arquivos\. Me ajuda a cadastrar\?$/, '').trim();
+    attached = [...raw.matchAll(/\[id:([\w-]+)\] ([^(\n]+?) \(/g)].map((m) => ({ id: m[1], name: m[2].trim() }));
+    const list = attached.map((a) => a.name).join(', ');
+    return text(`Recebi ${attached.length === 1 ? 'o arquivo' : `${attached.length} arquivos`} (${list}) e já estão em Mídias. Para cadastrar do seu jeito, me conta:\n1. Para que ${attached.length === 1 ? 'serve' : 'servem'}? (vou usar para dar um nome claro)\n2. Em qual bloco entram: Café da manhã, Tarde e lanches, Sexta da pizza, Institucional ou um bloco novo?\n3. Quanto tempo cada imagem fica na tela?\n4. Tem data para sair do ar?\n5. Alguma observação para a equipe?`);
+  }
+  if (attached.length && /bloco|cafe|manha|tarde|institucional|segundos|ate \d/.test(t)) {
+    const dur = Number(/(\d{1,3})\s*(s|seg)/.exec(t)?.[1]) || 10;
+    const until = /ate (\d{1,2})\/(\d{1,2})/.exec(t);
+    const validTo = until ? `2026-${until[2].padStart(2, '0')}-${until[1].padStart(2, '0')}` : undefined;
+    const bloco = /cafe da manha/.test(t) ? 'Café da manhã' : /tarde/.test(t) ? 'Tarde e lanches' : /institucional/.test(t) ? 'Institucional' : (/bloco (?:novo )?(?:chamado )?"?([^",.]+)/.exec(raw)?.[1] || 'Novidades').trim();
+    const obs = (/obs(?:ervacao|ervação)?:?\s*(.+)$/i.exec(raw)?.[1] || '').trim();
+    const motivo = (/(?:são|sao|é|e) (?:a |as |o |os )?(.+)$/i.exec(attachNote)?.[1] || attachNote).trim();
+    lastBlock = bloco;
+    queue = [
+      ...attached.map((a, i) => ['cadastrar_midia', {
+        midia: `[id:${a.id}]`, nome: motivo ? `${motivo.charAt(0).toUpperCase()}${motivo.slice(1)}${attached.length > 1 ? ` ${i + 1}` : ''}` : baseName(a.name),
+        duracao: dur, ...(validTo ? { validade_fim: validTo } : {}), ...(obs ? { observacoes: obs } : {}),
+      }]),
+      ['montar_bloco', { bloco, midias: attached.map((a) => `[id:${a.id}]`) }],
+    ];
+    attached = [];
+    const [name, input] = queue.shift();
+    return call(name, input, 'Perfeito. Vou cadastrar uma por uma e depois pôr no bloco; confirme cada cartão.');
+  }
+  if (/cadastrar as minhas midias|ensina como funciona/.test(t)) {
+    return text('Mídia é cada imagem ou vídeo que passa na TV. O jeito mais rápido: clique no clipe aqui embaixo (ou arraste os arquivos para este chat). Eu envio para Mídias, pergunto para que serve cada uma, em qual bloco entra, o tempo na tela, a validade e as observações, e cadastro. Depois tudo fica em Conteúdo › Mídias, onde você também pode enviar direto.');
+  }
+  if (/montar os blocos|montar a grade|o que falta/.test(t)) return call('situacao_cadastro', {});
+  if (/grade da semana|das 6h as 11h|sim, inclu/.test(t)) {
+    return call('montar_grade', { grade: 'Grade da semana', todas: true, faixas: [{ bloco: lastBlock, dias: [1, 2, 3, 4, 5, 6], inicio: '06:00', fim: '11:00' }] });
+  }
 
   if (/fora do ar|offline|com problema|paradas?\b|sem sinal/.test(t)) return call('listar_telas', { filtro: 'com_problema' });
   if (/reinici|reinicie|recarreg/.test(t)) {

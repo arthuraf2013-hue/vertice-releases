@@ -1,16 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   agentToolsFor, toolSpec, isAgentAction, agentTool, runAgentRead, planAgentAction, execAgentAction,
   agentSystemPrompt, normalizeAgentSettings, AGENT_SUGGESTIONS, AGENT_PERSONA, AGENT_ROLE_INTRO, ROLE_LABEL,
+  coachSteps, coachActive, countLogin, normalizeCoach, coachGreeting, coachNext, VERA_COACH_LOGINS, formatBytes, formatDuration,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
 import { api } from '../data/api.js';
+import { useCol } from '../data/hooks.js';
 import { rebuildManifests } from '../data/manifests.js';
+import { MEDIA_ACCEPT, mediaProblem, uploadMedia, visionThumb } from '../data/mediaUpload.js';
 import { Icon } from './Icon.jsx';
 import { useGuide } from './SetupGuide.jsx';
 
-const MAX_STEPS = 8;
+const MAX_STEPS = 10;
+const MAX_FILES = 10;
+const MAX_VISION = 6; // miniaturas que a Vera "vê" por mensagem
+const loginKey = (uid, cid) => `vx-vera-entrada:${uid}:${cid}`;
+const pauseKey = (uid, cid) => `vx-vera-pausa:${uid}:${cid}`;
+const sessionFlag = (k, set) => {
+  try {
+    if (set) { sessionStorage.setItem(k, '1'); return true; }
+    return sessionStorage.getItem(k) === '1';
+  } catch { return false; }
+};
 
 /** Abre a Vera de qualquer lugar do painel (guia, cartões, ajuda). Com `text`, já manda o pedido. */
 export function openVera(text = '') {
@@ -25,8 +39,9 @@ const helloKey = (uid, cid) => `vx-vera-ola:${uid}:${cid}`;
  * login de quem pediu (as regras do Firestore conferem o papel de novo).
  */
 export function Assistant() {
-  const { company, companyId, member, user, role } = useSession();
+  const { company, companyId, member, user, role, profile, base, can } = useSession();
   const guide = useGuide();
+  const navigate = useNavigate();
   const settings = normalizeAgentSettings(company?.assistant);
   const [open, setOpen] = useState(false);
   const [hello, setHello] = useState(false); // balão de boas-vindas do perfil (primeira entrada)
@@ -37,6 +52,24 @@ export function Assistant() {
   const [input, setInput] = useState('');
   const [left, setLeft] = useState(null);
   const listRef = useRef(null);
+  const fileRef = useRef(null);
+  const [files, setFiles] = useState([]); // anexos: { key, name, size, progress, error, media, preview, b64 }
+  const [drag, setDrag] = useState(false);
+
+  // Acompanhamento dos primeiros acessos: lê o cadastro em tempo real para saber o passo.
+  const coachOn = !!(company && companyId && user?.uid);
+  const cMedia = useCol(coachOn ? `${base}/media` : null);
+  const cPlaylists = useCol(coachOn ? `${base}/playlists` : null);
+  const cSchedules = useCol(coachOn ? `${base}/schedules` : null);
+  const cScreens = useCol(coachOn ? `${base}/screens` : null);
+  const loaded = !!(cMedia && cPlaylists && cSchedules && cScreens && profile);
+  const steps = useMemo(() => coachSteps({ media: cMedia || [], playlists: cPlaylists || [], schedules: cSchedules || [], screens: cScreens || [] }), [cMedia, cPlaylists, cSchedules, cScreens]);
+  const coach = normalizeCoach(profile?.vera?.[companyId]);
+  const coaching = loaded && coachActive(coach, steps);
+  const [coachHidden, setCoachHidden] = useState(() => (user?.uid && companyId ? sessionFlag(pauseKey(user.uid, companyId)) : false));
+  const [coachSmall, setCoachSmall] = useState(false);
+  const saveCoach = (patch) => api.update(`users/${user.uid}`, { vera: { ...(profile?.vera || {}), [companyId]: { ...coach, ...patch } } }).catch(() => {});
+
   const tools = useMemo(() => agentToolsFor(role, settings).map(toolSpec), [role, company?.assistant]); // eslint-disable-line react-hooks/exhaustive-deps
   const actor = member?.name || user?.name || user?.email || '';
   const ctx = useMemo(() => ({
@@ -63,23 +96,67 @@ export function Assistant() {
   // Com o guia da primeira tela aberto, quem apresenta a Vera é o guia (sem dois balões ao mesmo tempo).
   const guideOn = !!(guide?.state?.active && !guide.state.min);
   useEffect(() => {
-    if (!user?.uid || !companyId || !settings.enabled || guideOn) return;
+    if (!user?.uid || !companyId || !settings.enabled || guideOn || !loaded || coaching) return;
     try {
       if (localStorage.getItem(helloKey(user.uid, companyId))) return;
       localStorage.setItem(helloKey(user.uid, companyId), String(Date.now()));
     } catch { return; }
     const t = setTimeout(() => setHello(true), 1500);
     return () => clearTimeout(t); // eslint-disable-line consistent-return
-  }, [user?.uid, companyId, settings.enabled, guideOn]);
+  }, [user?.uid, companyId, settings.enabled, guideOn, loaded, coaching]);
+
+  // Conta a entrada (uma por sessão do navegador).
+  const counted = useRef(false);
+  const [entry, setEntry] = useState(null); // estado do acompanhamento depois de contar esta entrada
+  useEffect(() => {
+    if (!loaded || counted.current || !settings.enabled) return;
+    counted.current = true;
+    const key = loginKey(user.uid, companyId);
+    let next = coach;
+    if (!sessionFlag(key)) {
+      sessionFlag(key, true);
+      next = countLogin(coach);
+      if (!coach.dismissed && !coach.doneAt && coach.logins <= VERA_COACH_LOGINS) saveCoach(next);
+    }
+    setEntry(next);
+  }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // No acompanhamento a Vera abre sozinha uma vez por sessão; se o guia da primeira tela estiver na
+  // frente, espera ele fechar ou minimizar (ele mesmo apresenta a Vera).
+  const autoOpened = useRef(false);
+  // O guia da primeira tela cuida de instalar e parear a TV; do cadastro de conteúdo em diante, a Vera assume.
+  const guideStep = guide?.progress?.next?.id || null;
+  const handOff = guideOn && ['media', 'playlist', 'publish'].includes(guideStep);
+  useEffect(() => {
+    if (!entry || autoOpened.current || (guideOn && !handOff) || !coachActive(entry, steps) || sessionFlag(pauseKey(user.uid, companyId))) return;
+    const t = setTimeout(() => {
+      autoOpened.current = true;
+      if (handOff) guide.stop();
+      setHello(false);
+      setOpen(true);
+      setView((v) => (v.length ? v : [{ k: 'coach-hi', who: 'bot', text: coachGreeting({ first: (actor || '').split(' ')[0], login: entry.logins, steps }) }]));
+    }, 1200);
+    return () => clearTimeout(t); // eslint-disable-line consistent-return
+  }, [entry, guideOn, handOff]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tudo cadastrado durante o acompanhamento: marca como concluído (a Vera para de abrir sozinha).
+  useEffect(() => {
+    if (loaded && coach.logins >= 1 && !coach.doneAt && !coach.dismissed && coach.logins <= VERA_COACH_LOGINS && steps.every((x) => x.done)) {
+      saveCoach({ doneAt: Date.now() });
+      setView((v) => (v.length ? [...v, { k: 'coach-done', who: 'tool', text: 'Primeiros passos concluídos: mídias, blocos e grade prontos, e as telas já seguem a programação.' }] : v));
+    }
+  }, [loaded, steps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!company || !settings.enabled) return null;
   const intro = AGENT_ROLE_INTRO[role] || AGENT_ROLE_INTRO.viewer;
   const first = actor ? actor.split(' ')[0] : '';
+  const canAttach = can('editor');
 
   const show = (item) => setView((v) => [...v, { k: `${Date.now()}-${Math.random()}`, ...item }]);
   const system = agentSystemPrompt({
     companyName: company.name, userName: actor, role, timezone: 'America/Recife', whatsapp: company.phone || '',
     today: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }),
+    coaching: coaching && !coachHidden ? { login: coach.logins, max: VERA_COACH_LOGINS, steps } : null,
   });
 
   /** Espera a pessoa confirmar ou cancelar o cartão da ação. */
@@ -88,7 +165,7 @@ export function Assistant() {
   async function converse(history) {
     let h = history;
     for (let step = 0; step < MAX_STEPS; step++) {
-      const r = await api.aiAgent(companyId, { system, tools, messages: h });
+      const r = await api.aiAgent(companyId, { system, tools, messages: lighten(h) });
       if (r.left != null) setLeft(r.left);
       const content = r.content || [];
       h = [...h, { role: 'assistant', content }];
@@ -130,12 +207,28 @@ export function Assistant() {
 
   async function send(textIn) {
     const t = String(textIn ?? input).trim();
-    if (!t || busy) return;
+    const ready = textIn == null ? files.filter((f) => f.media) : [];
+    if ((!t && !ready.length) || busy || uploading) return;
     setInput('');
-    show({ who: 'me', text: t });
+    if (ready.length) setFiles((fs) => fs.filter((f) => !f.media));
+    setCoachSmall(true);
+    show({ who: 'me', text: t || (ready.length === 1 ? 'Anexei um arquivo.' : `Anexei ${ready.length} arquivos.`), files: ready.map((f) => ({ key: f.key, name: f.name, preview: f.preview, type: f.media.type })) });
     setBusy(true);
     try {
-      await converse(trimHistory([...msgs, { role: 'user', content: t }]));
+      let content = t;
+      if (ready.length) {
+        const lines = ready.map((f) => {
+          const m = f.media;
+          const kind = m.type === 'video' ? `vídeo ${m.width}×${m.height}${m.durationSec ? `, ${formatDuration(m.durationSec)}` : ''}` : `imagem ${m.width}×${m.height}`;
+          return `- [id:${m.id}] ${m.name} (${kind}, ${formatBytes(m.sizeBytes)})`;
+        });
+        const head = t || 'Anexei estes arquivos. Me ajuda a cadastrar?';
+        content = [
+          { type: 'text', text: `${head}\n\nAnexos já enviados para Mídias:\n${lines.join('\n')}` },
+          ...ready.filter((f) => f.b64).slice(0, MAX_VISION).map((f) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: f.b64 } })),
+        ];
+      }
+      await converse(trimHistory([...msgs, { role: 'user', content }]));
     } catch (e) {
       show({ who: 'error', text: e.message || 'O assistente não respondeu agora.' });
     } finally {
@@ -143,8 +236,42 @@ export function Assistant() {
     }
   }
 
+  /** Anexos: envia para Mídias na hora (com barra de progresso) e deixa prontos para a próxima mensagem. */
+  async function addFiles(list) {
+    const all = [...(list || [])];
+    if (!all.length) return;
+    if (!canAttach) { show({ who: 'error', text: 'Anexar mídias é para editores e administradores.' }); return; }
+    const room = MAX_FILES - files.length;
+    const pick = all.slice(0, Math.max(0, room));
+    if (all.length > pick.length) show({ who: 'error', text: `Até ${MAX_FILES} arquivos por vez.` });
+    let budget = company.storageQuotaMB ? company.storageQuotaMB * 1048576 - (company.storageUsedBytes || 0) : null;
+    const rows = pick.map((file) => ({ key: `${Date.now()}-${Math.random()}`, file, name: file.name, size: file.size, progress: 0 }));
+    setFiles((fs) => [...fs, ...rows.map(({ file, ...r }) => r)]);
+    const patch = (key, p) => setFiles((fs) => fs.map((x) => (x.key === key ? { ...x, ...p } : x)));
+    for (const r of rows) {
+      const problem = mediaProblem(r.file, budget);
+      if (problem) { patch(r.key, { error: r.file.type === 'application/pdf' ? 'PDF: envie em Conteúdo › Mídias (vira uma página por imagem).' : problem }); continue; }
+      try {
+        const media = await uploadMedia({ base, file: r.file, actor, onProgress: (p) => patch(r.key, { progress: p }) });
+        if (budget != null) budget -= r.file.size;
+        const b64 = await visionThumb(r.file, media.meta);
+        const preview = b64 ? `data:image/jpeg;base64,${b64}` : media.thumbUrl || null;
+        const { meta, ...m } = media;
+        patch(r.key, { media: m, b64, preview, progress: 1 });
+      } catch (e) {
+        patch(r.key, { error: e.message || 'Não deu para enviar.' });
+      }
+    }
+  }
+  const uploading = files.some((f) => !f.media && !f.error);
+
   sendRef.current = send;
-  const reset = () => { setMsgs([]); setView([]); setPending(null); };
+  const reset = () => { setMsgs([]); setView([]); setPending(null); setFiles((fs) => fs.filter((f) => f.media)); };
+  const next = coachNext(steps);
+  const doneCount = steps.filter((x) => x.done).length;
+  const pauseCoach = () => { sessionFlag(pauseKey(user.uid, companyId), true); setCoachHidden(true); show({ who: 'tool', text: 'Acompanhamento pausado até a próxima entrada. É só me chamar se precisar.' }); };
+  const stopCoach = () => { saveCoach({ dismissed: true }); setCoachHidden(true); show({ who: 'tool', text: 'Combinado: não abro mais sozinha. Continuo aqui no botão "Fale com a Vera".' }); };
+  const showCoach = coaching && !coachHidden;
 
   return (
     <>
@@ -165,7 +292,11 @@ export function Assistant() {
         </button>
       )}
       {open && (
-        <section className="vx-va" aria-label={`${AGENT_PERSONA.name}, assistente de IA`}>
+        <section className={`vx-va ${drag ? 'is-drag' : ''}`} aria-label={`${AGENT_PERSONA.name}, assistente de IA`}
+          onDragOver={(e) => { if (canAttach && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDrag(true); } }}
+          onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }}
+          onDrop={(e) => { if (!canAttach) return; e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}>
+          {drag && <div className="vx-va-drop"><Icon name="upload" />Solte para enviar à Vera</div>}
           <header className="vx-va-head">
             <VeraAvatar size={38} />
             <div>
@@ -177,6 +308,11 @@ export function Assistant() {
               <button type="button" className="vx-va-icon" onClick={() => setOpen(false)} title="Fechar" aria-label="Fechar"><Icon name="x" /></button>
             </div>
           </header>
+          {showCoach && (
+            <CoachCard steps={steps} next={next} done={doneCount} login={coach.logins} small={coachSmall} onToggle={() => setCoachSmall((v) => !v)}
+              onDo={(st) => send(st.prompt)} onShow={(st) => navigate(st.path)} onAttach={canAttach ? () => fileRef.current?.click() : null}
+              onPause={pauseCoach} onStop={stopCoach} busy={busy} />
+          )}
           <div className="vx-va-list" ref={listRef}>
             {!view.length && (
               <div className="vx-va-empty">
@@ -193,16 +329,48 @@ export function Assistant() {
                 ? <div key={m.k} className="vx-va-tool"><Icon name="check" />{m.text}</div>
                 : m.who === 'bot'
                   ? <div key={m.k} className="vx-va-row"><VeraAvatar size={24} /><div className="vx-va-msg is-bot">{m.text}</div></div>
-                  : <div key={m.k} className={`vx-va-msg is-${m.who}`}>{m.text}</div>
+                  : (
+                    <div key={m.k} className={`vx-va-msg is-${m.who}`}>
+                      {m.files?.length > 0 && (
+                        <div className="vx-va-files">
+                          {m.files.map((f) => (
+                            <span key={f.key} className="vx-va-file" title={f.name}>
+                              {f.preview ? <img src={f.preview} alt="" /> : <Icon name={f.type === 'video' ? 'video' : 'image'} />}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {m.text}
+                    </div>
+                  )
             ))}
             {pending && <ConfirmCard plan={pending.plan} onAnswer={(ok) => pending.resolve(ok)} />}
             {busy && !pending && <div className="vx-va-row"><VeraAvatar size={24} /><div className="vx-va-typing" aria-label={`${AGENT_PERSONA.name} está pensando`}><i /><i /><i /></div></div>}
           </div>
+          {files.length > 0 && (
+            <div className="vx-va-attach" aria-label="Anexos">
+              {files.map((f) => (
+                <div key={f.key} className={`vx-va-chip ${f.error ? 'is-error' : f.media ? 'is-ok' : ''}`} title={f.error || f.name}>
+                  {f.preview ? <img src={f.preview} alt="" /> : <Icon name={f.error ? 'alert' : 'upload'} />}
+                  <span><b>{f.media?.name || f.name}</b><small>{f.error || (f.media ? `${formatBytes(f.size)} · em Mídias` : `Enviando ${Math.round((f.progress || 0) * 100)}%`)}</small></span>
+                  {!f.media && !f.error && <i className="vx-va-chip-bar" style={{ width: `${Math.round((f.progress || 0) * 100)}%` }} />}
+                  {(f.media || f.error) && <button type="button" className="vx-va-icon" aria-label={`Tirar ${f.name} desta mensagem`} onClick={() => setFiles((fs) => fs.filter((x) => x.key !== f.key))}><Icon name="x" /></button>}
+                </div>
+              ))}
+            </div>
+          )}
           <form className="vx-va-input" onSubmit={(e) => { e.preventDefault(); send(); }}>
-            <textarea rows={1} value={input} placeholder="Escreva sua dúvida ou pedido…" disabled={busy}
+            {canAttach && (
+              <>
+                <button type="button" className="vx-va-clip" onClick={() => fileRef.current?.click()} disabled={busy} aria-label="Anexar imagens ou vídeos" title="Anexar imagens ou vídeos (vão para Mídias)"><Icon name="upload" /></button>
+                <input ref={fileRef} type="file" multiple accept={MEDIA_ACCEPT} hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+              </>
+            )}
+            <textarea rows={1} value={input} placeholder={files.some((f) => f.media) ? 'Conte para que servem esses arquivos (ou só envie)…' : 'Escreva sua dúvida ou pedido…'} disabled={busy}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={(e) => { const fl = [...(e.clipboardData?.files || [])]; if (fl.length && canAttach) { e.preventDefault(); addFiles(fl); } }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-            <button type="submit" className="vx-va-send" disabled={busy || !input.trim()} aria-label="Enviar"><Icon name="send" /></button>
+            <button type="submit" className="vx-va-send" disabled={busy || uploading || (!input.trim() && !files.some((f) => f.media))} aria-label="Enviar"><Icon name="send" /></button>
           </form>
           <footer className="vx-va-foot">
             Você pede como {ROLE_LABEL[role] || role}: a {AGENT_PERSONA.name} só faz o que o seu papel permite.{left != null ? ` ${left} mensagens hoje.` : ''}
@@ -218,6 +386,69 @@ function trimHistory(h, max = 30) {
   if (h.length <= max) return h;
   const from = h.findIndex((m, i) => i >= h.length - max && m.role === 'user' && typeof m.content === 'string');
   return from >= 0 ? h.slice(from) : h.slice(-1);
+}
+
+/**
+ * As miniaturas das imagens só vão na mensagem em que foram anexadas: nas seguintes viram texto,
+ * para a conversa não ficar pesada (o servidor aceita até 400 KB).
+ */
+function lighten(h) {
+  const lastUser = h.map((m) => m.role).lastIndexOf('user');
+  return h.map((m, i) => (i !== lastUser && m.role === 'user' && Array.isArray(m.content) && m.content.some((b) => b.type === 'image')
+    ? { ...m, content: [...m.content.filter((b) => b.type !== 'image'), { type: 'text', text: '(miniaturas dos anexos enviadas antes)' }] }
+    : m));
+}
+
+/** Primeiros passos com a Vera: o que já está cadastrado e o próximo passo, com "fazer junto". */
+function CoachCard({ steps, next, done, login, small, onToggle, onDo, onShow, onAttach, onPause, onStop, busy }) {
+  const [confirmStop, setConfirmStop] = useState(false);
+  return (
+    <div className={`vx-va-coach ${small ? 'is-small' : ''}`}>
+      <button type="button" className="vx-va-coach-head" onClick={onToggle} aria-expanded={!small}>
+        <span><b>Primeiros passos</b><small>{done} de {steps.length} · entrada {Math.min(login, VERA_COACH_LOGINS)} de {VERA_COACH_LOGINS}</small></span>
+        <i className="vx-va-coach-bar"><i style={{ width: `${(done / steps.length) * 100}%` }} /></i>
+        <Icon name={small ? 'maximize' : 'minimize'} />
+      </button>
+      {!small && (
+        <>
+          <ol className="vx-va-steps">
+            {steps.map((st, i) => (
+              <li key={st.id} className={st.done ? 'is-done' : st === next ? 'is-now' : ''}>
+                <span className="vx-va-step-n">{st.done ? <Icon name="check" /> : i + 1}</span>
+                <div>
+                  <b>{st.title}</b>
+                  {st === next && (
+                    <>
+                      <p>{st.text}</p>
+                      <div className="vx-va-step-actions">
+                        {st.id === 'midias' && onAttach && <button type="button" className="vx-btn vx-btn-sm vx-btn-primary" onClick={onAttach} disabled={busy}><Icon name="upload" />Anexar arquivos</button>}
+                        <button type="button" className={`vx-btn vx-btn-sm ${st.id === 'midias' && onAttach ? '' : 'vx-btn-primary'}`} onClick={() => onDo(st)} disabled={busy}><Icon name="sparkles" />Fazer com a Vera</button>
+                        <button type="button" className="vx-btn vx-btn-sm" onClick={() => onShow(st)}>Onde fica: {st.page}</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="vx-va-coach-foot">
+            {confirmStop ? (
+              <>
+                <span>Parar o acompanhamento de vez?</span>
+                <button type="button" className="vx-btn vx-btn-sm" onClick={() => setConfirmStop(false)}>Não</button>
+                <button type="button" className="vx-btn vx-btn-sm vx-btn-primary" onClick={onStop}>Sim, parar</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="vx-link" onClick={onPause}>Agora não</button>
+                <button type="button" className="vx-link" onClick={() => setConfirmStop(true)}>Não preciso de ajuda</button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /** Cartão de confirmação de uma ação (com a prévia da peça, quando é arte do Estúdio). */

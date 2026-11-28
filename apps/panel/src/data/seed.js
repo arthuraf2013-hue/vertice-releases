@@ -21,8 +21,11 @@ ${unit ? `<text x="${20 + price.length * 19}" y="128" font-family="Manrope,sans-
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 
-export function seedDemo({ set }) {
+export function seedDemo({ set: put }) {
   const now = Date.now();
+  // ?inicio: empresa com as telas pareadas, mas sem mídias, blocos e grades (o começo do acompanhamento da Vera).
+  const fresh = typeof location !== 'undefined' && new URLSearchParams(location.search).has('inicio');
+  const set = (path, data) => (fresh && /\/(media|playlists|schedules|layouts|overlays|videoWalls|priceLists)\//.test(path) ? undefined : put(path, data));
   const c = 'companies/demo';
 
   set('users/demo-owner', { companyId: 'demo', name: 'Cristina Albuquerque', email: 'cristina@boamassa.com.br' });

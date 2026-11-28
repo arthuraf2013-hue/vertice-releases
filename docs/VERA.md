@@ -19,6 +19,49 @@
   - Ações em dois passos: a primeira chamada devolve o resumo e a ação só roda com `confirmado=true`. Tudo entra no registro de atividades.
 - **Demonstração:** sem chave de IA, `apps/panel/src/data/demoAgent.js` entende os pedidos de exemplo por palavras-chave e roda as ferramentas de verdade nos dados de exemplo.
 
+## Vera no cadastro: primeiros acessos e anexos
+
+**Acompanhamento nas 10 primeiras entradas.** Em cada empresa, nas 10 primeiras entradas de cada pessoa, a Vera abre sozinha e ensina o cadastro fazendo junto. O cartão "Primeiros passos" tem quatro etapas:
+1. Cadastrar as mídias.
+2. Montar os blocos (playlists).
+3. Montar a grade (programação).
+4. Conferir o que falta.
+
+**Como cada etapa funciona:**
+- O passo atual explica o que é aquilo, tem "Fazer com a Vera" (começa a conversa) e "Onde fica" (abre a página do painel), para a pessoa aprender a fazer sozinha.
+- Os passos ficam prontos sozinhos, porque a Vera lê as mídias, blocos e grades em tempo real.
+
+**Quando o acompanhamento para:**
+- **"Agora não":** pausa até a próxima entrada.
+- **"Não preciso de ajuda":** pede confirmação e para de vez. Sem essa interrupção, a Vera continua acompanhando a cada entrada até terminar.
+- **Tudo pronto:** com mídias, blocos e grade publicada, avisa a conclusão e não abre mais sozinha.
+- **Depois da 10ª entrada:** o acompanhamento acaba.
+- **Guia da primeira tela:** se o guia estiver na frente, ele cuida de instalar e parear a TV. Quando o próximo passo do guia é mídia, playlist ou publicar, ele passa a vez para a Vera.
+
+**Onde fica gravado:** `users/{uid}.vera[empresa] = { logins, dismissed, doneAt, lastAt }` (`packages/shared/src/coach.js`). A entrada conta uma vez por sessão do navegador.
+
+**Anexos no chat** (editores e administradores):
+- Clipe, arrastar para o chat ou colar. Até 10 imagens ou vídeos por vez; PDF continua em Mídias.
+- Os arquivos sobem na hora para Mídias, com barra de progresso, e conferem formato, tamanho e espaço do plano. É o mesmo envio da página Mídias (`data/mediaUpload.js`).
+- A Vera recebe cada anexo como `[id:...]` com nome, tipo, tamanho e duração, mais uma miniatura de até 512 px das imagens (e do quadro dos vídeos). Assim ela sugere um nome claro.
+- As miniaturas só vão na mensagem do anexo; nas seguintes viram texto, para a conversa não passar de 400 KB.
+
+**Como a Vera cadastra:** antes de cadastrar, pergunta numa mensagem só o que falta:
+- para que serve cada arquivo;
+- em qual bloco entra, ou se é um bloco novo;
+- o tempo na tela;
+- validade ou horário;
+- observações.
+
+Depois usa as ferramentas, cada uma com o cartão de confirmação:
+- `cadastrar_midia`: nome, tempo na tela, validade, dias e horários, anunciante e **observações** (campo novo em Mídias › Ajustar, só para a equipe);
+- `montar_bloco`: cria ou completa o bloco, com observações do bloco;
+- `montar_grade`: faixas por dia e horário, bloco padrão, telas, unidade ou grupo, publicar ou rascunho. Avisa quando há faixas que se cruzam.
+
+Consultas novas: `situacao_cadastro` (o que falta: mídias fora de bloco, blocos fora de grade, grades em rascunho, telas sem grade, mídias vencidas), `listar_blocos` e `listar_grades`. Funcionam também pelo MCP (ChatGPT e Claude).
+
+**Vocabulário que a Vera usa com o cliente:** mídia, bloco (playlist) e grade (programação).
+
 ## Emergência
 
 - Modelos: Evacuação, Incêndio, Criança perdida, Aviso importante (e Loja fechando e Sem sistema).
@@ -66,8 +109,14 @@
   - shared: 26 novos (saúde da tela, energia, dias e horários, QR, emergência, ferramentas da Vera);
   - worker: 6 do MCP e da tela parada.
 - `npm run test:rules`: 4 novos (diagnóstico e uptime da TV, histórico da emergência, `qrLinks`, `aiTokens`).
+- Cadastro com a Vera:
+  - `vera-cadastro.test.js` (8): passos e janela das 10 entradas, modo acompanhamento nas instruções, situação do cadastro, cadastro da mídia anexada pelo id (observações, anunciante, validade), bloco novo e existente, grade nas telas da unidade com aviso de faixas cruzadas, permissão do visualizador;
+  - regras: progresso do acompanhamento no próprio `users/{uid}` e observações da mídia pelo editor.
 
 ## O que não foi testado de verdade
+
+- A Vera do cadastro com a IA real: o modo demonstração simula as respostas; as ferramentas e as regras foram testadas.
+
 
 - A Vera com a IA de verdade: sem chave no ambiente de teste. A conversa e as ferramentas foram testadas com o roteiro da demonstração e com testes unitários.
 - Conector MCP dentro do ChatGPT e do Claude: o protocolo foi testado chamando o servidor direto.
