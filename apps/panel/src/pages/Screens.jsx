@@ -5,6 +5,7 @@ import {
   normalizePairingCode, isValidPairingCode, PAIRING_KIND, formatDateTime, timeAgo,
   screenDisplay, orientationOf, CALIBRATION_MS,
   HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneSummary, CLONE_LISTS,
+  normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN,
 } from '@vertice/shared';
 import { useSession, useUnitFilter } from '../session.jsx';
 import { useCol, useNow, useById } from '../data/hooks.js';
@@ -165,6 +166,26 @@ function PairModal({ open, onClose, onPaired }) {
   );
 }
 
+/** O que o aparelho informou sobre a tela inicial (launcher) e a permissão de sobrepor. */
+function LauncherInfo({ screen }) {
+  const h = screen.home;
+  const android = (screen.platform || '').toLowerCase().includes('android') || h?.kind === 'android';
+  if (!h) {
+    return <p className="vx-help">{android || !screen.platform
+      ? 'Tela inicial do aparelho: ainda sem informação (chega com o player 0.3.10). Para o botão início cair no player, use no menu do operador "Usar o Vértice como tela inicial".'
+      : ''}</p>;
+  }
+  if (h.kind === 'windows') {
+    return <p className="vx-help">{h.isDefault ? '✓ Abre sozinho quando o Windows liga.' : 'Atenção: o player não abre sozinho quando o Windows liga. No menu do operador: "Abrir junto com o Windows".'}</p>;
+  }
+  return (
+    <p className="vx-help">
+      {h.isDefault ? '✓ O Vértice é a tela inicial deste aparelho: o botão início cai direto no player.' : `Tela inicial do aparelho: ${h.name || 'nenhuma escolhida'}. No menu do operador da TV: "Usar o Vértice como tela inicial".`}
+      {h.overlay === false && ' Falta liberar "Sobrepor a outros apps" no aparelho: sem isso o Android não deixa o player voltar sozinho.'}
+    </p>
+  );
+}
+
 /* ---------- Configurar tela ---------- */
 function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose }) {
   const { base, companyId, units, can, company } = useSession();
@@ -177,6 +198,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
     hoursMode: screen.hoursMode === 'own' ? 'own' : 'client',
     hours: { ...HOURS_DEFAULTS, ...(screen.hours || {}), enabled: true },
     placement: screen.audienceSetup?.placement || 'interna',
+    stayFront: normalizeStayFront(screen.stayFront),
   }));
   const radios = [...(mediaById?.values?.() || [])].filter((m) => m.app?.kind === 'radio');
   const [calibUntil, setCalibUntil] = useState(() => Number(screen.calibrateUntil) || 0);
@@ -200,6 +222,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
         // Horário: o do cliente (unidade/empresa) ou o individual desta tela.
         hoursMode: f.hoursMode, hours: f.hoursMode === 'own' ? { ...f.hours } : (screen.hours || null),
         audienceSetup: { ...(screen.audienceSetup || {}), placement: f.placement },
+        stayFront: normalizeStayFront(f.stayFront),
       });
       await rebuildManifests(companyId, [screen.id]);
       toast('Tela atualizada. A TV recebe a mudança em segundos.');
@@ -303,6 +326,25 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
             ? `Agora: ${hoursSource(company, units.find((u) => u.id === f.unitId), null)}. Vale para o escurecer fora do expediente e para as tarefas agendadas.`
             : 'Só esta tela: por exemplo, a TV da vitrine que fica ligada depois que a loja fecha.'}</p>
           {f.hoursMode === 'own' && <HoursFields value={f.hours} onChange={(hours) => setF({ ...f, hours })} disabled={readOnly} />}
+        </div>
+
+        <div className="vx-subsection">
+          <h3 className="vx-subtitle"><Icon name="maximize" />Manter o player na frente</h3>
+          <Toggle label="Voltar sozinho para o player" checked={f.stayFront.on} disabled={readOnly}
+            onChange={(on) => setF({ ...f, stayFront: { ...f.stayFront, on } })}
+            help="Se alguém apertar o botão de início do controle, abrir outro app ou minimizar, o player volta para a tela. Vale para Android e Windows." />
+          {f.stayFront.on && (
+            <div className="vx-form-row">
+              <Select label="Volta depois de" value={String(f.stayFront.sec)} disabled={readOnly}
+                onChange={(e) => setF({ ...f, stayFront: { ...f.stayFront, sec: Number(e.target.value) } })}
+                options={STAY_FRONT_DELAYS.map((v) => ({ value: String(v), label: v < 60 ? `${v} segundos` : v === 60 ? '1 minuto' : `${v / 60} minutos` }))} />
+              <Field label="Exceções">
+                <div className="vx-help">Tarefas agendadas (TV ou app em horário) continuam tirando o player da frente. Abrir as configurações do aparelho pelo menu do operador (Wi-Fi, data) dá {STAY_FRONT_PAUSE_MIN} minutos livres. Na TV não tem como desligar: só aqui.</div>
+              </Field>
+            </div>
+          )}
+          <p className="vx-help">{stayFrontSummary(f.stayFront)}</p>
+          <LauncherInfo screen={screen} />
         </div>
 
         <div className="vx-subsection">

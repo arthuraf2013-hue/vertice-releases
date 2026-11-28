@@ -42,6 +42,8 @@ export const can = {
   otherLauncher: shell === 'android',
   screenshot: shell !== 'web',
   tasks: shell === 'android',
+  stayFront: shell !== 'web',
+  launcher: shell !== 'web',
 };
 
 export const host = {
@@ -67,6 +69,33 @@ export const host = {
   windowState: () => (shell === 'electron' ? desktop.janela() : Promise.resolve({ fullscreen: true, monitores: 1 })),
   onWindowState: (cb) => (shell === 'electron' && desktop.onJanela ? desktop.onJanela(cb) : () => {}),
   otherLauncher: () => (shell === 'android' ? Native.otherLauncher() : Promise.resolve(false)),
+  /**
+   * Tela inicial padrão. Android: o Vértice é o launcher (botão início e ligar caem no player)?
+   * Windows: abre junto com o Windows? → { isDefault, currentName, canOverlay, kind } ou null.
+   */
+  async launcherState() {
+    try {
+      if (shell === 'electron') return (await desktop.launcher?.()) || null;
+      if (shell === 'android') return { ...(await Native.launcherState()), kind: 'android' };
+    } catch { /* APK antigo */ }
+    return null;
+  },
+  async makeDefaultLauncher() {
+    if (shell === 'electron') return (await desktop.makeDefaultLauncher?.()) ?? false;
+    if (shell === 'android') {
+      try { return (await Native.makeDefaultLauncher()).opened; } catch { return Native.otherLauncher().then(() => true); }
+    }
+    return false;
+  },
+  /** Voltar sozinho para a frente: { on, sec }. APK antigo (sem o método) ou navegador: ignora. */
+  async setStayFront(cfg) {
+    const v = { on: !!cfg?.on, sec: Number(cfg?.sec) || 30 };
+    try {
+      if (shell === 'electron') return (await desktop.stayFront?.(v)) ?? false;
+      if (shell === 'android') return (await Native.setStayFront(v))?.ok ?? true;
+    } catch { /* aparelho sem suporte */ }
+    return false;
+  },
   openSettings(chave) {
     if (shell === 'electron') return desktop.settings(chave);
     if (shell === 'android') return Native.openSettings({ screen: chave });

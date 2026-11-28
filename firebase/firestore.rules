@@ -449,11 +449,12 @@ service cloud.firestore {
         // A TV só atualiza o próprio sinal de vida, com o horário do servidor.
         allow update: if hasRole(cid, 'admin')
           || (isScreen(cid, sid)
-              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health', 'away', 'apps'])
+              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health', 'away', 'apps', 'home'])
               && request.resource.data.lastSeen == request.time
               // Períodos fora do player (tarefas agendadas) e apps do aparelho: listas curtas.
               && (!('away' in request.resource.data) || (request.resource.data.away is list && request.resource.data.away.size() <= 8))
-              && (!('apps' in request.resource.data) || (request.resource.data.apps is list && request.resource.data.apps.size() <= 150)));
+              && (!('apps' in request.resource.data) || (request.resource.data.apps is list && request.resource.data.apps.size() <= 150))
+              && (!('home' in request.resource.data) || request.resource.data.home == null || (request.resource.data.home is map && request.resource.data.home.size() <= 6)));
 
         // Controle remoto: o painel manda um comando (live/command); a TV responde com o
         // diagnóstico (live/diagnostics, com a resposta em "ack") e a foto da tela (live/screenshot).

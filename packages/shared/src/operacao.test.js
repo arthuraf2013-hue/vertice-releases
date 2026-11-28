@@ -211,3 +211,23 @@ describe('leituras do QR por tela', () => {
     expect(qrReadsByScreen(qr, 30, now)).toEqual({ s1: 6, s2: 7 });
   });
 });
+
+describe('manter o player na frente', () => {
+  it('normaliza: desligado por padrão, tempo só da lista', async () => {
+    const { normalizeStayFront, stayFrontSummary } = await import('./launcher.js');
+    expect(normalizeStayFront(undefined)).toEqual({ on: false, sec: 30 });
+    expect(normalizeStayFront(true)).toEqual({ on: true, sec: 30 });
+    expect(normalizeStayFront({ on: true, sec: 60 })).toEqual({ on: true, sec: 60 });
+    expect(normalizeStayFront({ on: true, sec: 7 })).toEqual({ on: true, sec: 30 });
+    expect(stayFrontSummary({ on: true, sec: 120 })).toMatch(/2 minutos/);
+    expect(stayFrontSummary(null)).toMatch(/Desligado/);
+  });
+  it('vai no manifesto e é copiado com a configuração da tela', async () => {
+    const { buildManifest } = await import('./manifest.js');
+    const { CLONE_FIELDS } = await import('./clone.js');
+    const m = buildManifest({ screen: { id: 's1', code: 'A', stayFront: { on: true, sec: 10 } }, schedules: [], playlists: [], media: [], company: {} });
+    expect(m.stayFront).toEqual({ on: true, sec: 10 });
+    expect(buildManifest({ screen: { id: 's2', code: 'B' }, schedules: [], playlists: [], media: [], company: {} }).stayFront.on).toBe(false);
+    expect(CLONE_FIELDS).toContain('stayFront');
+  });
+});

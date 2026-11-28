@@ -1,4 +1,4 @@
-# Sobreposição de tela, tarefas agendadas, cópia de configuração e audiência
+# Sobreposição de tela, tarefas agendadas, player na frente, cópia de configuração e audiência
 
 ## Sobreposição de tela (Conteúdo › Sobreposição)
 
@@ -109,6 +109,27 @@ O painel sugere uma faixa de ±20% para negociar.
 - O servidor guarda o entorno de cada ponto por 7 dias (não consulta o OpenStreetMap de novo à toa) e limita a 200 estimativas por dia por empresa (`AUDIENCE_DAILY_LIMIT`).
 - Overpass e Nominatim são serviços públicos com limite de uso. Para muitas telas, use `OVERPASS_URL` com um servidor próprio ou pago.
 - Sem `ANTHROPIC_API_KEY` no servidor de mídias, fica só o modelo base.
+
+## Manter o player na frente e tela inicial padrão (Telas › tela)
+
+**Manter o player na frente** é uma configuração de cada tela, ligada e desligada **só pelo painel**: na TV não tem botão para desligar. Ligada, se alguém apertar o botão de início do controle, abrir outro app ou minimizar, o player volta sozinho depois do tempo escolhido (10 s, 30 s, 1, 2 ou 5 min).
+
+- **Android:** um alarme reabre o player quando ele sai da frente (`StayFront.java`). Precisa de "Sobrepor a outros apps" liberado no aparelho; o painel avisa quando falta.
+- **Windows:** se a janela for minimizada, escondida ou perder o foco, volta por cima em N segundos.
+- **Exceções:**
+  - as tarefas agendadas (TV ou app em horário) continuam tirando o player da frente de propósito;
+  - abrir as configurações do aparelho pelo menu do operador (Wi-Fi, data) ou instalar uma atualização dá 15 minutos livres;
+  - "Abrir outra tela inicial" e "Fechar o player" não pausam: com a opção ligada, o player volta.
+- Vai no manifesto (`stayFront: { on, sec }`) e é copiado junto com a configuração da tela. A TV não consegue mudar o campo (regras).
+- Precisa do player 0.3.10 (APK 0.3.10 no Android; o conteúdo novo num APK antigo só ignora a opção).
+
+**Tela inicial padrão (launcher)**, no menu do operador do player:
+- **Android:** mostra se o Vértice é a tela inicial. O botão "Usar o Vértice como tela inicial" faz o pedido do jeito de cada versão:
+  - Android 10 ou mais novo: o pedido oficial de app de início;
+  - mais antigo, ou TV Box sem esse pedido: a tela "Tela inicial" das configurações;
+  - sem ela: um "Abrir com" de tela inicial (escolha Vértice Player › Sempre).
+- **Windows:** mostra se o player abre junto com o Windows e religa com um botão.
+- O aparelho informa no sinal de vida (`home`) e o painel mostra na tela: "O Vértice é a tela inicial" ou qual é a atual.
 
 ## Testes
 

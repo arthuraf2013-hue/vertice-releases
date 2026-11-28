@@ -9,7 +9,7 @@
  */
 
 /** Campos da tela que vão junto. Nome, código, pareamento, unidade e audiência ficam. */
-export const CLONE_FIELDS = ['groupIds', 'display', 'orientation', 'orderBoard', 'ambientMediaId', 'ambientVolume', 'mediaOverrides', 'hoursMode', 'hours'];
+export const CLONE_FIELDS = ['groupIds', 'display', 'orientation', 'orderBoard', 'ambientMediaId', 'ambientVolume', 'mediaOverrides', 'hoursMode', 'hours', 'stayFront'];
 
 /** Coleções da empresa que apontam telas pelo id: coleção → rótulo. */
 export const CLONE_LISTS = {

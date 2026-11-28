@@ -31,6 +31,11 @@ contextBridge.exposeInMainWorld('vxDesktop', {
   /** Abre uma tela de configurações do Windows (lista fechada no processo principal). */
   settings: (chave) => ipcRenderer.invoke('vx:settings', chave),
   storage: () => ipcRenderer.invoke('vx:storage'),
+  /** Manter o player na frente: { on, sec } (vem do painel). */
+  stayFront: (cfg) => ipcRenderer.invoke('vx:stay-front', cfg),
+  /** Abrir junto com o Windows: estado e religar. */
+  launcher: () => ipcRenderer.invoke('vx:launcher'),
+  makeDefaultLauncher: () => ipcRenderer.invoke('vx:launcher:set'),
   screenshot: () => ipcRenderer.invoke('vx:screenshot'),
   fetchText: (url) => ipcRenderer.invoke('vx:fetch-text', url),
   update: {

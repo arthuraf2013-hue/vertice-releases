@@ -287,10 +287,10 @@ export function Select({ label, help, options, className, ...rest }) {
     </Field>
   );
 }
-export function Toggle({ label, help, checked, onChange }) {
+export function Toggle({ label, help, checked, onChange, disabled }) {
   return (
     <label className="vx-toggle">
-      <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={!!checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="vx-toggle-track" aria-hidden><i /></span>
       <span><span className="vx-toggle-label">{label}</span>{help && <span className="vx-help">{help}</span>}</span>
     </label>

@@ -778,6 +778,9 @@ test('sobreposição, tarefas agendadas e audiência: quem grava cada parte', as
   // A TV manda os períodos fora do player e os apps do aparelho; listas grandes, não.
   await assertSucceeds(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), away: [{ f: 1, u: 2 }], apps: [{ pkg: 'com.google.android.youtube.tv', label: 'YouTube', home: false }] }));
   await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), away: Array.from({ length: 9 }, () => ({ f: 1, u: 2 })) }));
+  await assertSucceeds(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), home: { isDefault: true, kind: 'android', name: null, overlay: true, at: 1 } }));
+  await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), home: 'sim' }));
+  await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), stayFront: { on: false } }));
   await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), audience: { viewersDay: 1e6 } })); // a TV não mexe na audiência
   // Sobreposição: editor; tarefas: admin.
   await assertSucceeds(setDoc(doc(as('editor'), `companies/${CID}/overlays/o1`), { kind: 'ticker', text: 'Oferta' }));

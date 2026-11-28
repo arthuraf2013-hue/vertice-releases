@@ -109,6 +109,7 @@ function createWindow() {
     },
   });
   win.setMenu(null);
+  vigiarFrente(win);
   if (pos.maximized && !telaCheia) win.maximize();
   if (telaCheia) win.setAlwaysOnTop(true, 'screen-saver'); // por cima da barra de tarefas
   win.once('ready-to-show', () => {
@@ -256,11 +257,54 @@ ipcMain.handle('vx:app', (_e, acao) => {
   return true;
 });
 
+/* ---------- Manter o player na frente (configurado por tela no painel) ---------- */
+// Ligado: se alguém minimizar, clicar em outro programa ou esconder o player, ele volta em N segundos.
+// Só o painel liga e desliga. Abrir uma configuração do Windows pelo menu do operador dá 15 min livres.
+const frente = { on: false, sec: 30, pausaAte: 0, timer: null };
+function agendarVolta() {
+  clearTimeout(frente.timer);
+  if (!frente.on || Date.now() < frente.pausaAte || !win || win.isDestroyed()) return;
+  frente.timer = setTimeout(() => {
+    if (!frente.on || Date.now() < frente.pausaAte || !win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    // O Windows não deixa um programa roubar o foco: por cima um instante e depois o normal.
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.moveTop();
+    win.focus();
+    if (!telaCheia) setTimeout(() => win && !win.isDestroyed() && win.setAlwaysOnTop(false), 1500);
+  }, frente.sec * 1000);
+}
+function vigiarFrente(w) {
+  for (const ev of ['minimize', 'blur', 'hide']) w.on(ev, agendarVolta);
+  for (const ev of ['focus', 'restore', 'show']) w.on(ev, () => clearTimeout(frente.timer));
+}
+ipcMain.handle('vx:stay-front', (_e, cfg) => {
+  frente.on = !!cfg?.on;
+  frente.sec = Math.max(5, Math.min(600, Number(cfg?.sec) || 30));
+  if (!frente.on) clearTimeout(frente.timer);
+  else if (win && !win.isDestroyed() && (win.isMinimized() || !win.isVisible())) agendarVolta();
+  return true;
+});
+
+/* ---------- Abrir junto com o Windows (o "launcher" do PC) ---------- */
+ipcMain.handle('vx:launcher', () => {
+  if (!app.isPackaged || process.platform !== 'win32') return { isDefault: false, kind: 'windows', available: false };
+  return { isDefault: !!app.getLoginItemSettings().openAtLogin, kind: 'windows', available: true };
+});
+ipcMain.handle('vx:launcher:set', () => {
+  if (!app.isPackaged || process.platform !== 'win32') return false;
+  app.setLoginItemSettings({ openAtLogin: true, args: [] });
+  return !!app.getLoginItemSettings().openAtLogin;
+});
+
 ipcMain.handle('vx:janela', () => estadoJanela());
 
 ipcMain.handle('vx:settings', async (_e, chave) => {
   const alvo = CONFIG_WINDOWS[chave];
   if (!alvo) return false;
+  frente.pausaAte = Date.now() + 15 * 60_000;
+  clearTimeout(frente.timer);
   // As configurações abrem por cima: sai da tela cheia para a pessoa ver a janela.
   setTelaCheia(false);
   await shell.openExternal(alvo);

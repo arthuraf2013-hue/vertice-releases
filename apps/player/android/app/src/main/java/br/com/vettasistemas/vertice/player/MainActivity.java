@@ -73,13 +73,18 @@ public class MainActivity extends BridgeActivity {
         super.onStart();
         TaskScheduler.handedOff = false;
         OverlayWindow.hide();
+        StayFront.cancel(this);
     }
 
-    /** Uma tarefa abriu outro app: a sobreposição do painel fica por cima dele. */
+    /** Uma tarefa abriu outro app: a sobreposição do painel fica por cima dele. Outro motivo: volta sozinho. */
     @Override
     public void onStop() {
         super.onStop();
-        if (!isFinishing() && !isChangingConfigurations()) OverlayWindow.showIfHandedOff(this);
+        if (!isFinishing() && !isChangingConfigurations()) {
+            OverlayWindow.showIfHandedOff(this);
+            // Saiu da frente sem ser por tarefa agendada: volta sozinho, se a tela estiver configurada.
+            StayFront.arm(this);
+        }
     }
 
     @Override

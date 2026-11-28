@@ -207,3 +207,30 @@ export function awayWindows(tasks = [], hours = null, from = new Date(), horizon
 
 /** A TV está fora do player de propósito agora? (lido pelo serviço de alertas) */
 export const isAway = (screen, now = Date.now()) => (Array.isArray(screen?.away) ? screen.away : []).some((w) => w && w.f <= now && now < w.u);
+
+/* ---------------- Manter o player na frente ---------------- */
+
+/** Em quanto tempo o player volta para a frente depois que alguém sai dele (segundos). */
+export const STAY_FRONT_DELAYS = [10, 30, 60, 120, 300];
+/** Quem abre as configurações do aparelho pelo menu do operador (ou instala uma atualização) tem este tempo livre (minutos). */
+export const STAY_FRONT_PAUSE_MIN = 15;
+
+/**
+ * Configuração da tela: { on, sec }. Ligado, o player (Android e Windows) volta sozinho para a frente
+ * quando alguém aperta "início", abre outro app ou minimiza. Tarefas agendadas que tiram a TV do
+ * player de propósito (TV, app em horário) continuam valendo.
+ */
+export function normalizeStayFront(v) {
+  const on = v === true || v?.on === true;
+  const n = Number(v?.sec);
+  const sec = STAY_FRONT_DELAYS.includes(n) ? n : 30;
+  return { on, sec };
+}
+
+/** Texto curto para listas e para o painel. */
+export function stayFrontSummary(v) {
+  const s = normalizeStayFront(v);
+  if (!s.on) return 'Desligado: quem sair do player fica fora até abrir de novo.';
+  const t = s.sec < 60 ? `${s.sec} segundos` : s.sec === 60 ? '1 minuto' : `${s.sec / 60} minutos`;
+  return `Ligado: se alguém sair do player, ele volta sozinho em ${t}.`;
+}

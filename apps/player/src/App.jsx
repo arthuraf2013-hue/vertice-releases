@@ -97,6 +97,19 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   const away = !!handoffNow(manifest?.tasks || [], manifest?.hours || null, new Date(now));
   activeRef.current = !!(device && phase === 'paired' && manifest && open && !away && !alert && !state.licenseBlocked && config.mode !== 'full' && !empty && !manifest.screen?.pin);
   useEffect(() => { if (manifest) tasks?.refresh(); }, [manifest, tasks]);
+  // Manter o player na frente (configurado por tela no painel).
+  const stayKey = `${!!manifest?.stayFront?.on}:${manifest?.stayFront?.sec || 30}`;
+  useEffect(() => { if (manifest && can.stayFront) host.setStayFront(manifest.stayFront); }, [stayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Tela inicial padrão: confere ao abrir, a cada 10 min e quando o player volta para a frente.
+  useEffect(() => {
+    if (!device || phase !== 'paired' || !can.launcher) return undefined;
+    const check = () => host.launcherState().then((h) => h && device.setHome(h)).catch(() => {});
+    check();
+    const t = setInterval(check, 10 * 60_000);
+    const vis = () => { if (!document.hidden) check(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  }, [device, phase]);
   // Sobreposição: dentro do player e, no Android, por cima de outros apps quando ele sai da frente.
   const showOverlay = phase === 'paired' && !!manifest?.overlays?.length && !state.licenseBlocked && open && config.mode !== 'full';
   useAmbient(manifest?.ambient, { enabled: open && !alert && !state.licenseBlocked && phase !== 'pairing', duck: hasSound(nowItem), volume });

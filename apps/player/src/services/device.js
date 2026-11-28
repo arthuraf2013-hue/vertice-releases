@@ -345,6 +345,10 @@ export function createDevice(onChange) {
   let apps = [];
   let appsKey = '';
   let appsPending = false;
+  // Tela inicial do aparelho (o Vértice é o launcher padrão?) para o painel mostrar.
+  let home = null;
+  let homeKey = '';
+  let homePending = false;
 
   async function heartbeat() {
     if (!state.companyId || !state.screenId) return;
@@ -365,12 +369,16 @@ export function createDevice(onChange) {
         away,
         // Apps do aparelho para escolher nas tarefas (só quando a lista muda).
         ...(appsPending ? { apps } : {}),
+        ...(homePending ? { home } : {}),
       });
       appsPending = false;
+      homePending = false;
       // A medida do relógio só faz falta no Video wall; nas outras telas economiza uma leitura.
       if (state.manifest?.wall) measureClock(ref, t0);
     } catch (e) {
       console.warn('[vx] heartbeat', e.code || e);
+      // Regras ainda sem o campo novo "home": deixa de mandar e segue com o sinal de vida normal.
+      if (e.code === 'permission-denied' && homePending) { homePending = false; home = null; homeKey = 'off'; return heartbeat(); }
       if (e.code === 'permission-denied' || e.code === 'not-found') verifyPairing();
     }
   }
@@ -394,6 +402,16 @@ export function createDevice(onChange) {
     },
     setAway(list) {
       away = Array.isArray(list) ? list.slice(0, 8) : [];
+    },
+    setHome(h) {
+      if (homeKey === 'off') return;
+      const v = h ? { isDefault: !!h.isDefault, kind: h.kind || null, name: h.currentName ? String(h.currentName).slice(0, 60) : null, overlay: h.canOverlay ?? null, at: Date.now() } : null;
+      const key = JSON.stringify(v && { ...v, at: 0 });
+      if (key === homeKey) return;
+      home = v;
+      homeKey = key;
+      homePending = true;
+      heartbeat();
     },
     setApps(list) {
       const key = JSON.stringify(list || []);

@@ -168,6 +168,8 @@ public class VerticeHostPlugin extends Plugin {
     @PluginMethod
     public void openSettings(PluginCall call) {
         String tela = call.getString("screen", "geral");
+        // Configurar Wi-Fi, data etc. leva tempo: o "manter na frente" espera 15 min (só o painel desliga de vez).
+        StayFront.pause(getContext());
         Uri pacote = Uri.parse("package:" + getContext().getPackageName());
         Intent i;
         switch (tela) {
@@ -261,6 +263,30 @@ public class VerticeHostPlugin extends Plugin {
     public void setOverlay(PluginCall call) {
         OverlayWindow.set(call.getString("html", ""), Boolean.TRUE.equals(call.getBoolean("otherApps", false)));
         call.resolve();
+    }
+
+    /** Tela inicial (launcher) padrão: { isDefault, current, canOverlay, sdk }. */
+    @PluginMethod
+    public void launcherState(PluginCall call) {
+        call.resolve(LauncherPadrao.state(getContext()));
+    }
+
+    /** Pede ao Android para usar o Vértice como tela inicial padrão (o jeito muda com a versão). */
+    @PluginMethod
+    public void makeDefaultLauncher(PluginCall call) {
+        StayFront.pause(getContext());
+        JSObject r = new JSObject();
+        r.put("opened", LauncherPadrao.request(getActivity() != null ? getActivity() : getContext()));
+        call.resolve(r);
+    }
+
+    /** Manter o player na frente: { on, sec }. */
+    @PluginMethod
+    public void setStayFront(PluginCall call) {
+        StayFront.set(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)), call.getInt("sec", 30));
+        JSObject r = new JSObject();
+        r.put("ok", true);
+        call.resolve(r);
     }
 
     /** Recria a tela do player (WebView do zero), sem matar o processo. */
@@ -531,6 +557,8 @@ public class VerticeHostPlugin extends Plugin {
         String url = call.getString("url");
         String sha = call.getString("sha256");
         boolean interativo = Boolean.TRUE.equals(call.getBoolean("interactive", false));
+        // A tela "Instalar?" do Android não pode ser coberta pelo player voltando para a frente.
+        StayFront.pause(getContext());
         if (!podeInstalar()) {
             prefs().edit().putString("apkStatus", "needs-permission").apply();
             if (interativo) abrir(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName())));

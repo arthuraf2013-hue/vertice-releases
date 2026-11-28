@@ -149,6 +149,17 @@ function MenuPanel({ state, updater, remote, onClose }) {
   const [aviso, setAviso] = useState('');
   const [janela, setJanela] = useState({ fullscreen: true, monitores: 1 });
   const [confirmarSaida, setConfirmarSaida] = useState(false);
+  // Tela inicial padrão (Android) ou abrir junto com o Windows.
+  const [inicial, setInicial] = useState(null);
+  const lerInicial = useCallback(() => (can.launcher ? host.launcherState().then(setInicial).catch(() => setInicial(null)) : Promise.resolve()), []);
+  useEffect(() => {
+    lerInicial();
+    // Voltou da tela do Android que pergunta a tela inicial: confere de novo.
+    const vis = () => { if (!document.hidden) lerInicial(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, [lerInicial]);
+  const fixo = !!state.manifest?.stayFront?.on;
 
   useEffect(() => (updater ? updater.subscribe(setUpd) : undefined), [updater]);
   useEffect(() => {
@@ -239,6 +250,31 @@ function MenuPanel({ state, updater, remote, onClose }) {
               ? 'Fechado, o player volta sozinho quando a TV religar. Se ele for a tela inicial, aperte Home para abrir de novo.'
               : 'Fechado, o player volta sozinho quando o Windows religar, ou pelo atalho "Vértice Player".'}</p>}
           </section>
+
+          {can.launcher && (
+            <section>
+              <h3>{shell === 'android' ? 'Tela inicial (launcher)' : 'Abrir com o Windows'}</h3>
+              <div className="vx-op-row">
+                <p className="vx-op-status">{!inicial
+                  ? (shell === 'android' ? 'Atualize o APK para ver e escolher a tela inicial.' : 'Só na versão instalada.')
+                  : inicial.isDefault
+                    ? (shell === 'android' ? '✓ O Vértice é a tela inicial: o botão início e o ligar da TV caem no player.' : '✓ O player abre sozinho quando o Windows liga.')
+                    : (shell === 'android' ? `Tela inicial agora: ${inicial.currentName || 'nenhuma escolhida'}.` : 'O player NÃO abre sozinho quando o Windows liga.')}</p>
+                {inicial && !inicial.isDefault && (
+                  <button type="button" className="vx-op-btn" onClick={() => executar(async () => { await host.makeDefaultLauncher(); await lerInicial(); },
+                    shell === 'android' ? 'Escolha "Vértice Player" e, se perguntar, "Sempre".' : 'Ligando…')}>
+                    {shell === 'android' ? 'Usar o Vértice como tela inicial' : 'Abrir junto com o Windows'}
+                  </button>
+                )}
+              </div>
+              {shell === 'android' && inicial && inicial.canOverlay === false && (
+                <p className="vx-op-help">Falta liberar "Sobrepor a outros apps" (em Configurações do aparelho): sem isso o Android não deixa o player voltar sozinho para a frente.</p>
+              )}
+              <p className="vx-op-help">{fixo
+                ? 'Esta tela está com "manter o player na frente" ligado pelo painel: se alguém sair, ele volta sozinho. Só o painel desliga.'
+                : 'Para o player voltar sozinho quando alguém sair dele, ligue "Manter o player na frente" na tela, pelo painel.'}</p>
+            </section>
+          )}
 
           <section>
             <h3>Atualização</h3>

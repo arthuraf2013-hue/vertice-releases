@@ -147,6 +147,9 @@ export function seedDemo({ set: put }) {
       code, name, unitId, groupIds, orientation: 'landscape', platform: id === 's6' ? 'android-tv' : 'android',
       appVersion: '0.3.0', resolution: '1920×1080', deviceUid: `dev-${id}`, pairedAt: now - 30 * 1440 * MIN,
       orderBoard: { ...ORDER_BOARD_DEFAULTS, ...ob }, audienceSetup: { placement: placement[id] }, apps: tvApps,
+      // Tela inicial do aparelho e "manter na frente" (a s1 fica travada no player).
+      home: { isDefault: id !== 's6', kind: 'android', name: id === 's6' ? 'Google TV' : 'Vértice Player', overlay: true, at: now - 5 * MIN },
+      ...(id === 's1' ? { stayFront: { on: true, sec: 30 } } : {}),
       ...(id === 's5' ? { hoursMode: 'own', hours: { enabled: true, open: '06:00', close: '23:00', days: [0, 1, 2, 3, 4, 5, 6], volumes: [] } } : {}),
       ...extra,
     });

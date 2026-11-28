@@ -4,7 +4,7 @@ import { gifAutoSeconds } from './gif.js';
 import { wallForScreen, wallCell, normalizeWall } from './wall.js';
 import { layoutForScreen, normalizeLayout, hoursFor, normalizeAlert } from './signage.js';
 import { overlaysForScreen } from './overlay.js';
-import { tasksForScreen } from './launcher.js';
+import { tasksForScreen, normalizeStayFront } from './launcher.js';
 import { audioKind } from './more.js';
 
 /**
@@ -374,6 +374,8 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     // Camadas por cima de tudo e tarefas agendadas do launcher (Android).
     overlays: overlayLayers,
     tasks: tasksForScreen(tasks || [], screen),
+    // Voltar sozinho para a frente quando alguém sai do player (Android e Windows).
+    stayFront: normalizeStayFront(screen.stayFront),
     slots,
     fallback,
     assets,
