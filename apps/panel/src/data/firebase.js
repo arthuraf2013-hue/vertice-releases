@@ -29,6 +29,18 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
   // Firebase Storage nem é usado (o projeto pode ficar no plano grátis).
   const mediaBase = (mediaServerUrl || '').replace(/\/$/, '');
   const storage = mediaBase ? null : getStorage(app);
+  // "Failed to fetch" não diz nada a quem usa o painel: troca por onde e por que não chegou.
+  const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(mediaBase);
+  const mfetch = async (url, opts) => {
+    try {
+      return await fetch(url, opts);
+    } catch {
+      const aqui = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+      throw new Error(local && !aqui
+        ? `Este painel está configurado com o servidor de mídias em ${mediaBase}, que só existe no computador de desenvolvimento. Instale o servidor central e publique o painel com o endereço dele (VITE_MEDIA_SERVER_URL).`
+        : `Não consegui falar com o servidor de mídias (${mediaBase}). Ele pode estar desligado ou sem internet; tente de novo em instantes.`);
+    }
+  };
   if (emulator) {
     // Desenvolvimento local: `npx firebase emulators:start` e VITE_FIREBASE_EMULATOR=1.
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
@@ -311,7 +323,7 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     /** Loja: cria o pedido e a cobrança no Asaas (serviço da Vetta); devolve o link da fatura. */
     async storeCheckout(companyId, input) {
       if (!mediaBase) throw new Error('A loja precisa do servidor da Vetta configurado.');
-      const res = await fetch(`${mediaBase}/v1/loja/${companyId}/comprar`, {
+      const res = await mfetch(`${mediaBase}/v1/loja/${companyId}/comprar`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -323,7 +335,7 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     /** Financeiro da Vetta: gerar a cobrança no Asaas, cancelar ou dar baixa numa fatura (servidor). */
     async financeAction(companyId, invoiceId, action, body = {}) {
       if (!mediaBase) throw new Error('O financeiro precisa do servidor da Vetta configurado.');
-      const res = await fetch(`${mediaBase}/v1/financeiro/${companyId}/faturas/${invoiceId}/${action}`, {
+      const res = await mfetch(`${mediaBase}/v1/financeiro/${companyId}/faturas/${invoiceId}/${action}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -338,7 +350,7 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     /** Assistente de IA: manda a conversa e as ferramentas; o servidor chama a IA (a chave fica lá). */
     async aiAgent(companyId, payload) {
       if (!mediaBase) throw new Error('O assistente precisa do servidor de mídias configurado.');
-      const res = await fetch(`${mediaBase}/v1/ai/${companyId}/agente`, {
+      const res = await mfetch(`${mediaBase}/v1/ai/${companyId}/agente`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -350,7 +362,7 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     /** Audiência de uma tela: entorno (OpenStreetMap), população (IBGE) e estimativa da IA, pelo servidor de mídias. */
     async audienceEstimate(companyId, input) {
       if (!mediaBase) throw new Error('A estimativa precisa do servidor de mídias configurado.');
-      const res = await fetch(`${mediaBase}/v1/audiencia/${companyId}`, {
+      const res = await mfetch(`${mediaBase}/v1/audiencia/${companyId}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -362,7 +374,7 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     /** Leituras do QR na tela (ficam no servidor de mídias). */
     async qrStats(companyId) {
       if (!mediaBase) return { media: {}, unavailable: true };
-      const res = await fetch(`${mediaBase}/v1/qr/${companyId}`, { headers: { Authorization: `Bearer ${await idToken()}` } });
+      const res = await mfetch(`${mediaBase}/v1/qr/${companyId}`, { headers: { Authorization: `Bearer ${await idToken()}` } });
       if (!res.ok) throw new Error(await mediaError(res));
       return res.json();
     },
@@ -370,7 +382,7 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     /** Textos de peça com IA (servidor de mídias; a chave fica lá). */
     async aiText(companyId, input) {
       if (!mediaBase) throw new Error('A IA precisa do servidor de mídias configurado.');
-      const res = await fetch(`${mediaBase}/v1/ai/${companyId}/texto`, {
+      const res = await mfetch(`${mediaBase}/v1/ai/${companyId}/texto`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -393,7 +405,7 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     },
     async deleteFile(path) {
       if (mediaBase) {
-        const res = await fetch(`${mediaBase}/v1/files/${path}`, {
+        const res = await mfetch(`${mediaBase}/v1/files/${path}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${await idToken()}` },
         });

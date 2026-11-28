@@ -118,6 +118,15 @@ if (!flag('--sem-testes')) {
   must('npm', ['test'], 'Os testes falharam: nada foi publicado.');
 }
 
+// O painel publicado usa o servidor de mídias do apps/panel/.env. Com "localhost", só funciona no PC
+// de desenvolvimento: para os clientes, envio de mídia, Vera, audiência, QR e Loja não chegam a lugar nenhum.
+{
+  const envPainel = path.join(RAIZ, 'apps/panel/.env');
+  const url = existsSync(envPainel) ? (readFileSync(envPainel, 'utf8').match(/^VITE_MEDIA_SERVER_URL=(.*)$/m)?.[1] || '').trim() : '';
+  if (!url) aviso('apps/panel/.env sem VITE_MEDIA_SERVER_URL: o painel publicado fica sem servidor de mídias (Vera, envio de mídia, audiência).');
+  else if (/localhost|127\.0\.0\.1/.test(url)) aviso(`apps/panel/.env aponta o servidor de mídias para ${url}: no painel publicado, Vera, envio de mídia, audiência, QR e Loja NÃO funcionam para ninguém. Troque pelo endereço do servidor central (ex.: https://midias.vettati.com.br).`);
+}
+
 /* ---------------- 2. segredos ---------------- */
 passo('2/5 Segredos do GitHub (APK e painel)');
 if (flag('--sem-segredos')) aviso('Pulado (--sem-segredos).');
