@@ -5,6 +5,8 @@ dist-hosting/
 release/
 .env
 .env.local
+.env.*.local
+.env.antes-*
 *.log
 .firebase/
 e2e/harness/dist/
