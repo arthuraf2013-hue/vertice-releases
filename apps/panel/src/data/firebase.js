@@ -347,6 +347,18 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return res.json();
     },
 
+    /** Audiência de uma tela: entorno (OpenStreetMap), população (IBGE) e estimativa da IA, pelo servidor de mídias. */
+    async audienceEstimate(companyId, input) {
+      if (!mediaBase) throw new Error('A estimativa precisa do servidor de mídias configurado.');
+      const res = await fetch(`${mediaBase}/v1/audiencia/${companyId}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+
     /** Leituras do QR na tela (ficam no servidor de mídias). */
     async qrStats(companyId) {
       if (!mediaBase) return { media: {}, unavailable: true };

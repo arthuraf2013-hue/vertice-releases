@@ -341,6 +341,11 @@ export function createDevice(onChange) {
     } catch { /* sem rede: fica a última medida */ }
   }
 
+  let away = [];
+  let apps = [];
+  let appsKey = '';
+  let appsPending = false;
+
   async function heartbeat() {
     if (!state.companyId || !state.screenId) return;
     const { db } = fb();
@@ -356,7 +361,12 @@ export function createDevice(onChange) {
         nowPlaying,
         syncState: state.sync,
         health: health ? { kind: health.kind, since: health.since, at: Date.now() } : null,
+        // Períodos fora do player de propósito (tarefas agendadas): o serviço de alertas não avisa.
+        away,
+        // Apps do aparelho para escolher nas tarefas (só quando a lista muda).
+        ...(appsPending ? { apps } : {}),
       });
+      appsPending = false;
       // A medida do relógio só faz falta no Video wall; nas outras telas economiza uma leitura.
       if (state.manifest?.wall) measureClock(ref, t0);
     } catch (e) {
@@ -381,6 +391,17 @@ export function createDevice(onChange) {
       const changed = (h?.kind || null) !== (health?.kind || null);
       health = h ? { kind: h.kind, since: h.since } : null;
       if (changed) heartbeat();
+    },
+    setAway(list) {
+      away = Array.isArray(list) ? list.slice(0, 8) : [];
+    },
+    setApps(list) {
+      const key = JSON.stringify(list || []);
+      if (key === appsKey) return;
+      apps = (list || []).slice(0, 150);
+      appsKey = key;
+      appsPending = true;
+      heartbeat();
     },
     /** Comandos vindos do painel. Devolve a função que para de ouvir. */
     onCommand(fn) {

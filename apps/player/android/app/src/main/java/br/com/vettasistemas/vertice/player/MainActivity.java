@@ -67,6 +67,21 @@ public class MainActivity extends BridgeActivity {
         if (am != null) am.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMs, pi);
     }
 
+    /** De volta à frente: tira a sobreposição que estava por cima do outro app. */
+    @Override
+    public void onStart() {
+        super.onStart();
+        TaskScheduler.handedOff = false;
+        OverlayWindow.hide();
+    }
+
+    /** Uma tarefa abriu outro app: a sobreposição do painel fica por cima dele. */
+    @Override
+    public void onStop() {
+        super.onStop();
+        if (!isFinishing() && !isChangingConfigurations()) OverlayWindow.showIfHandedOff(this);
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);

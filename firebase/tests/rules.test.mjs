@@ -768,3 +768,25 @@ test('servidores: agentes reportam pelo Admin SDK; só a Vetta lê, manda comand
   await assertFails(getDoc(doc(anon(), 'platformConfig/servers')));
   await assertFails(getDoc(doc(as('owner'), 'platformConfig/servers')));
 });
+
+test('sobreposição, tarefas agendadas e audiência: quem grava cada parte', async () => {
+  await seedCompany();
+  await assertSucceeds(setDoc(doc(as('tv-1'), 'pairings/AB2CD4'), pairingDoc('tv-1', 'AB2CD4')));
+  await assertSucceeds(claim(as('owner'), 'AB2CD4', 'screen'));
+  const tv = as('tv-1');
+  const scr = `companies/${CID}/screens/scr1`;
+  // A TV manda os períodos fora do player e os apps do aparelho; listas grandes, não.
+  await assertSucceeds(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), away: [{ f: 1, u: 2 }], apps: [{ pkg: 'com.google.android.youtube.tv', label: 'YouTube', home: false }] }));
+  await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), away: Array.from({ length: 9 }, () => ({ f: 1, u: 2 })) }));
+  await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), audience: { viewersDay: 1e6 } })); // a TV não mexe na audiência
+  // Sobreposição: editor; tarefas: admin.
+  await assertSucceeds(setDoc(doc(as('editor'), `companies/${CID}/overlays/o1`), { kind: 'ticker', text: 'Oferta' }));
+  await assertFails(setDoc(doc(as('viewer'), `companies/${CID}/overlays/o2`), { kind: 'ticker', text: 'x' }));
+  await assertFails(setDoc(doc(as('editor'), `companies/${CID}/deviceTasks/t1`), { kind: 'tv' }));
+  await assertSucceeds(setDoc(doc(as('owner'), `companies/${CID}/deviceTasks/t1`), { kind: 'tv' }));
+  await assertSucceeds(getDocs(collection(as('viewer'), `companies/${CID}/deviceTasks`)));
+  // Audiência, horário individual e preço: admin.
+  await assertSucceeds(updateDoc(doc(as('owner'), scr), { audienceSetup: { placement: 'caixa' }, hoursMode: 'own', audience: { viewersDay: 200 } }));
+  await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}`), { adPricing: { cpm: 20 } }));
+  await assertFails(updateDoc(doc(as('editor'), `companies/${CID}`), { adPricing: { cpm: 1 } }));
+});

@@ -4,6 +4,7 @@ import {
   networkSummary, screenStatus, ORIENTATIONS, ORDER_BOARD_MODES, ORDER_NAME_FORMATS, ORDER_BOARD_DEFAULTS,
   normalizePairingCode, isValidPairingCode, PAIRING_KIND, formatDateTime, timeAgo,
   screenDisplay, orientationOf, CALIBRATION_MS,
+  HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneSummary, CLONE_LISTS,
 } from '@vertice/shared';
 import { useSession, useUnitFilter } from '../session.jsx';
 import { useCol, useNow, useById } from '../data/hooks.js';
@@ -11,13 +12,13 @@ import { api } from '../data/api.js';
 import { rebuildManifests } from '../data/manifests.js';
 import {
   PageHeader, Button, Tabs, MetricCard, DeviceCard, Table, Modal, Input, Select, PillGroup, Segmented,
-  Toggle, ScreenStatus, EmptyState, Card, Loading, useToast, useConfirm, IconButton, Chip,
+  Toggle, ScreenStatus, EmptyState, Card, Loading, useToast, useConfirm, IconButton, Chip, Field,
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { ScreenDisplay } from './ScreenDisplay.jsx';
 import { ScreenMediaList } from './ScreenMediaAdjust.jsx';
 import { ScreenRemote } from './ScreenRemote.jsx';
-import { Units } from './CompanyExtra.jsx';
+import { Units, HoursFields } from './CompanyExtra.jsx';
 import { ScreenSim } from './ScreenSim.jsx';
 
 export function Screens() {
@@ -103,7 +104,7 @@ export function Screens() {
       {tab === 'units' && <Units />}
 
       <PairModal open={pairOpen} onClose={() => setParam('parear', null)} onPaired={(id) => setParams({ tela: id }, { replace: true })} />
-      {editing && <ScreenEditor key={editing.id} screen={editing} groups={groups} now={now} mediaById={mediaById} onClose={() => setParam('tela', null)} />}
+      {editing && <ScreenEditor key={editing.id} screen={editing} screens={all} groups={groups} now={now} mediaById={mediaById} onClose={() => setParam('tela', null)} />}
     </div>
   );
 }
@@ -165,14 +166,17 @@ function PairModal({ open, onClose, onPaired }) {
 }
 
 /* ---------- Configurar tela ---------- */
-function ScreenEditor({ screen, groups, now, mediaById, onClose }) {
-  const { base, companyId, units, can } = useSession();
+function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose }) {
+  const { base, companyId, units, can, company } = useSession();
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
   const [f, setF] = useState(() => ({
     name: screen.name || '', unitId: screen.unitId || '', groupIds: screen.groupIds || [],
     display: screenDisplay(screen), orderBoard: { ...ORDER_BOARD_DEFAULTS, ...(screen.orderBoard || {}) },
     ambientMediaId: screen.ambientMediaId || '', ambientVolume: Number(screen.ambientVolume) || 40,
+    hoursMode: screen.hoursMode === 'own' ? 'own' : 'client',
+    hours: { ...HOURS_DEFAULTS, ...(screen.hours || {}), enabled: true },
+    placement: screen.audienceSetup?.placement || 'interna',
   }));
   const radios = [...(mediaById?.values?.() || [])].filter((m) => m.app?.kind === 'radio');
   const [calibUntil, setCalibUntil] = useState(() => Number(screen.calibrateUntil) || 0);
@@ -193,6 +197,9 @@ function ScreenEditor({ screen, groups, now, mediaById, onClose }) {
         display: f.display, orientation: orientationOf(f.display.rotation), calibrateUntil: 0,
         orderBoard: { ...ob, overlaySec: Number(ob.overlaySec), readyTtlMin: Number(ob.readyTtlMin) },
         ambientMediaId: f.ambientMediaId || null, ambientVolume: Number(f.ambientVolume) || 40,
+        // Horário: o do cliente (unidade/empresa) ou o individual desta tela.
+        hoursMode: f.hoursMode, hours: f.hoursMode === 'own' ? { ...f.hours } : (screen.hours || null),
+        audienceSetup: { ...(screen.audienceSetup || {}), placement: f.placement },
       });
       await rebuildManifests(companyId, [screen.id]);
       toast('Tela atualizada. A TV recebe a mudança em segundos.');
@@ -285,6 +292,34 @@ function ScreenEditor({ screen, groups, now, mediaById, onClose }) {
         <PillGroup label="Grupos" value={f.groupIds} onChange={(groupIds) => setF({ ...f, groupIds })}
           options={groups.map((g) => ({ value: g.id, label: g.name }))}
           help={groups.length ? 'A tela recebe as grades publicadas para estes grupos.' : 'Crie grupos na aba Grupos.'} />
+
+        <div className="vx-subsection">
+          <h3 className="vx-subtitle"><Icon name="clock" />Horário desta tela</h3>
+          <Segmented value={f.hoursMode} onChange={(hoursMode) => setF({ ...f, hoursMode })} options={[
+            { value: 'client', label: 'Seguir o horário do cliente' },
+            { value: 'own', label: 'Horário individual' },
+          ]} />
+          <p className="vx-help">{f.hoursMode === 'client'
+            ? `Agora: ${hoursSource(company, units.find((u) => u.id === f.unitId), null)}. Vale para o escurecer fora do expediente e para as tarefas agendadas.`
+            : 'Só esta tela: por exemplo, a TV da vitrine que fica ligada depois que a loja fecha.'}</p>
+          {f.hoursMode === 'own' && <HoursFields value={f.hours} onChange={(hours) => setF({ ...f, hours })} disabled={readOnly} />}
+        </div>
+
+        <div className="vx-subsection">
+          <h3 className="vx-subtitle"><Icon name="users" />Audiência</h3>
+          <div className="vx-form-row">
+            <Select label="Onde a TV está" value={f.placement} onChange={(e) => setF({ ...f, placement: e.target.value })}
+              options={Object.entries(AUDIENCE_PLACEMENTS).map(([value, p]) => ({ value, label: p.label }))}
+              help="Define quem vê (clientes ou quem passa na rua) e por quanto tempo. A estimativa e o preço ficam em Comercial › Audiência." />
+            <Field label="Última estimativa">
+              <div className="vx-help">{screen.audience?.viewersDay
+                ? `${Number(screen.audience.viewersDay).toLocaleString('pt-BR')} espectadores por dia, R$ ${Number(screen.audience.pricePerSlot || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} por inserção no mês`
+                : 'Ainda não estimada.'}</div>
+            </Field>
+          </div>
+        </div>
+
+        {!readOnly && <CloneFrom screen={screen} screens={screens} base={base} companyId={companyId} onDone={onClose} />}
 
         <div className="vx-subsection">
           <h3 className="vx-subtitle"><Icon name="radio" />Som ambiente</h3>
@@ -418,5 +453,57 @@ function SimpleCrud({ kind, title, items, screens, field, help, withAddress }) {
       </Modal>
       {confirmDialog}
     </Card>
+  );
+}
+
+
+/* ---------- Copiar a configuração de outra tela ---------- */
+function CloneFrom({ screen, screens, base, companyId, onDone }) {
+  const toast = useToast();
+  const [confirm, confirmDialog] = useConfirm();
+  const [src, setSrc] = useState('');
+  const [withUnit, setWithUnit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const others = screens.filter((s) => s.id !== screen.id);
+  const run = async () => {
+    const source = others.find((s) => s.id === src);
+    if (!source) return;
+    setBusy(true);
+    try {
+      const lists = {};
+      for (const col of Object.keys(CLONE_LISTS)) lists[col] = await api.getCol(`${base}/${col}`);
+      const plan = clonePlan({ source, target: screen, lists, base, withUnit });
+      const ok = await confirm({
+        title: `Copiar a configuração de "${source.name}"?`,
+        message: `"${screen.name}" continua com o nome, o código e o pareamento${withUnit ? '' : ' e a unidade'}, e passa a ter: ${cloneSummary(plan.counts)}, além da posição na TV, dos ajustes por mídia, do som ambiente, do painel de pedidos e do horário. O que só esta tela tinha sai.`,
+        confirmLabel: 'Copiar',
+      });
+      if (!ok) return;
+      await api.batch([{ op: 'update', path: `${base}/screens/${screen.id}`, data: plan.screen }, ...plan.ops]);
+      await rebuildManifests(companyId, [screen.id]);
+      toast(`Configuração de "${source.name}" copiada. A TV recebe em segundos.`);
+      onDone();
+    } catch (e) {
+      toast(e.message, 'offline');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="vx-subsection">
+      <h3 className="vx-subtitle"><Icon name="copy" />Copiar a configuração de outra tela</h3>
+      <p className="vx-help">Mantém o nome desta tela e puxa os grupos, as grades, o layout, as sobreposições e as tarefas da outra. Bom para a TV nova ou a que trocou de aparelho.</p>
+      <div className="vx-form-row">
+        <Select label="Copiar de" value={src} onChange={(e) => setSrc(e.target.value)}
+          options={[{ value: '', label: others.length ? 'Escolha a tela' : 'Nenhuma outra tela' }, ...others.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))]} />
+        <Field label=" ">
+          <div className="vx-row">
+            <Toggle label="Também a unidade" checked={withUnit} onChange={setWithUnit} />
+            <Button icon="copy" onClick={run} loading={busy} disabled={!src}>Copiar configuração</Button>
+          </div>
+        </Field>
+      </div>
+      {confirmDialog}
+    </div>
   );
 }

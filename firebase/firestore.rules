@@ -142,7 +142,7 @@ service cloud.firestore {
         && request.resource.data.trialEndsAt <= request.time + duration.value(
              (exists(settingsPath()) ? get(settingsPath()).data.get('trialDays', 14) : 14) + 1, 'd'));
       allow update: if isVetta()
-        || (hasRole(cid, 'admin') && changesOnly(['name', 'cnpj', 'phone', 'city', 'screenSeq', 'alerts', 'hours', 'catalog', 'energy', 'assistant']))
+        || (hasRole(cid, 'admin') && changesOnly(['name', 'cnpj', 'phone', 'city', 'screenSeq', 'alerts', 'hours', 'catalog', 'energy', 'assistant', 'adPricing']))
         // Alerta urgente: quem edita conteúdo também pode mandar e encerrar.
         || (hasRole(cid, 'editor') && changesOnly(['alert']) && request.resource.data.alert is map)
         || (hasRole(cid, 'editor') && changesOnly(['storageUsedBytes']))
@@ -247,6 +247,17 @@ service cloud.firestore {
       match /layouts/{id} {
         allow read: if isMember(cid);
         allow write: if hasRole(cid, 'editor');
+      }
+
+      // Sobreposição de tela (letreiro, aviso, logo, relógio por cima de tudo): conteúdo, como as playlists.
+      match /overlays/{id} {
+        allow read: if isMember(cid);
+        allow write: if hasRole(cid, 'editor');
+      }
+      // Tarefas agendadas do launcher (TV, app em horário, manutenção): mudam o aparelho, só admin.
+      match /deviceTasks/{id} {
+        allow read: if isMember(cid);
+        allow write: if hasRole(cid, 'admin');
       }
 
       // Propostas de mídia indoor (comercial).
@@ -438,8 +449,11 @@ service cloud.firestore {
         // A TV só atualiza o próprio sinal de vida, com o horário do servidor.
         allow update: if hasRole(cid, 'admin')
           || (isScreen(cid, sid)
-              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health'])
-              && request.resource.data.lastSeen == request.time);
+              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health', 'away', 'apps'])
+              && request.resource.data.lastSeen == request.time
+              // Períodos fora do player (tarefas agendadas) e apps do aparelho: listas curtas.
+              && (!('away' in request.resource.data) || (request.resource.data.away is list && request.resource.data.away.size() <= 8))
+              && (!('apps' in request.resource.data) || (request.resource.data.apps is list && request.resource.data.apps.size() <= 150)));
 
         // Controle remoto: o painel manda um comando (live/command); a TV responde com o
         // diagnóstico (live/diagnostics, com a resposta em "ack") e a foto da tela (live/screenshot).

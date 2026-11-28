@@ -109,10 +109,23 @@ export function normalizeHours(h) {
 const validTime = (t) => (/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(String(t || '')) ? t : null);
 const clampLevel = (n) => Math.min(100, Math.max(0, Math.round(Number(n)) || 0));
 
-/** Horário da unidade (se ligado) senão o da empresa. */
-export function hoursFor(company, unit) {
+/**
+ * Expediente que a tela segue.
+ * - Horário do cliente (padrão): o da unidade, se ligado, senão o da empresa (rede/franquia).
+ * - Horário individual: a tela tem o próprio (screen.hoursMode = 'own'), ex.: a TV da vitrine que
+ *   fica ligada até mais tarde que a loja.
+ */
+export function hoursFor(company, unit, screen = null) {
+  if (screen?.hoursMode === 'own' && screen.hours) return normalizeHours(screen.hours);
   if (unit?.hours?.enabled) return normalizeHours(unit.hours);
   return normalizeHours(company?.hours);
+}
+
+/** De onde vem o expediente desta tela (texto para o painel). */
+export function hoursSource(company, unit, screen = null) {
+  if (screen?.hoursMode === 'own' && screen.hours) return 'Horário individual da tela';
+  if (unit?.hours?.enabled) return `Horário da unidade ${unit.name || ''}`.trim();
+  return company?.hours?.enabled ? 'Horário da empresa' : 'Sem horário (sempre ligada)';
 }
 
 function inRange(start, end, date) {

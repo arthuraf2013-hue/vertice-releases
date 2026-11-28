@@ -184,11 +184,14 @@ if ($Modo -ne 'config') {
   Push-Location "$RAIZ\midias"; & $NPM install --omit=dev --no-audit --no-fund --loglevel=error; Pop-Location
   Push-Location "$RAIZ\alertas"; & $NPM install --omit=dev --no-audit --no-fund --loglevel=error; Pop-Location
   # Regras compartilhadas com o painel (o pacote shared não está no registro do npm).
-  $shared = "$RAIZ\alertas\node_modules\@vertice\shared"
-  Remove-Item $shared -Recurse -Force -ErrorAction SilentlyContinue
-  New-Item -ItemType Directory -Force -Path "$shared\src" | Out-Null
-  Copy-Item "$SRC\packages\shared\package.json" $shared -Force
-  Get-ChildItem "$SRC\packages\shared\src" -Filter *.js -File | Where-Object { $_.Name -notmatch '\.test\.js$' } | ForEach-Object { Copy-Item $_.FullName "$shared\src" -Force }
+  # O servidor de mídias também usa (audiência das telas).
+  foreach ($svc in @('alertas', 'midias')) {
+    $shared = "$RAIZ\$svc\node_modules\@vertice\shared"
+    Remove-Item $shared -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path "$shared\src" | Out-Null
+    Copy-Item "$SRC\packages\shared\package.json" $shared -Force
+    Get-ChildItem "$SRC\packages\shared\src" -Filter *.js -File | Where-Object { $_.Name -notmatch '\.test\.js$' } | ForEach-Object { Copy-Item $_.FullName "$shared\src" -Force }
+  }
   # Scripts de instalação ficam na máquina (o agente usa nas próximas atualizações).
   Remove-Item "$RAIZ\deploy" -Recurse -Force -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path "$RAIZ\deploy" | Out-Null

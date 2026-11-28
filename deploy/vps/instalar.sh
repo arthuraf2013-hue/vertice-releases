@@ -148,11 +148,14 @@ if [[ "$MODO" != "config" ]]; then
   (cd /opt/vertice/alertas && npm install --omit=dev --no-audit --no-fund --loglevel=error)
   # Regras compartilhadas com o painel (saúde da tela, horário, assistente de IA): o pacote shared vai
   # junto, copiado depois do npm install (ele não está no registro do npm).
-  rm -rf /opt/vertice/alertas/node_modules/@vertice/shared
-  install -d -m 755 /opt/vertice/alertas/node_modules/@vertice/shared/src
-  install -m 644 "$SRC/packages/shared/package.json" /opt/vertice/alertas/node_modules/@vertice/shared/
-  install -m 644 "$SRC"/packages/shared/src/*.js /opt/vertice/alertas/node_modules/@vertice/shared/src/
-  rm -f /opt/vertice/alertas/node_modules/@vertice/shared/src/*.test.js
+  # O servidor de mídias também usa (audiência das telas).
+  for svc in alertas midias; do
+    rm -rf /opt/vertice/$svc/node_modules/@vertice/shared
+    install -d -m 755 /opt/vertice/$svc/node_modules/@vertice/shared/src
+    install -m 644 "$SRC/packages/shared/package.json" /opt/vertice/$svc/node_modules/@vertice/shared/
+    install -m 644 "$SRC"/packages/shared/src/*.js /opt/vertice/$svc/node_modules/@vertice/shared/src/
+    rm -f /opt/vertice/$svc/node_modules/@vertice/shared/src/*.test.js
+  done
   # Scripts de instalação ficam na máquina: o agente usa para as próximas atualizações.
   rm -rf /opt/vertice/deploy && install -d -m 755 /opt/vertice/deploy
   cp -a "$AQUI" /opt/vertice/deploy/vps

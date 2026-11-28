@@ -212,6 +212,57 @@ public class VerticeHostPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /* ---------- Tarefas agendadas e sobreposição sobre outros apps ---------- */
+
+    /** Troca os alarmes pelos próximos eventos: { events: [{ at, action, pkg }] }. */
+    @PluginMethod
+    public void scheduleTasks(PluginCall call) {
+        try {
+            JSArray events = call.getArray("events", new JSArray());
+            int n = TaskScheduler.schedule(getContext(), new org.json.JSONArray(events.toString()));
+            JSObject r = new JSObject();
+            r.put("scheduled", n);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Não agendou as tarefas: " + e.getMessage());
+        }
+    }
+
+    /** Sai do player agora: { action: 'tv' | 'app', pkg }. */
+    @PluginMethod
+    public void launch(PluginCall call) {
+        boolean ok = TaskScheduler.run(getContext(), call.getString("action", "tv"), call.getString("pkg", ""));
+        JSObject r = new JSObject();
+        r.put("opened", ok);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void listApps(PluginCall call) {
+        try {
+            JSObject r = new JSObject();
+            r.put("apps", new JSArray(TaskScheduler.listApps(getContext()).toString()));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Não listou os apps: " + e.getMessage());
+        }
+    }
+
+    /** Manutenção pedida por um alarme enquanto o player estava fechado (uma vez). */
+    @PluginMethod
+    public void takePendingTask(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("task", TaskScheduler.takePending(getContext()));
+        call.resolve(r);
+    }
+
+    /** HTML da sobreposição para quando outro app estiver na frente: { html, otherApps }. */
+    @PluginMethod
+    public void setOverlay(PluginCall call) {
+        OverlayWindow.set(call.getString("html", ""), Boolean.TRUE.equals(call.getBoolean("otherApps", false)));
+        call.resolve();
+    }
+
     /** Recria a tela do player (WebView do zero), sem matar o processo. */
     @PluginMethod
     public void restart(PluginCall call) {

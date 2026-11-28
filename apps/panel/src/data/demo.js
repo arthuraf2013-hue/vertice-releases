@@ -5,7 +5,7 @@ import {
   PAIRING_KIND, ORDER_BOARD_DEFAULTS, screenCode, normalizePairingCode, isValidPairingCode, buildManifest, nextPaidUntil,
 } from '@vertice/shared';
 import { seedDemo } from './seed.js';
-import { demoAgent, demoQrStats } from './demoAgent.js';
+import { demoAudience, demoAgent, demoQrStats } from './demoAgent.js';
 
 const NOW = Symbol('now');
 const DELETE = Symbol('delete');
@@ -241,6 +241,7 @@ export function createDemoBackend() {
     /** Assistente na demonstração: entende alguns pedidos por palavras-chave (sem chave de IA). */
     aiAgent: (cid, payload) => demoAgent(payload),
     async qrStats() { await new Promise((r) => setTimeout(r, 300)); return demoQrStats(); },
+    async audienceEstimate(cid, input) { await new Promise((r) => setTimeout(r, 900)); return demoAudience(input); },
     /** IA na demonstração: três sugestões fixas, montadas com o que foi digitado. */
     async aiText(cid, input) {
       await new Promise((r) => setTimeout(r, 900));

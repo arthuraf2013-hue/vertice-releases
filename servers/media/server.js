@@ -40,6 +40,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { createRemoteJWKSet, jwtVerify, decodeJwt } from 'jose';
+import { audienceQuery, parseAudienceOsm, audiencePrompt, normalizeAudienceAi, AUDIENCE_AI_TOOL } from '@vertice/shared/audience';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(HERE, '.env'));
@@ -71,6 +72,9 @@ const AI_DAILY = Number(process.env.AI_DAILY_LIMIT || 60);
 const AGENT_MODEL = process.env.AGENT_MODEL || 'claude-sonnet-5-5';
 const AGENT_DAILY = Number(process.env.AGENT_DAILY_LIMIT || 300);
 const MEMBERS = new Set(['viewer', 'editor', 'admin', 'owner']);
+const AUDIENCE_DAILY = Number(process.env.AUDIENCE_DAILY_LIMIT || 200);
+const OVERPASS = (process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter').split(',').map((s) => s.trim()).filter(Boolean);
+const UA = 'VerticeSignage/1.0 (+https://vettati.com.br)';
 
 const JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
@@ -526,6 +530,10 @@ async function qrRecord(cid, mid, screenId, req) {
     const sc = m.screens[screenId] || (m.screens[screenId] = { n: 0, last: 0 });
     sc.n += 1;
     sc.last = now;
+    // Por dia também (audiência da tela nos últimos 30 dias); guarda 120 dias.
+    sc.days = sc.days || {};
+    sc.days[day] = (sc.days[day] || 0) + 1;
+    for (const k of Object.keys(sc.days).sort().slice(0, Math.max(0, Object.keys(sc.days).length - 120))) delete sc.days[k];
   }
   // Pessoas diferentes no dia (sem guardar quem): resumo de IP + navegador + dia, só na memória.
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -584,6 +592,117 @@ async function handleQrStats(req, res, cid) {
   if (auth.error) return send(res, auth.status, { error: auth.error });
   const e = await qrLoad(cid);
   send(res, 200, { media: e.data.media, tz: QR_TZ });
+}
+
+/* ---------------- Audiência das telas (dados abertos + IA) ---------------- */
+
+const audienceUse = new Map();
+const placeCache = new Map(); // "lat,lon" arredondado → { at, data } (o entorno muda pouco: 7 dias)
+const PLACE_TTL = 7 * 86400_000;
+const UF = /^[A-Z]{2}$/;
+
+async function getJson(url, init = {}, ms = 25000) {
+  const r = await fetch(url, { ...init, headers: { 'User-Agent': UA, Accept: 'application/json', ...(init.headers || {}) }, signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Entorno (OpenStreetMap), cidade (Nominatim) e população (IBGE). Cada parte pode faltar. */
+async function placeData(lat, lon) {
+  const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const hit = placeCache.get(key);
+  if (hit && Date.now() - hit.at < PLACE_TTL) return hit.data;
+  const data = { poi: null, city: '', state: '', uf: '', population: null, errors: [] };
+  const q = audienceQuery(lat, lon);
+  for (const url of OVERPASS) {
+    try {
+      data.poi = parseAudienceOsm(await getJson(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(q)}` }, 40000));
+      break;
+    } catch (e) { data.errors.push(`OpenStreetMap (${new URL(url).host}): ${e.message}`); }
+  }
+  try {
+    const r = await getJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&lat=${lat}&lon=${lon}`);
+    const a = r.address || {};
+    data.city = a.city || a.town || a.municipality || a.village || '';
+    data.state = a.state || '';
+    data.uf = String(a['ISO3166-2-lvl4'] || '').replace(/^BR-/, '');
+  } catch (e) { data.errors.push(`Endereço (Nominatim): ${e.message}`); }
+  if (data.city && UF.test(data.uf)) {
+    try {
+      const list = await getJson(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${data.uf}/municipios`);
+      const mun = (Array.isArray(list) ? list : []).find((m) => plain(m.nome) === plain(data.city));
+      if (mun?.id) {
+        const r = await getJson(`https://servicodados.ibge.gov.br/api/v3/agregados/4709/periodos/2022/variaveis/93?localidades=N6[${mun.id}]`);
+        const serie = r?.[0]?.resultados?.[0]?.series?.[0]?.serie || {};
+        const pop = Number(Object.values(serie)[0]);
+        if (Number.isFinite(pop) && pop > 0) data.population = pop;
+      }
+    } catch (e) { data.errors.push(`População (IBGE): ${e.message}`); }
+  }
+  if (data.poi) placeCache.set(key, { at: Date.now(), data });
+  return data;
+}
+
+/**
+ * O painel manda a posição da unidade e como a tela está (tipo de comércio, posição da TV,
+ * expediente). Volta o entorno, a população e a estimativa da IA; a conta do preço é do painel.
+ */
+async function handleAudience(req, res, cid) {
+  if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
+  const auth = await authorize(req, cid, WRITERS);
+  if (auth.error) return send(res, auth.status, { error: auth.error });
+  const company = await companyOf(auth.token, cid);
+  if (company && licenseBlocked(company)) return send(res, 402, { error: 'A assinatura desta empresa está bloqueada.' });
+  let input;
+  try { input = await readJson(req, 20000); } catch { return send(res, 400, { error: 'Pedido inválido.' }); }
+  const lat = Number(input.lat);
+  const lon = Number(input.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return send(res, 400, { error: 'A unidade não tem localização. Marque no Mapa das telas.' });
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${cid}:${day}`;
+  const used = audienceUse.get(key) || 0;
+  if (used >= AUDIENCE_DAILY) return send(res, 429, { error: `Limite de ${AUDIENCE_DAILY} estimativas por dia atingido.` });
+  audienceUse.set(key, used + 1);
+
+  const place = await placeData(lat, lon);
+  const setup = input.setup && typeof input.setup === 'object' ? input.setup : {};
+  let ai = null;
+  const errors = [...place.errors];
+  if (AI_KEY && input.ai !== false) {
+    try {
+      const prompt = audiencePrompt({
+        name: String(input.name || '').slice(0, 60), unitName: String(input.unitName || '').slice(0, 60),
+        city: place.city, state: place.state, population: place.population,
+        setup: { segment: String(setup.segment || 'outro'), placement: String(setup.placement || 'interna'), visitorsDay: Number(setup.visitorsDay) || null },
+        poi: place.poi || {}, hours: input.hours && typeof input.hours === 'object' ? input.hours : null,
+      });
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: AI_MODEL, max_tokens: 800,
+          system: 'Você é analista de mídia exterior e indoor (DOOH) no Brasil. Estime com cautela, a partir dos dados recebidos, sem inventar fatos sobre o lugar.',
+          tools: [AUDIENCE_AI_TOOL], tool_choice: { type: 'tool', name: AUDIENCE_AI_TOOL.name },
+          messages: [{ role: 'user', content: prompt }],
+        }),
+        signal: AbortSignal.timeout(60000),
+      });
+      const j = await r.json().catch(() => null);
+      const use = j?.content?.find((c) => c.type === 'tool_use');
+      if (!r.ok || !use) throw new Error(j?.error?.message || `HTTP ${r.status}`);
+      ai = normalizeAudienceAi(use.input);
+    } catch (e) { errors.push(`IA: ${e.message}`); }
+  }
+  send(res, 200, {
+    at: Date.now(),
+    poi: place.poi, city: place.city, state: place.state, population: place.population,
+    ai, errors,
+    sources: { osm: !!place.poi, ibge: !!place.population, ia: !!ai },
+  });
 }
 
 /* ---------------- Assistente de IA do painel ---------------- */
@@ -658,6 +777,9 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/q\/([^/]+)\/([^/]+)$/.exec(pathname);
     if (m && (req.method === 'GET' || req.method === 'HEAD')) return await handleQr(req, res, m[1], m[2], new URL(req.url, 'http://x').searchParams.get('t') || '');
+
+    m = /^\/v1\/audiencia\/([^/]+)$/.exec(pathname);
+    if (m && req.method === 'POST') return await handleAudience(req, res, m[1]);
 
     m = /^\/v1\/qr\/([^/]+)$/.exec(pathname);
     if (m && req.method === 'GET') return await handleQrStats(req, res, m[1]);

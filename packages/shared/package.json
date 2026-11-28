@@ -13,7 +13,8 @@
     "./apps.css": "./src/apps/apps.css",
     "./comments": "./src/comments.js",
     "./interact": "./src/interact.js",
-    "./survey": "./src/survey.js"
+    "./survey": "./src/survey.js",
+    "./audience": "./src/audience.js"
   },
   "scripts": {
     "test": "vitest run"

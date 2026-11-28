@@ -26,7 +26,7 @@ import { startFinance } from './finance.js';
 import nodemailer from 'nodemailer';
 import { inQuiet, screenTransitions, offlineMessage, billingNotices, zonedDate, healthDecisions } from './rules.js';
 import { startMcp } from './mcp.js';
-import { healthIssue, healthText, hoursFor, isOpen, normalizeHealthSettings, HEALTH_KINDS } from '@vertice/shared';
+import { healthIssue, healthText, hoursFor, isOpen, normalizeHealthSettings, HEALTH_KINDS, isAway } from '@vertice/shared';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(HERE, '.env'));
@@ -140,7 +140,8 @@ async function runOffline() {
     const company = c.data();
     if (blocked(company, now)) continue;
     const a = company.alerts || {};
-    const screens = (await c.ref.collection('screens').get()).docs.map((d) => ({ id: d.id, name: d.get('name') || d.id, lastSeen: ms(d.get('lastSeen')) }));
+    // Na TV ou num app pelas tarefas agendadas a tela pode parar de responder de propósito.
+    const screens = (await c.ref.collection('screens').get()).docs.map((d) => ({ id: d.id, name: d.get('name') || d.id, lastSeen: ms(d.get('lastSeen')), away: isAway(d.data(), now) }));
     const stateRef = db.doc(`workerState/alerts_${c.id}`);
     const state = (await stateRef.get()).get('screens') || {};
     const { down, up, next } = screenTransitions(screens, state, { offlineMinutes: a.offlineMinutes || 15, now });
@@ -178,8 +179,8 @@ async function runHealth() {
       const issue = healthIssue(s, cfg, now);
       if (!issue) continue;
       const unit = units.get(s.unitId);
-      // Fora do horário de funcionamento a TV escurece de propósito: não avisa.
-      if (!isOpen(hoursFor(company, unit), local)) continue;
+      // Fora do horário de funcionamento a TV escurece de propósito: não avisa. Idem na TV/app agendado.
+      if (!isOpen(hoursFor(company, unit, s), local) || isAway(s, now)) continue;
       current.push({ screen: s, issue, unitName: unit?.name || '' });
     }
     const { send, next } = healthDecisions(current, prev, { now, repeatHours: cfg.repeatHours });

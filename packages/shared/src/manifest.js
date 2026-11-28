@@ -3,6 +3,8 @@ import { normalizeApp, appDefaultSeconds, priceListForTv } from './apps.js';
 import { gifAutoSeconds } from './gif.js';
 import { wallForScreen, wallCell, normalizeWall } from './wall.js';
 import { layoutForScreen, normalizeLayout, hoursFor, normalizeAlert } from './signage.js';
+import { overlaysForScreen } from './overlay.js';
+import { tasksForScreen } from './launcher.js';
 import { audioKind } from './more.js';
 
 /**
@@ -249,7 +251,7 @@ function guessExt(m) {
  * @param {object[]} p.media  mídias da empresa
  * @param {object} [p.company]
  */
-export function buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units }) {
+export function buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks }) {
   const mediaById = new Map((media || []).map((m) => [m.id, m]));
   const priceById = new Map((priceLists || []).map((l) => [l.id, l]));
   const playlistById = new Map((playlists || []).map((p) => [p.id, p]));
@@ -322,12 +324,15 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
   }
   const zoneItems = layout ? Object.values(layout.zones).flat() : [];
 
+  // Sobreposição: camadas do painel por cima de tudo (a imagem da logo vai para o cache da TV).
+  const overlayLayers = overlaysForScreen(overlays || [], screen, mediaById);
   const allItems = [...slots.flatMap((s) => s.items), ...fallback, ...zoneItems];
   // Só o que tem arquivo para baixar (aplicativos se montam na TV).
   const files = [
     ...allItems.filter((it) => it.url),
     ...allItems.flatMap((it) => it.extraAssets || []), // fotos das peças do Estúdio
     ...(layout?.bar?.logo ? [layout.bar.logo] : []), // logo da barra inferior
+    ...overlayLayers.filter((o) => o.image).map((o) => o.image), // logos da sobreposição
   ];
   const assets = [...new Map(files.map((it) => [it.mediaId, it])).values()].map((it) => ({
     mediaId: it.mediaId,
@@ -338,7 +343,7 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
 
   const display = screenDisplay(screen);
   const unit = (units || []).find((u) => u.id === screen.unitId);
-  const hours = hoursFor(company, unit);
+  const hours = hoursFor(company, unit, screen);
   const alert = normalizeAlert(company?.alert);
   // Som ambiente: uma rádio tocando de fundo enquanto as mídias passam (baixa quando entra vídeo com som).
   const amb = screen.ambientMediaId ? mediaById.get(screen.ambientMediaId) : null;
@@ -366,6 +371,9 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     // Alerta urgente: só se for para esta tela (a TV confere o prazo).
     alert: alert && (!alert.screenIds || alert.screenIds.includes(screen.id)) ? alert : null,
     ambient,
+    // Camadas por cima de tudo e tarefas agendadas do launcher (Android).
+    overlays: overlayLayers,
+    tasks: tasksForScreen(tasks || [], screen),
     slots,
     fallback,
     assets,
@@ -444,7 +452,7 @@ export function formatDuration(sec = 0) {
  */
 export async function rebuildManifestsWith(store, cid, { screenIds = null, now = null, licenseBlocked = () => false } = {}) {
   const base = `companies/${cid}`;
-  const [company, screens, schedules, playlists, media, priceLists, walls, layouts, units] = await Promise.all([
+  const [company, screens, schedules, playlists, media, priceLists, walls, layouts, units, overlays, tasks] = await Promise.all([
     store.getDoc(base),
     store.getCol(`${base}/screens`),
     store.getCol(`${base}/schedules`, { where: [['status', '==', 'published']] }),
@@ -454,13 +462,15 @@ export async function rebuildManifestsWith(store, cid, { screenIds = null, now =
     store.getCol(`${base}/videowalls`),
     store.getCol(`${base}/layouts`),
     store.getCol(`${base}/units`),
+    store.getCol(`${base}/overlays`),
+    store.getCol(`${base}/deviceTasks`),
   ]);
   if (licenseBlocked(company)) return 0;
   const targets = screenIds ? screens.filter((s) => screenIds.includes(s.id)) : screens;
   const ops = targets.map((screen) => ({
     op: 'set',
     path: `${base}/manifests/${screen.id}`,
-    data: { ...buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units }), generatedAt: now ?? Date.now() },
+    data: { ...buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks }), generatedAt: now ?? Date.now() },
   }));
   for (let i = 0; i < ops.length; i += 400) await store.batch(ops.slice(i, i + 400));
   return ops.length;

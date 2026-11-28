@@ -59,8 +59,8 @@ export function seedDemo({ set }) {
   set(`${c}/members/u-joana`, { role: 'viewer', name: 'Joana Prado', email: 'joana@boamassa.com.br', joinedAt: now - 3 * 1440 * MIN });
   set('invites/caixa.cf@boamassa.com.br', { companyId: 'demo', companyName: 'Padaria Boa Massa', role: 'viewer', invitedAt: now - 2 * 60 * MIN, invitedBy: 'Cristina Albuquerque' });
 
-  set(`${c}/units/u1`, { name: 'Boa Viagem', address: 'Av. Conselheiro Aguiar, 1200', city: 'Recife', geo: { lat: -8.1189, lon: -34.9008, city: 'Recife' }, catalog: { show: true, audience: 1400, description: 'Caixa, vitrine e balcão de café. Público família e trabalhadores da região.' } });
-  set(`${c}/units/u2`, { name: 'Casa Forte', address: 'Praça de Casa Forte, 88', city: 'Recife', geo: { lat: -8.0322, lon: -34.9177, city: 'Recife' }, catalog: { show: true, audience: 900, description: 'Video wall na vitrine voltado para a praça.' },
+  set(`${c}/units/u1`, { name: 'Boa Viagem', address: 'Av. Conselheiro Aguiar, 1200', city: 'Recife', geo: { lat: -8.1189, lon: -34.9008, city: 'Recife' }, catalog: { show: true, segment: 'padaria', audience: 1400, description: 'Caixa, vitrine e balcão de café. Público família e trabalhadores da região.' } });
+  set(`${c}/units/u2`, { name: 'Casa Forte', address: 'Praça de Casa Forte, 88', city: 'Recife', geo: { lat: -8.0322, lon: -34.9177, city: 'Recife' }, catalog: { show: true, segment: 'padaria', audience: 900, description: 'Video wall na vitrine voltado para a praça.' },
     hours: { enabled: true, days: [0, 1, 2, 3, 4, 5, 6], open: '06:00', close: '21:00', closedMode: 'message', closedText: 'Estamos fechados. Até amanhã!', volumes: [], volume: 80 } });
   set(`${c}/groups/g1`, { name: 'Caixas', color: 'data-1' });
   set(`${c}/groups/g2`, { name: 'Vitrines', color: 'data-2' });
@@ -131,13 +131,30 @@ export function seedDemo({ set }) {
     ['s5', 'VTX-0005', 'Vitrine Casa Forte', 'u2', ['g2'], { lastSeen: now - 3 * 60 * MIN - 12 * MIN, nowPlaying: { mediaId: 'm5', name: 'Vitrine de bolos.mp4' } }, { mode: 'off' }],
     ['s6', 'VTX-0006', 'Totem da entrada', 'u2', [], { lastSeen: now - 4 * MIN, simulate: 'live', appVersion: '0.0.9', orientation: 'portrait', nowPlaying: { mediaId: 'm7', name: 'Institucional Boa Massa.mp4' } }, { mode: 'off' }],
   ];
+  // Onde cada TV está (audiência), apps da TV Box e o horário individual da vitrine de Casa Forte.
+  const placement = { s1: 'caixa', s2: 'vitrine', s3: 'interna', s4: 'caixa', s5: 'vitrine', s6: 'entrada' };
+  const tvApps = [
+    { pkg: 'com.google.android.tvlauncher', label: 'Google TV', home: true },
+    { pkg: 'com.google.android.youtube.tv', label: 'YouTube', home: false },
+    { pkg: 'com.globo.globotv', label: 'Globoplay', home: false },
+    { pkg: 'com.netflix.ninja', label: 'Netflix', home: false },
+  ];
   screens.forEach(([id, code, name, unitId, groupIds, extra, ob]) => {
     set(`${c}/screens/${id}`, {
       code, name, unitId, groupIds, orientation: 'landscape', platform: id === 's6' ? 'android-tv' : 'android',
       appVersion: '0.3.0', resolution: '1920×1080', deviceUid: `dev-${id}`, pairedAt: now - 30 * 1440 * MIN,
-      orderBoard: { ...ORDER_BOARD_DEFAULTS, ...ob }, ...extra,
+      orderBoard: { ...ORDER_BOARD_DEFAULTS, ...ob }, audienceSetup: { placement: placement[id] }, apps: tvApps,
+      ...(id === 's5' ? { hoursMode: 'own', hours: { enabled: true, open: '06:00', close: '23:00', days: [0, 1, 2, 3, 4, 5, 6], volumes: [] } } : {}),
+      ...extra,
     });
   });
+
+  // Sobreposições e tarefas agendadas.
+  set(`${c}/overlays/ov1`, { name: 'Promoção da semana', active: true, kind: 'ticker', text: 'Pão francês R$ 12,90 o quilo até domingo  •  Encomende o bolo de rolo pelo WhatsApp (81) 99999-0000  •  Wi-Fi: BoaMassa-Clientes', position: 'bottom', size: 'm', speed: 'normal', bg: '#7A1E2B', fg: '#FFFFFF', opacity: 95, days: [0, 1, 2, 3, 4, 5, 6], start: '06:00', end: '20:00', allScreens: false, unitIds: [], groupIds: ['g1', 'g2'], screenIds: [], otherApps: true, updatedAt: now - 2 * 60 * MIN });
+  set(`${c}/overlays/ov2`, { name: 'Relógio no canto', active: true, kind: 'clock', position: 'tr', size: 's', bg: '#0B1730', fg: '#FFFFFF', opacity: 85, days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '24:00', allScreens: true, otherApps: true, updatedAt: now - 3 * 1440 * MIN });
+  set(`${c}/deviceTasks/t1`, { name: 'Vitrine na TV à noite', active: true, kind: 'tv', when: 'hours', pkg: '', allScreens: false, groupIds: ['g2'], unitIds: [], screenIds: [], updatedAt: now - 1440 * MIN });
+  set(`${c}/deviceTasks/t2`, { name: 'Jogo no domingo', active: true, kind: 'app', pkg: 'com.google.android.youtube.tv', appLabel: 'YouTube', start: '16:00', end: '18:00', days: [0], allScreens: false, unitIds: ['u2'], groupIds: [], screenIds: [], updatedAt: now - 5 * 1440 * MIN });
+  set(`${c}/deviceTasks/t3`, { name: 'Reiniciar de madrugada', active: true, kind: 'maintenance', action: 'restart', at: '04:00', days: [0, 1, 2, 3, 4, 5, 6], allScreens: true, updatedAt: now - 9 * 1440 * MIN });
 
   // Aplicativos e Price (Fase 2).
   set(`${c}/media/app-clock`, { type: 'app', name: 'Relógio da loja', app: { kind: 'clock', config: { message: 'Pão quentinho saindo de hora em hora', theme: 'night' } }, sizeBytes: 0, createdAt: now - 3 * 1440 * MIN, updatedAt: now - 3 * 1440 * MIN });

@@ -76,6 +76,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Alarmes das tarefas agendadas (voltar ao player, TV, app, manutenção). -->
+        <receiver android:name=".TaskScheduler" android:exported="false" />
+
     </application>
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -85,6 +88,24 @@
     <!-- Android 10+ só deixa abrir a tela no boot com esta permissão (o usuário libera em
          Configurações › Apps › Vértice Player › Sobrepor a outros apps) ou com o player como tela inicial. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Tarefas agendadas do launcher: alarmes na hora certa (sem ela, o Android pode atrasar alguns minutos). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!-- Android 11+: ver os apps e as telas iniciais instaladas para as tarefas agendadas. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
     <!-- Atualização automática: o player instala a versão nova dele mesmo. Na primeira vez o
          Android pede para liberar "Instalar apps desconhecidos" (o menu do operador leva até lá). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

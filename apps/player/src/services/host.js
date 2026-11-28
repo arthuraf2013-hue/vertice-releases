@@ -41,6 +41,7 @@ export const can = {
   window: shell === 'electron',
   otherLauncher: shell === 'android',
   screenshot: shell !== 'web',
+  tasks: shell === 'android',
 };
 
 export const host = {
@@ -112,6 +113,21 @@ export const host = {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.text();
   },
+
+  /*
+   * Tarefas agendadas e sobreposição sobre outros apps (APK 0.3.9 ou mais novo). Num APK antigo os métodos não
+   * existem: a chamada falha, quem chama ignora e o resto do player segue igual.
+   */
+  /** Alarmes do Android: [{ at, action, pkg }] (substitui os anteriores). */
+  scheduleTasks: (events) => (shell === 'android' ? Native.scheduleTasks({ events }) : Promise.resolve(false)),
+  /** Sai do player para a tela normal da TV (action 'tv') ou para um app (action 'app', pkg). */
+  launch: (action, pkg = '') => (shell === 'android' ? Native.launch({ action, pkg }) : Promise.resolve(false)),
+  /** Apps que abrem neste aparelho: [{ pkg, label, home }]. */
+  listApps: async () => (shell === 'android' ? (await Native.listApps()).apps || [] : []),
+  /** Manutenção que um alarme pediu enquanto o player estava fechado ('restart' | 'clearCache' | 'update' | ''). */
+  takePendingTask: async () => (shell === 'android' ? (await Native.takePendingTask()).task || '' : ''),
+  /** Sobreposição desenhada por cima de outros apps (só quando o player sai da frente). */
+  setOverlay: (html, otherApps) => (shell === 'android' ? Native.setOverlay({ html: html || '', otherApps: !!otherApps }) : Promise.resolve(false)),
 
   native: Native,
   isNativePlatform: () => Capacitor.isNativePlatform(),

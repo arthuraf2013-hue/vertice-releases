@@ -44,3 +44,10 @@ test('cobrança: teste acabando, vencimento, atraso e bloqueio com chaves que n�
   assert.equal(billingNotices({ name: 'X', status: 'active' }, { now }).length, 0); // sem vencimento (cortesia)
   assert.equal(billingNotices({ name: 'X', status: 'suspended', paidUntil: now - 9 * DAY }, { now }).length, 0);
 });
+
+test('tela fora do player de propósito (tarefa agendada) não gera aviso de queda', () => {
+  const now = Date.now();
+  const r = screenTransitions([{ id: 'a', lastSeen: now - 3600_000, away: true }], {}, { offlineMinutes: 15, now });
+  assert.equal(r.down.length, 0);
+  assert.equal(r.next.a, 'online');
+});

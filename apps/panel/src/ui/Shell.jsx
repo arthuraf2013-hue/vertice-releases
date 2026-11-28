@@ -17,9 +17,9 @@ import { Notifications } from './Notifications.jsx';
 // Itens com "app": só aparecem se a empresa tiver esse aplicativo configurado.
 const NAV = [
   ['PAINEL', [['/', 'dashboard', 'Dashboard']]],
-  ['OPERAÇÃO', [['/telas', 'screen', 'Telas'], ['/monitoramento', 'pulse', 'Monitoramento'], ['/mapa', 'map', 'Mapa de telas'], ['/capturas', 'camera', 'Capturas'], ['/alerta', 'siren', 'Emergência'], ['/senhas', 'bell', 'Chamar senha', 'queue'], ['/cronometro', 'hourglass', 'Cronômetro', 'timer']]],
-  ['CONTEÚDO', [['/midias', 'image', 'Mídias'], ['/biblioteca', 'library', 'Biblioteca'], ['/playlists', 'playlist', 'Playlists'], ['/programacao', 'calendar', 'Programação'], ['/layouts', 'layout', 'Layouts'], ['/aplicativos', 'apps', 'Aplicativos'], ['/comentarios', 'message', 'Interação'], ['/price', 'tag', 'Price'], ['/estudio', 'palette', 'Estúdio'], ['/videowall', 'wall', 'Video wall']]],
-  ['COMERCIAL', [['/crm', 'funnel', 'CRM'], ['/anunciantes', 'megaphone', 'Anunciantes'], ['/midia-indoor', 'building', 'Mídia indoor'], ['/calculadora', 'calculator', 'Calculadora'], ['/relatorios', 'chart', 'Relatórios'], ['/leituras-qr', 'qr', 'Leituras de QR']]],
+  ['OPERAÇÃO', [['/telas', 'screen', 'Telas'], ['/monitoramento', 'pulse', 'Monitoramento'], ['/mapa', 'map', 'Mapa de telas'], ['/capturas', 'camera', 'Capturas'], ['/tarefas', 'calendar', 'Tarefas agendadas'], ['/alerta', 'siren', 'Emergência'], ['/senhas', 'bell', 'Chamar senha', 'queue'], ['/cronometro', 'hourglass', 'Cronômetro', 'timer']]],
+  ['CONTEÚDO', [['/midias', 'image', 'Mídias'], ['/biblioteca', 'library', 'Biblioteca'], ['/playlists', 'playlist', 'Playlists'], ['/programacao', 'calendar', 'Programação'], ['/layouts', 'layout', 'Layouts'], ['/sobreposicao', 'layers', 'Sobreposição'], ['/aplicativos', 'apps', 'Aplicativos'], ['/comentarios', 'message', 'Interação'], ['/price', 'tag', 'Price'], ['/estudio', 'palette', 'Estúdio'], ['/videowall', 'wall', 'Video wall']]],
+  ['COMERCIAL', [['/crm', 'funnel', 'CRM'], ['/anunciantes', 'megaphone', 'Anunciantes'], ['/midia-indoor', 'building', 'Mídia indoor'], ['/audiencia', 'users', 'Audiência'], ['/calculadora', 'calculator', 'Calculadora'], ['/relatorios', 'chart', 'Relatórios'], ['/leituras-qr', 'qr', 'Leituras de QR']]],
   ['GESTÃO', [['/empresa', 'building', 'Empresa'], ['/energia', 'bolt', 'Energia das telas'], ['/loja', 'cart', 'Loja'], ['/indique', 'gift', 'Indique e ganhe'], ['/downloads', 'download', 'Downloads']]],
   ['AJUDA', [['/academia', 'school', 'Academia']]],
 ];

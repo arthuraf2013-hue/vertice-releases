@@ -14,6 +14,8 @@ public class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
             && !"android.intent.action.QUICKBOOT_POWERON".equals(action)
             && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
+        // Tarefas agendadas: o Android apaga os alarmes ao desligar.
+        TaskScheduler.restore(context);
         try {
             Intent launch = new Intent(context, MainActivity.class);
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);

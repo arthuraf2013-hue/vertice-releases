@@ -98,3 +98,31 @@ export function demoQrStats(now = Date.now()) {
     },
   };
 }
+
+/** Estimativa de audiência no modo demonstração (sem rede): parecida com a do servidor de mídias. */
+export function demoAudience(input = {}) {
+  const praca = Number(input.lat) > -8.06; // Casa Forte (praça) × Boa Viagem (avenida)
+  const vitrine = input.setup?.placement === 'vitrine' || input.setup?.placement === 'fachada';
+  const poi = praca
+    ? { shops: 38, food: 14, busStops: 4, stations: 0, schools: 2, offices: 9, health: 6, banks: 3, road: 'secondary', roadName: 'Praça de Casa Forte' }
+    : { shops: 86, food: 31, busStops: 6, stations: 0, schools: 1, offices: 42, health: 11, banks: 7, road: 'primary', roadName: 'Avenida Conselheiro Aguiar' };
+  return {
+    at: Date.now(),
+    poi, city: 'Recife', state: 'Pernambuco', population: 1488920,
+    ai: {
+      passantesDia: praca ? 5200 : 11800,
+      visitantesDia: praca ? 850 : 1350,
+      perfil: praca ? { ab: 55, c: 38, de: 7 } : { ab: 42, c: 46, de: 12 },
+      faixaEtaria: praca ? '30 a 59 anos' : '25 a 49 anos',
+      generoPredominante: 'equilibrado',
+      publico: praca ? 'moradores do bairro e famílias na praça no fim de semana' : 'trabalhadores dos escritórios da avenida e moradores na hora do café',
+      anunciantes: praca ? ['clínicas', 'imobiliárias', 'escolas', 'pet shops'] : ['academias', 'farmácias', 'bancos digitais', 'delivery'],
+      confianca: 'media',
+      justificativa: vitrine
+        ? 'Rua com muito comércio e pontos de ônibus em frente; a vitrine pega quem passa a pé e de carro devagar.'
+        : 'Padaria de bairro movimentada; a fila do caixa garante alguns minutos de atenção por cliente.',
+    },
+    errors: [],
+    sources: { osm: true, ibge: true, ia: true },
+  };
+}

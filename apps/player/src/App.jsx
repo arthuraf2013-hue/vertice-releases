@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ORDER_BOARD_DEFAULTS, screenDisplay, ROTATIONS, isOpen, volumeAt, alertFor } from '@vertice/shared';
+import { ORDER_BOARD_DEFAULTS, screenDisplay, ROTATIONS, isOpen, volumeAt, alertFor, handoffNow } from '@vertice/shared';
 import { LayoutGrid, ClosedScreen, AlertScreen, useAudio } from '@vertice/shared/apps';
 import { setClockOffset, clockOffset } from './services/clock.js';
 import { alarm, speak } from './services/speak.js';
@@ -17,6 +17,8 @@ import { createStats } from './services/stats.js';
 import { WallPlayback } from './ui/WallPlayback.jsx';
 import { startWatchdog } from './services/watchdog.js';
 import { startHealth } from './services/health.js';
+import { startTasks } from './services/tasks.js';
+import { OverlayLayer } from './ui/Overlay.jsx';
 import { demoState, demoReady } from './demo.js';
 
 export function App() {
@@ -62,16 +64,18 @@ function Live() {
     const health = startHealth({ device: d, isActive: () => activeRef.current });
     // Vigia: recarga diária de madrugada e recuperação de memória/erros (não recarrega no meio do pareamento).
     startWatchdog({ reload: () => host.reload(), isBusy: () => d.getState().phase === 'pairing' });
-    setSvc({ updater, remote, stats, health });
+    // Tarefas agendadas do launcher: TV, app em horário e manutenção (alarmes do Android).
+    const tasks = startTasks({ device: d, updater, isBusy: () => d.getState().phase !== 'paired' || !!document.querySelector('.vx-op-panel') });
+    setSvc({ updater, remote, stats, health, tasks });
   }, []);
   if (!state) return null;
-  return <Screen state={state} device={deviceRef.current} updater={svc.updater} remote={svc.remote} stats={svc.stats} health={svc.health} signals={signals} />;
+  return <Screen state={state} device={deviceRef.current} updater={svc.updater} remote={svc.remote} stats={svc.stats} health={svc.health} tasks={svc.tasks} signals={signals} />;
 }
 
 // A TV deve estar tocando a programação agora? (o vigia da imagem só confere nesse caso)
 const activeRef = { current: false };
 
-function Screen({ state, device, updater, remote, stats, health, signals }) {
+function Screen({ state, device, updater, remote, stats, health, tasks, signals }) {
   const { phase, manifest, network } = state;
   const cache = device?.cache || state.cache;
   const [empty, setEmpty] = useState(false);
@@ -89,7 +93,12 @@ function Screen({ state, device, updater, remote, stats, health, signals }) {
   // O que está tocando agora (para baixar o som ambiente quando entra um vídeo com som).
   const [nowItem, setNowItem] = useState(null);
   const onNowPlaying = (it) => { setNowItem(it); device?.setNowPlaying(it); health?.setItem(it); };
-  activeRef.current = !!(device && phase === 'paired' && manifest && open && !alert && !state.licenseBlocked && config.mode !== 'full' && !empty && !manifest.screen?.pin);
+  // Fora do player de propósito (tarefa agendada): o vigia da imagem não confere.
+  const away = !!handoffNow(manifest?.tasks || [], manifest?.hours || null, new Date(now));
+  activeRef.current = !!(device && phase === 'paired' && manifest && open && !away && !alert && !state.licenseBlocked && config.mode !== 'full' && !empty && !manifest.screen?.pin);
+  useEffect(() => { if (manifest) tasks?.refresh(); }, [manifest, tasks]);
+  // Sobreposição: dentro do player e, no Android, por cima de outros apps quando ele sai da frente.
+  const showOverlay = phase === 'paired' && !!manifest?.overlays?.length && !state.licenseBlocked && open && config.mode !== 'full';
   useAmbient(manifest?.ambient, { enabled: open && !alert && !state.licenseBlocked && phase !== 'pairing', duck: hasSound(nowItem), volume });
 
   let body;
@@ -133,6 +142,7 @@ function Screen({ state, device, updater, remote, stats, health, signals }) {
     <div className="tv-root" style={geo.root}>
       <div className="tv-stage" style={geo.stage}>
         {body}
+        {showOverlay && <OverlayLayer layers={manifest.overlays} cache={cache} cacheVersion={state.cacheVersion} />}
         {config.mode === 'overlay' && queue[0] && <OrderOverlay key={chaveDoPronto(queue[0])} order={queue[0]} config={config} onDone={shift} />}
         {alert && phase !== 'pairing' && !state.licenseBlocked && <AlertScreen alert={alert} />}
         {calibrating && <Calibration display={display} screen={manifest?.screen} />}

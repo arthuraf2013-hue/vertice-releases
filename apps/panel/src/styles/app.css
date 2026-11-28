@@ -1463,3 +1463,50 @@ a.vx-bell-item:hover { background: var(--bg-sunken); }
   .vx-unit-text { min-width: 0; overflow: hidden; }
   .vx-unit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* ---------- Sobreposição de tela ---------- */
+.vx-ov-thumb { position: relative; width: 72px; aspect-ratio: 16 / 9; border-radius: var(--radius-sm); background: var(--vetta-night); flex: none; overflow: hidden; }
+.vx-ov-thumb i { position: absolute; display: grid; place-items: center; color: #fff; border-radius: 3px; }
+.vx-ov-thumb i svg { width: 12px; height: 12px; }
+.vx-ov-thumb i img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.vx-ov-thumb.pos-top i, .vx-ov-thumb.pos-bottom i { left: 0; right: 0; height: 11px; }
+.vx-ov-thumb.pos-top i { top: 0; } .vx-ov-thumb.pos-bottom i { bottom: 0; }
+.vx-ov-thumb:not(.pos-top):not(.pos-bottom) i { width: 20px; height: 14px; }
+.vx-ov-thumb.pos-tl i, .vx-ov-thumb.pos-tc i, .vx-ov-thumb.pos-tr i { top: 4px; }
+.vx-ov-thumb.pos-bl i, .vx-ov-thumb.pos-bc i, .vx-ov-thumb.pos-br i { bottom: 4px; }
+.vx-ov-thumb.pos-tl i, .vx-ov-thumb.pos-bl i { left: 4px; }
+.vx-ov-thumb.pos-tr i, .vx-ov-thumb.pos-br i { right: 4px; }
+.vx-ov-thumb.pos-tc i, .vx-ov-thumb.pos-bc i { left: calc(50% - 10px); }
+.vx-ov-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: var(--space-5); align-items: start; }
+.vx-ov-side { position: sticky; top: 0; display: grid; gap: var(--space-2); }
+.vx-ov-preview { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--vetta-night); }
+.vx-ov-preview-bg { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(135deg, #1b2a4a, #0b1730 60%, #3a2a12); color: rgba(255, 255, 255, .35); font-family: var(--font-display); font-size: 14px; }
+.vx-ov-preview iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+.vx-color { width: 44px; height: 36px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-card); cursor: pointer; }
+@media (max-width: 860px) { .vx-ov-editor { grid-template-columns: 1fr; } .vx-ov-side { position: static; } }
+
+/* ---------- Tarefas agendadas ---------- */
+.vx-task-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent); flex: none; }
+.vx-task-ico.is-maintenance { background: var(--bg-sunken); color: var(--ink-muted); }
+.vx-task-ico.is-app { background: rgba(201, 162, 74, .16); color: #8a6a1f; }
+.vx-text-gold { color: #8a6a1f; font-weight: 600; }
+
+/* ---------- Audiência ---------- */
+.vx-cell-stack { display: grid; gap: 2px; }
+.vx-profile { display: inline-flex; align-items: center; gap: var(--space-2); }
+.vx-profile-bar { display: flex; width: 96px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--bg-sunken); flex: none; }
+.vx-profile-bar i { display: block; height: 100%; }
+.vx-profile .is-ab { background: var(--vetta-gold); }
+.vx-profile .is-c { background: var(--accent); }
+.vx-profile .is-de { background: var(--line-strong); }
+.vx-profile small { color: var(--ink-muted); white-space: nowrap; }
+.vx-aud-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-4); }
+.vx-aud-box { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--bg-card); }
+.vx-aud-box p { margin: 0; }
+.vx-aud-price { font-family: var(--font-display); font-size: 28px; color: var(--ink); }
+.vx-aud-price small { font-family: inherit; font-size: 13px; font-weight: 500; color: var(--ink-muted); margin-left: 6px; }
+.vx-list-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.vx-list-plain li { display: flex; gap: var(--space-2); align-items: flex-start; line-height: 1.45; }
+.vx-list-plain li svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--ink-faint); }
+.vx-row-wrap { flex-wrap: wrap; }
+.vx-nowrap { white-space: nowrap; }

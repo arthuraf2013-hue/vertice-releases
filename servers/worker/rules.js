@@ -26,6 +26,8 @@ export function screenTransitions(screens, state, { offlineMinutes = 15, now = D
   const next = {};
   for (const s of screens) {
     if (!s.lastSeen) continue;
+    // Fora do player de propósito (tarefa agendada): mantém o estado, sem avisar.
+    if (s.away) { next[s.id] = state[s.id] || 'online'; continue; }
     const off = now - s.lastSeen > limit;
     const was = state[s.id] || 'online';
     next[s.id] = off ? 'offline' : 'online';

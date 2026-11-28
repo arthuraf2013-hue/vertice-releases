@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { normalizeHours, HOURS_DEFAULTS, describeAudit, formatDateTime, timeAgo } from '@vertice/shared';
+import { normalizeHours, HOURS_DEFAULTS, describeAudit, formatDateTime, timeAgo, VENUE_SEGMENTS } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -210,7 +210,9 @@ function UnitEditor({ value, onClose, onSaved }) {
         <div className="vx-divider" />
         <Toggle label="Mostrar no catálogo para anunciantes" checked={f.catalog?.show !== false} onChange={(v) => setF({ ...f, catalog: { ...f.catalog, show: v } })} />
         <div className="vx-form-row">
-          <Input label="Pessoas por dia (estimativa)" type="number" min={0} value={f.catalog?.audience || ''} onChange={(e) => setF({ ...f, catalog: { ...f.catalog, audience: e.target.value } })} help="Fluxo médio da loja. Entra no alcance das propostas." />
+          <Select label="Tipo de comércio" value={f.catalog?.segment || 'outro'} onChange={(e) => setF({ ...f, catalog: { ...f.catalog, segment: e.target.value } })}
+            options={Object.entries(VENUE_SEGMENTS).map(([value, v]) => ({ value, label: v.label }))} help="Usado na estimativa de audiência e no preço das telas." />
+          <Input label="Pessoas por dia (estimativa)" type="number" min={0} value={f.catalog?.audience || ''} onChange={(e) => setF({ ...f, catalog: { ...f.catalog, audience: e.target.value } })} help="Fluxo médio da loja (contador de porta, cupons do caixa). Se informar, vale mais que a estimativa." />
           <Input label="Descrição para anunciantes" value={f.catalog?.description || ''} maxLength={200} onChange={(e) => setF({ ...f, catalog: { ...f.catalog, description: e.target.value } })} placeholder="Ex.: 3 TVs no caixa e na vitrine, público família" />
         </div>
       </div>
