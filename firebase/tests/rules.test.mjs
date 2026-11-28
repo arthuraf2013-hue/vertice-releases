@@ -690,3 +690,62 @@ test('financeiro: faturas o admin da empresa lê e só a Vetta grava; histórico
   // O cliente não marca o próprio cancelamento nem adia a cobrança.
   await assertFails(updateDoc(doc(as('owner'), `companies/${CID}`), { cancelHoldUntil: new Date() }));
 });
+
+/* ---------- Tela parada, energia, emergência, QR na tela e assistente (Vera) ---------- */
+
+test('tela parada e energia: a TV manda o diagnóstico e os minutos ligada; nada além disso', async () => {
+  await seedCompany();
+  await assertSucceeds(setDoc(doc(as('tv-1'), 'pairings/AB2CD3'), pairingDoc('tv-1', 'AB2CD3')));
+  await assertSucceeds(claim(as('owner'), 'AB2CD3', 'screen'));
+  const tv = as('tv-1');
+  await assertSucceeds(updateDoc(doc(tv, `companies/${CID}/screens/scr1`), { lastSeen: serverTimestamp(), health: { kind: 'frozen', since: Date.now() - 6 * MIN, at: Date.now() } }));
+  await assertSucceeds(updateDoc(doc(tv, `companies/${CID}/screens/scr1`), { lastSeen: serverTimestamp(), health: null }));
+  const st = doc(tv, `companies/${CID}/playStats/scr1_2026-11-28`);
+  const base = { screenId: 'scr1', date: '2026-11-28', items: {}, updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(st, { ...base, uptime: { on: 600, closed: 30 } }));
+  await assertFails(setDoc(st, { ...base, uptime: { on: 2000, closed: 0 } })); // mais que um dia
+  await assertFails(setDoc(st, { ...base, uptime: { on: 10, closed: 0, extra: 1 } }));
+  // Potência da TV e valores da conta: admin.
+  await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}/screens/scr1`), { powerW: 95 }));
+  await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}`), { energy: { tariff: 0.9, watts: 100, co2: 0.04 } }));
+  await assertFails(updateDoc(doc(as('editor'), `companies/${CID}`), { energy: { tariff: 0.1 } }));
+});
+
+test('emergência: editor dispara e registra no histórico; ninguém apaga o histórico', async () => {
+  await seedCompany();
+  const h = (db) => doc(db, `companies/${CID}/alertHistory/a1`);
+  const data = { title: 'EMERGÊNCIA: EVACUAÇÃO', text: 'Saia', theme: 'red', startedAt: Date.now(), until: 0, screenIds: [], screenCount: 3, scope: 'Todas as telas', by: 'Ana', endedAt: null };
+  await assertSucceeds(setDoc(h(as('editor')), data));
+  await assertSucceeds(setDoc(h(as('editor')), { endedAt: Date.now(), endedBy: 'Ana' }, { merge: true }));
+  await assertFails(setDoc(doc(as('viewer'), `companies/${CID}/alertHistory/a2`), data));
+  await assertFails(setDoc(doc(as('editor'), `companies/${CID}/alertHistory/a3`), { ...data, hack: 1 }));
+  await assertFails(deleteDoc(h(as('owner'))));
+  await assertSucceeds(getDoc(h(as('viewer'))));
+});
+
+test('QR na tela: destino público para o redirecionamento; só editor da própria empresa grava', async () => {
+  await seedCompany();
+  const ok = { companyId: CID, mediaId: 'm1', active: true, destination: 'https://wa.me/5581999990000', updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(as('editor'), `qrLinks/${CID}_m1`), ok));
+  await assertSucceeds(getDoc(doc(anon(), `qrLinks/${CID}_m1`)));
+  await assertFails(getDocs(collection(anon(), 'qrLinks')));
+  await assertFails(setDoc(doc(as('viewer'), `qrLinks/${CID}_m2`), { ...ok, mediaId: 'm2' }));
+  await assertFails(setDoc(doc(as('editor'), `qrLinks/${CID}_m3`), { ...ok, mediaId: 'm3', destination: 'javascript:alert(1)' }));
+  await assertFails(setDoc(doc(as('editor'), `qrLinks/other_m1`), { ...ok, companyId: 'other' })); // outra empresa
+  await assertFails(setDoc(doc(as('editor'), `qrLinks/${CID}_m9`), ok)); // id não bate
+});
+
+test('assistente: admin configura e cria acesso MCP sem passar do próprio papel; editor não', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `companies/${CID}/members/adm`), { role: 'admin' }));
+  await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}`), { assistant: { enabled: true, groups: { telas: false }, mcp: true } }));
+  await assertFails(updateDoc(doc(as('editor'), `companies/${CID}`), { assistant: { enabled: false } }));
+  const id = 'a'.repeat(64);
+  const tok = (role) => ({ name: 'ChatGPT', role, prefix: 'abc…', createdBy: 'Ana', createdAt: serverTimestamp() });
+  await assertSucceeds(setDoc(doc(as('adm'), `companies/${CID}/aiTokens/${id}`), tok('editor')));
+  await assertFails(setDoc(doc(as('adm'), `companies/${CID}/aiTokens/${'b'.repeat(64)}`), tok('owner')));
+  await assertFails(setDoc(doc(as('editor'), `companies/${CID}/aiTokens/${'c'.repeat(64)}`), tok('viewer')));
+  await assertFails(setDoc(doc(as('adm'), `companies/${CID}/aiTokens/naoehash`), tok('viewer')));
+  await assertFails(getDoc(doc(as('editor'), `companies/${CID}/aiTokens/${id}`)));
+  await assertSucceeds(deleteDoc(doc(as('adm'), `companies/${CID}/aiTokens/${id}`)));
+});

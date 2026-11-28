@@ -172,12 +172,35 @@ export const ALERT_THEMES = {
   blue: { label: 'Informativo (azul)', bg: '#0B4FB3', fg: '#FFFFFF' },
 };
 
+/** Modelos prontos (emergência primeiro). `hint` aparece no painel como dica do que completar. */
 export const ALERT_PRESETS = [
-  { title: 'Atenção', text: 'Por favor, siga as orientações da equipe.', theme: 'amber' },
-  { title: 'Evacuação', text: 'Deixe o local pela saída mais próxima, com calma.', theme: 'red' },
-  { title: 'Loja fechando', text: 'Encerramos o atendimento em 15 minutos. Obrigado pela visita!', theme: 'blue' },
-  { title: 'Sem sistema', text: 'Estamos sem sistema no momento. Pagamentos só em dinheiro ou Pix.', theme: 'amber' },
+  { key: 'evacuation', title: 'EMERGÊNCIA: EVACUAÇÃO', text: 'Mantenha a calma e siga para a saída de emergência mais próxima. Não use os elevadores.', theme: 'red', minutes: 0, emergency: true },
+  { key: 'fire', title: 'INCÊNDIO: SAIA AGORA', text: 'Saia pela rota de evacuação mais próxima. Não use elevador. Siga a equipe de segurança.', theme: 'red', minutes: 0, emergency: true },
+  { key: 'child', title: 'CRIANÇA PERDIDA', text: 'Procuramos uma criança. Se encontrar, leve ao balcão de atendimento mais próximo.', theme: 'amber', minutes: 30, emergency: true, hint: 'Inclua nome, idade e roupa da criança.' },
+  { key: 'important', title: 'AVISO IMPORTANTE', text: '', theme: 'blue', minutes: 30, hint: 'Escreva o aviso em uma ou duas frases curtas.' },
+  { key: 'closing', title: 'Loja fechando', text: 'Encerramos o atendimento em 15 minutos. Obrigado pela visita!', theme: 'blue', minutes: 15 },
+  { key: 'nosystem', title: 'Sem sistema', text: 'Estamos sem sistema no momento. Pagamentos só em dinheiro ou Pix.', theme: 'amber', minutes: 60 },
 ];
+
+/** Player a partir do qual a TV mostra o alerta urgente (e os recursos que vieram junto). */
+export const ALERT_MIN_VERSION = '0.3.9';
+
+/**
+ * Quantas das telas escolhidas mostram o alerta: as que já têm o player novo.
+ * `targets` = ids das telas (null = todas). Devolve { total, shows, old: [telas sem suporte] }.
+ */
+export function alertReach(screens = [], targets = null, minVersion = ALERT_MIN_VERSION) {
+  const list = targets ? screens.filter((s) => targets.includes(s.id)) : screens;
+  const old = list.filter((s) => !s.appVersion || versionLt(s.appVersion, minVersion));
+  return { total: list.length, shows: list.length - old.length, old };
+}
+
+function versionLt(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
+  return false;
+}
 
 export function normalizeAlert(a) {
   if (!a || !a.active) return null;

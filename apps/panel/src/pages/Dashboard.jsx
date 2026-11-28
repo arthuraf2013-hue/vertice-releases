@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  networkSummary, screenStatus, greeting, formatBytes, boardOrders, formatOrderNumber,
+  networkSummary, screenStatus, healthIssue, greeting, formatBytes, boardOrders, formatOrderNumber,
   formatCustomerName, timeAgo,
 } from '@vertice/shared';
 import { useSession, useUnitFilter } from '../session.jsx';
@@ -39,6 +39,10 @@ export function Dashboard() {
   for (const s of screens) {
     const st = screenStatus(s, now);
     if (st.key === 'offline') actions.push({ tone: 'offline', icon: 'xCircle', title: `${s.name} está offline`, text: `${st.reason}. Confira energia e internet da TV.`, to: '/monitoramento' });
+  }
+  for (const s of screens) {
+    const h = healthIssue(s, company.alerts?.health, now);
+    if (h) actions.push({ tone: 'warn', icon: 'alert', title: `${s.name}: ${h.label.toLowerCase()}`, text: `Há ${h.minutes} min. Reinicie pelo painel ou confira a TV no local.`, to: '/telas' });
   }
   for (const s of screens) {
     const st = screenStatus(s, now);

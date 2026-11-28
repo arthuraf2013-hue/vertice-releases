@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BAR_THEMES, ALERT_THEMES, nextOpening } from '../signage.js';
 import { TICKER_SPEEDS } from '../apps.js';
+import { qrMatrix, qrPath } from '../qr.js';
 
 /**
  * Peças de tela que ficam por cima ou em volta da programação: zonas, barra inferior,
@@ -149,6 +150,41 @@ export function AlertScreen({ alert, now }) {
           {left != null && left > 0 && <> · termina em {left} min</>}
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ---------------- QR na tela (por cima da mídia) ---------------- */
+
+const QR_PX = { s: 210, m: 270, l: 350 }; // altura do cartão no quadro de 1080 de altura
+
+/**
+ * QR por cima da mídia, no canto escolhido. O link é o do servidor de mídias, que conta a leitura
+ * (por tela) e leva a pessoa ao destino. Desenhado em SVG: fica nítido em qualquer TV.
+ */
+export function MediaQr({ qr }) {
+  const [ref, box] = useBox();
+  if (!qr?.url) return null;
+  const portrait = box.h > box.w;
+  const s = box.w / (portrait ? 1080 : 1920);
+  const h = (QR_PX[qr.size] || QR_PX.m) * s;
+  const w = h * 0.84;
+  const m = qrMatrix(qr.url);
+  if (!m) return null;
+  const n = m.length;
+  const label = String(qr.label || '').slice(0, 40);
+  const fs = label.length > 15 ? Math.max(5.2, (9 * 15) / label.length) : 9;
+  const pad = 36 * s;
+  const pos = { tl: { top: pad, left: pad }, tr: { top: pad, right: pad }, bl: { bottom: pad, left: pad }, br: { bottom: pad, right: pad } }[qr.position] || { bottom: pad, right: pad };
+  return (
+    <div ref={ref} className="vxs-mqr-layer" aria-hidden>
+      <svg className="vxs-mqr" style={{ ...pos, width: w, height: h }} viewBox={`0 0 84 ${label ? 100 : 84}`} preserveAspectRatio="xMidYMid meet">
+        <rect x="0" y="0" width="84" height={label ? 100 : 84} rx="7" fill="#fff" />
+        <g transform={`translate(6 6) scale(${72 / n})`} shapeRendering="crispEdges">
+          <path d={qrPath(m)} fill="#0E1A2B" />
+        </g>
+        {label && <text x="42" y="93" textAnchor="middle" fontSize={fs} fontWeight="700" fill="#0E1A2B" fontFamily="Manrope, Arial, sans-serif">{label}</text>}
+      </svg>
     </div>
   );
 }

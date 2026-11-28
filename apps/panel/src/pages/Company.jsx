@@ -3,7 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import {
   ROLE_LABEL, ROLES, PLANS, formatBytes, formatDateTime, timeAgo, normalizePairingCode, isValidPairingCode,
   PAIRING_KIND, boardOrders, formatOrderNumber, STATUS_WARN_MS, LICENSE_LABEL, formatMoney as fmtMoney,
+  AGENT_PERSONA, AGENT_ROLE_INTRO,
 } from '@vertice/shared';
+import { VeraAvatar } from '../ui/Assistant.jsx';
+import { AssistantSettings, HealthAlertSettings } from './CompanyAI.jsx';
 import { useSession } from '../session.jsx';
 import { useCol, useNow, useById } from '../data/hooks.js';
 import { api, supportWhatsApp } from '../data/api.js';
@@ -22,7 +25,7 @@ export function Company() {
     <div className="vx-page">
       <PageHeader overline="GESTÃO" title="Empresa" subtitle="Dados da empresa, quem acessa o painel, alertas, integrações e o seu plano." />
       <Tabs value={tab} onChange={(aba) => setParams({ aba }, { replace: true })} tabs={[
-        { id: 'dados', label: 'Dados' }, { id: 'horario', label: 'Horário' }, { id: 'usuarios', label: 'Usuários' }, { id: 'alertas', label: 'Alertas' }, { id: 'integracoes', label: 'Integrações' },
+        { id: 'dados', label: 'Dados' }, { id: 'horario', label: 'Horário' }, { id: 'usuarios', label: 'Usuários' }, { id: 'alertas', label: 'Alertas' }, { id: 'assistente', label: 'Assistente de IA' }, { id: 'integracoes', label: 'Integrações' },
         ...(can('admin') ? [{ id: 'atividade', label: 'Atividade' }] : []), { id: 'licenca', label: 'Plano' },
       ]} />
       {tab === 'horario' && <CompanyHours />}
@@ -30,6 +33,7 @@ export function Company() {
       {tab === 'dados' && <CompanyData />}
       {tab === 'usuarios' && <Users />}
       {tab === 'alertas' && <Alerts />}
+      {tab === 'assistente' && <AssistantSettings />}
       {tab === 'integracoes' && <Integrations />}
       {tab === 'licenca' && <Plan />}
     </div>
@@ -121,11 +125,17 @@ function Users() {
           <li><b>{ROLE_LABEL.editor}</b>Enviar mídias, montar playlists e publicar grades.</li>
           <li><b>{ROLE_LABEL.viewer}</b>Acompanhar telas e monitoramento, sem alterar nada.</li>
         </ul>
+        <div className="vx-vera-roles">
+          <div className="vx-vera-roles-head"><VeraAvatar size={32} /><div><b>A {AGENT_PERSONA.name} em cada perfil</b><span className="vx-faint">Quem entra pela primeira vez é recebido por ela, com o que ela faz para aquele perfil.</span></div></div>
+          <ul className="vx-role-list">
+            {['owner', 'admin', 'editor', 'viewer'].map((r) => <li key={r}><b>{ROLE_LABEL[r]}</b>{AGENT_ROLE_INTRO[r].text}</li>)}
+          </ul>
+        </div>
       </Card>
       <Modal open={!!inv} onClose={() => setInv(null)} title="Convidar usuário" icon="users" width={480}
         footer={<><Button onClick={() => setInv(null)}>Cancelar</Button><Button variant="primary" onClick={invite}>Criar convite</Button></>}>
         <form className="vx-form" onSubmit={(e) => { e.preventDefault(); invite(); }}>
-          <Input label="E-mail" type="email" value={inv?.email || ''} onChange={(e) => setInv({ ...inv, email: e.target.value })} help="A pessoa cria a conta no painel com este e-mail e já entra na sua empresa." />
+          <Input label="E-mail" type="email" value={inv?.email || ''} onChange={(e) => setInv({ ...inv, email: e.target.value })} help={`A pessoa cria a conta no painel com este e-mail e já entra na sua empresa. No primeiro acesso, a ${AGENT_PERSONA.name} se apresenta e mostra o que faz para a permissão escolhida.`} />
           <Select label="Permissão" value={inv?.role || 'editor'} onChange={(e) => setInv({ ...inv, role: e.target.value })} options={assignable.map((r) => ({ value: r, label: ROLE_LABEL[r] }))} />
         </form>
       </Modal>
@@ -353,6 +363,7 @@ function Alerts() {
           {!a.enabled && <p className="vx-help">Salve com os alertas ligados para poder enviar um teste.</p>}
         </div>
       </Card>
+      <HealthAlertSettings />
       <Card title="Últimos avisos" icon="clock" iconTone="neutral">
         {!log ? <Loading /> : !log.length ? <p className="vx-help">Nenhum aviso enviado ainda.</p> : (
           <Table rows={log} columns={[

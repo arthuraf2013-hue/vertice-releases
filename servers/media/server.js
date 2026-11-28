@@ -10,6 +10,9 @@
 //   GET    /m/{empresa}/{arquivo}                          baixa (TVs e painel; aceita Range)
 //   PUT    /v1/public/{empresa}/{mural}/{arquivo}           foto do público (Foto no telão; login anônimo)
 //   POST   /v1/ai/{empresa}/texto                           textos de oferta com IA (editor; precisa de ANTHROPIC_API_KEY)
+//   POST   /v1/ai/{empresa}/agente                          assistente de IA do painel (qualquer pessoa da empresa)
+//   GET    /q/{empresa}/{mídia}?t={tela}                    QR na tela: conta a leitura e leva ao destino
+//   GET    /v1/qr/{empresa}                                 leituras do QR (qualquer pessoa da empresa)
 //   GET    /health                                         verificação rápida
 //
 // Configuração por variáveis de ambiente (ou arquivo .env ao lado deste):
@@ -25,6 +28,8 @@
 //   ANTHROPIC_API_KEY     chave da API da Anthropic (textos com IA no Estúdio; vazio = desligado)
 //   AI_MODEL              modelo (padrão claude-haiku-5-5)
 //   AI_DAILY_LIMIT        pedidos de IA por empresa por dia (padrão 60)
+//   AGENT_MODEL           modelo do assistente (padrão claude-sonnet-5-5)
+//   AGENT_DAILY_LIMIT     mensagens do assistente por empresa por dia (padrão 300)
 //   FIREBASE_AUTH_EMULATOR_HOST / FIRESTORE_EMULATOR_HOST  só para testes locais
 import http from 'node:http';
 import fs from 'node:fs';
@@ -63,6 +68,9 @@ const PUBLIC_FILE = /^[A-Za-z0-9_-]{1,80}\.jpg$/;
 const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
 const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
 const AI_DAILY = Number(process.env.AI_DAILY_LIMIT || 60);
+const AGENT_MODEL = process.env.AGENT_MODEL || 'claude-sonnet-5-5';
+const AGENT_DAILY = Number(process.env.AGENT_DAILY_LIMIT || 300);
+const MEMBERS = new Set(['viewer', 'editor', 'admin', 'owner']);
 
 const JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
@@ -175,7 +183,7 @@ function filePath(cid, name) {
   return path.join(DATA_DIR, cid, name);
 }
 
-async function authorize(req, cid) {
+async function authorize(req, cid, allowed = WRITERS) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   if (!m) return { status: 401, error: 'Faça login no painel.' };
   let uid;
@@ -185,7 +193,7 @@ async function authorize(req, cid) {
     return { status: 401, error: 'Sessão inválida ou expirada.' };
   }
   const role = await roleOf(m[1], uid, cid);
-  if (!WRITERS.has(role)) return { status: 403, error: 'Sem permissão para mídias desta empresa.' };
+  if (!allowed.has(role)) return { status: 403, error: allowed === WRITERS ? 'Sem permissão para mídias desta empresa.' : 'Você não faz parte desta empresa.' };
   return { uid, role, token: m[1] };
 }
 
@@ -460,6 +468,168 @@ async function handleAi(req, res, cid) {
   send(res, 200, { options, left: AI_DAILY - used - 1 });
 }
 
+
+/* ---------------- QR na tela: leituras ---------------- */
+
+// Leituras por empresa num arquivo JSON (fora da pasta das mídias, não conta no espaço do plano).
+// Nada de IP ou dado pessoal: só a contagem por mídia, tela, dia e hora (LGPD). "Aparelhos" é uma
+// estimativa de pessoas diferentes no dia, com um resumo embaralhado que muda todo dia.
+const QR_DIR = path.join(DATA_DIR, '.qr');
+const qrMem = new Map(); // cid → { data, dirty }
+const qrSalt = crypto.randomBytes(16).toString('hex');
+const qrSeen = new Map(); // `${dia}` → Set(resumos)
+
+async function qrLoad(cid) {
+  if (qrMem.has(cid)) return qrMem.get(cid);
+  let data = { media: {} };
+  try { data = JSON.parse(await fsp.readFile(path.join(QR_DIR, `${cid}.json`), 'utf8')); } catch { /* ainda sem leituras */ }
+  const entry = { data, dirty: false };
+  qrMem.set(cid, entry);
+  return entry;
+}
+
+async function qrFlush() {
+  for (const [cid, e] of qrMem) {
+    if (!e.dirty) continue;
+    e.dirty = false;
+    try {
+      await fsp.mkdir(QR_DIR, { recursive: true });
+      const file = path.join(QR_DIR, `${cid}.json`);
+      await fsp.writeFile(`${file}.tmp`, JSON.stringify(e.data));
+      await fsp.rename(`${file}.tmp`, file);
+    } catch (err) {
+      e.dirty = true;
+      console.error('[midias] leituras do QR', err.message);
+    }
+  }
+}
+setInterval(qrFlush, 15_000).unref();
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => qrFlush().finally(() => process.exit(0)));
+
+/** Hora local das lojas (as contas por hora e por dia seguem o fuso do Brasil). */
+const QR_TZ = process.env.TZ_LOJAS || 'America/Recife';
+function localParts(now = Date.now()) {
+  const p = new Intl.DateTimeFormat('sv-SE', { timeZone: QR_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).format(new Date(now));
+  return { day: p.slice(0, 10), hour: Number(p.slice(11, 13)) % 24 };
+}
+
+async function qrRecord(cid, mid, screenId, req) {
+  const e = await qrLoad(cid);
+  const now = Date.now();
+  const { day, hour } = localParts(now);
+  const m = e.data.media[mid] || (e.data.media[mid] = { total: 0, unique: 0, last: 0, days: {}, hours: Array(24).fill(0), screens: {} });
+  m.total += 1;
+  m.last = now;
+  m.days[day] = (m.days[day] || 0) + 1;
+  m.hours[hour] = (m.hours[hour] || 0) + 1;
+  if (screenId && ID.test(screenId)) {
+    const sc = m.screens[screenId] || (m.screens[screenId] = { n: 0, last: 0 });
+    sc.n += 1;
+    sc.last = now;
+  }
+  // Pessoas diferentes no dia (sem guardar quem): resumo de IP + navegador + dia, só na memória.
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const digest = crypto.createHash('sha256').update(`${qrSalt}|${day}|${ip}|${req.headers['user-agent'] || ''}|${mid}`).digest('hex').slice(0, 20);
+  if (!qrSeen.has(day)) { qrSeen.clear(); qrSeen.set(day, new Set()); }
+  const seen = qrSeen.get(day);
+  if (!seen.has(digest)) { seen.add(digest); m.unique += 1; }
+  // Guarda só os últimos 120 dias.
+  const keys = Object.keys(m.days).sort();
+  for (const k of keys.slice(0, Math.max(0, keys.length - 120))) delete m.days[k];
+  e.dirty = true;
+}
+
+/** Para onde o QR leva (qrLinks/{empresa}_{mídia}, leitura pública). Cache de 1 minuto. */
+const linkCache = new Map();
+async function qrLinkOf(cid, mid) {
+  const key = `${cid}_${mid}`;
+  const hit = linkCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.data;
+  const base = FS_EMU ? `http://${FS_EMU}` : 'https://firestore.googleapis.com';
+  const res = await fetch(`${base}/v1/projects/${PROJECT}/databases/(default)/documents/qrLinks/${key}`).catch(() => null);
+  let data = null;
+  if (res?.ok) {
+    const f = (await res.json())?.fields || {};
+    data = { active: fsValue(f.active) === true, destination: fsValue(f.destination) || '' };
+  } else if (res && res.status !== 404 && res.status !== 403) {
+    return hit?.data || null; // Firestore fora do ar: usa o último que soube
+  }
+  linkCache.set(key, { data, until: Date.now() + 60_000 });
+  return data;
+}
+
+function htmlPage(res, status, title, text) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<body style="font-family:Arial,sans-serif;background:#0E1A2B;color:#F4F1EA;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px">
+<div><p style="color:#E3A72F;font-weight:700;letter-spacing:.12em">VÉRTICE</p><h1 style="font-size:22px">${title}</h1><p>${text}</p></div></body></html>`);
+}
+
+async function handleQr(req, res, cid, mid, screenId) {
+  if (!ID.test(cid) || !ID.test(mid)) return htmlPage(res, 404, 'QR não encontrado', 'Este código não leva a lugar nenhum.');
+  const link = await qrLinkOf(cid, mid);
+  if (!link?.active || !/^https?:\/\//.test(link.destination)) return htmlPage(res, 410, 'Esta promoção acabou', 'O QR desta mídia não está mais ativo.');
+  // Pré-visualização de aplicativos de mensagem não conta como leitura.
+  const ua = String(req.headers['user-agent'] || '');
+  if (req.method === 'GET' && !/bot|crawler|spider|facebookexternalhit|WhatsApp|TelegramBot|Slackbot|preview/i.test(ua)) {
+    await qrRecord(cid, mid, screenId, req).catch((e) => console.error('[midias] qr', e.message));
+  }
+  res.writeHead(302, { Location: link.destination, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.end();
+}
+
+async function handleQrStats(req, res, cid) {
+  if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
+  const auth = await authorize(req, cid, MEMBERS);
+  if (auth.error) return send(res, auth.status, { error: auth.error });
+  const e = await qrLoad(cid);
+  send(res, 200, { media: e.data.media, tz: QR_TZ });
+}
+
+/* ---------------- Assistente de IA do painel ---------------- */
+
+const agentUse = new Map();
+const TOOL_NAME = /^[a-z_]{3,40}$/;
+
+/**
+ * O painel manda a conversa e as ferramentas que a pessoa pode usar; o servidor põe as instruções,
+ * chama a IA (a chave fica só aqui) e devolve a resposta. As ações quem executa é o painel, com o
+ * login da pessoa (as regras do Firestore conferem de novo), e só depois do "Confirmar".
+ */
+async function handleAgent(req, res, cid) {
+  if (!AI_KEY) return send(res, 503, { error: 'O assistente não está ligado neste servidor. Peça para a Vetta configurar a chave da IA.' });
+  if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
+  const auth = await authorize(req, cid, MEMBERS);
+  if (auth.error) return send(res, auth.status, { error: auth.error });
+  const company = await companyOf(auth.token, cid);
+  if (company && licenseBlocked(company)) return send(res, 402, { error: 'A assinatura desta empresa está bloqueada.' });
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${cid}:${day}`;
+  const used = agentUse.get(key) || 0;
+  if (used >= AGENT_DAILY) return send(res, 429, { error: `Limite de ${AGENT_DAILY} mensagens do assistente por dia atingido. Amanhã libera de novo.` });
+  let input;
+  try { input = await readJson(req, 400_000); } catch { return send(res, 400, { error: 'Conversa grande demais. Comece uma nova.' }); }
+  const tools = (Array.isArray(input.tools) ? input.tools : []).slice(0, 30).filter((t) => t && TOOL_NAME.test(t.name) && t.input_schema?.type === 'object')
+    .map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 1200), input_schema: t.input_schema }));
+  const messages = (Array.isArray(input.messages) ? input.messages : []).slice(-40);
+  if (!messages.length || messages[0].role !== 'user') return send(res, 400, { error: 'Conversa inválida.' });
+  const system = ['Regra do servidor: responda só sobre o Vértice e a operação das telas desta empresa; recuse outros assuntos com educação.', String(input.system || '').slice(0, 6000)].join('\n');
+  agentUse.set(key, used + 1);
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: AGENT_MODEL, max_tokens: 1500, system, tools, messages }),
+  }).catch(() => null);
+  if (!r || !r.ok) {
+    const detail = r ? await r.text().catch(() => '') : 'rede';
+    log('agente-erro', cid, r?.status || 'rede', detail.slice(0, 200));
+    return send(res, 502, { error: 'O assistente não respondeu agora. Tente de novo em instantes.' });
+  }
+  const out = await r.json();
+  log('agente', cid, auth.uid, used + 1, out.stop_reason);
+  send(res, 200, { content: out.content || [], stop_reason: out.stop_reason, left: AGENT_DAILY - used - 1 });
+}
+
 function log(...a) {
   console.log(new Date().toISOString(), ...a);
 }
@@ -482,6 +652,15 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/ai\/([^/]+)\/texto$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAi(req, res, m[1]);
+
+    m = /^\/v1\/ai\/([^/]+)\/agente$/.exec(pathname);
+    if (m && req.method === 'POST') return await handleAgent(req, res, m[1]);
+
+    m = /^\/q\/([^/]+)\/([^/]+)$/.exec(pathname);
+    if (m && (req.method === 'GET' || req.method === 'HEAD')) return await handleQr(req, res, m[1], m[2], new URL(req.url, 'http://x').searchParams.get('t') || '');
+
+    m = /^\/v1\/qr\/([^/]+)$/.exec(pathname);
+    if (m && req.method === 'GET') return await handleQrStats(req, res, m[1]);
 
     m = /^\/v1\/files\/companies\/([^/]+)\/media\/([^/]+)$/.exec(pathname);
     if (m && req.method === 'PUT') return await handleUpload(req, res, m[1], m[2]);

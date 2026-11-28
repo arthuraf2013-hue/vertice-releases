@@ -601,3 +601,7 @@
 .vxa-kpi-goal { font-size: 32px; opacity: .8; display: flex; flex-direction: column; gap: 12px; }
 .vxa-kpi-goal i { display: block; height: 14px; border-radius: 99px; background: currentColor; }
 .vxa-queue-code.is-name { font-size: 150px; line-height: 1.05; letter-spacing: -.01em; overflow-wrap: anywhere; }
+
+/* QR na tela (por cima da mídia) */
+.vxs-mqr-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.vxs-mqr { position: absolute; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .35)); }

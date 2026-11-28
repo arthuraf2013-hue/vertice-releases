@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
-import { DEFAULT_IMAGE_SECONDS, FIT_MODES, formatBytes, formatDateTime, formatDuration, gifAutoSeconds } from '@vertice/shared';
-import { Modal, Button, Input, Select, Toggle, Field } from '../ui/kit.jsx';
+import { DEFAULT_IMAGE_SECONDS, FIT_MODES, formatBytes, formatDateTime, formatDuration, gifAutoSeconds, QR_POSITIONS, QR_SIZES, normalizeMediaQr, normalizeDaypart, daypartLabel } from '@vertice/shared';
+import { MediaQr } from '@vertice/shared/apps';
+import { Modal, Button, Input, Select, Toggle, Field, PillGroup, Segmented } from '../ui/kit.jsx';
+
+const WEEK = [['1', 'Seg'], ['2', 'Ter'], ['3', 'Qua'], ['4', 'Qui'], ['5', 'Sex'], ['6', 'Sáb'], ['0', 'Dom']];
 
 const KEEP = '__keep';
 const FIT_LABEL = { '': 'Padrão de cada tela', cover: 'Preencher (corta as bordas)', contain: 'Mostrar inteira (com faixas)', blur: 'Inteira com fundo desfocado', fill: 'Esticar' };
@@ -28,6 +31,18 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
     validFrom: common(items, (m) => m.validFrom || ''),
     validTo: common(items, (m) => m.validTo || ''),
     advertiserId: common(items, (m) => m.advertiserId || ''),
+    // Só numa mídia por vez: dias e horários e QR na tela.
+    dpOn: !!normalizeDaypart(single?.daypart),
+    dpDays: (normalizeDaypart(single?.daypart)?.days || [1, 2, 3, 4, 5]).map(String),
+    dpStart: normalizeDaypart(single?.daypart)?.start || '08:00',
+    dpEnd: normalizeDaypart(single?.daypart)?.end || '18:00',
+    qrOn: !!single?.qr?.enabled,
+    qrKind: single?.qr?.kind || 'link',
+    qrTarget: single?.qr?.target || '',
+    qrMessage: single?.qr?.message || '',
+    qrLabel: single?.qr?.label ?? 'Aponte a câmera',
+    qrPos: single?.qr?.position || 'br',
+    qrSize: single?.qr?.size || 'm',
   }), [items]); // eslint-disable-line react-hooks/exhaustive-deps
   const [f, setF] = useState(initial);
   const [applyToPlaylists, setApplyToPlaylists] = useState(true);
@@ -35,7 +50,12 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
   const [err, setErr] = useState('');
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const changed = (k) => f[k] !== initial[k] && f[k] !== KEEP;
-  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId'].some(changed);
+  const DP = ['dpOn', 'dpDays', 'dpStart', 'dpEnd'];
+  const QR = ['qrOn', 'qrKind', 'qrTarget', 'qrMessage', 'qrLabel', 'qrPos', 'qrSize'];
+  const changedAny = (keys) => keys.some((k) => JSON.stringify(f[k]) !== JSON.stringify(initial[k]));
+  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId'].some(changed) || (single && (changedAny(DP) || changedAny(QR)));
+  const qrDraft = { enabled: f.qrOn, kind: f.qrKind, target: f.qrTarget, message: f.qrMessage, label: f.qrLabel, position: f.qrPos, size: f.qrSize };
+  const qrOk = !f.qrOn || !!normalizeMediaQr(qrDraft);
 
   const save = async () => {
     setErr('');
@@ -43,6 +63,8 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
       setErr('A data final vem antes da inicial.');
       return;
     }
+    if (single && f.dpOn && (!f.dpDays.length || f.dpStart === f.dpEnd)) { setErr('Escolha os dias e um horário de início diferente do fim.'); return; }
+    if (single && !qrOk) { setErr(f.qrKind === 'whatsapp' ? 'WhatsApp do QR: use DDD + número.' : 'Link do QR inválido.'); return; }
     const dur = f.duration === '' ? null : Number(f.duration);
     if (changed('duration') && dur !== null && (!Number.isFinite(dur) || dur < 2 || dur > 600)) {
       setErr('A duração vai de 2 a 600 segundos.');
@@ -57,6 +79,8 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
       if (changed('validFrom')) p.validFrom = f.validFrom || null;
       if (changed('validTo')) p.validTo = f.validTo || null;
       if (changed('advertiserId')) p.advertiserId = f.advertiserId || null;
+      if (single && changedAny(DP)) p.daypart = f.dpOn ? normalizeDaypart({ days: f.dpDays.map(Number), start: f.dpStart, end: f.dpEnd }) : null;
+      if (single && changedAny(QR)) p.qr = { ...(single.qr || {}), ...qrDraft };
       return p;
     };
     setBusy(true);
@@ -123,6 +147,43 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
             <DateField label="Exibir até" value={f.validTo} onChange={(validTo) => set({ validTo })} />
           </div>
           <p className="vx-help">Fora dessas datas a mídia sai das TVs sozinha, em todas as playlists. Vazio = sem limite.</p>
+          {single && (
+            <div className="vx-mset-block">
+              <Toggle label="Só em alguns dias e horários" help="Vale em todas as playlists. Fora disso, a TV pula esta mídia." checked={f.dpOn} onChange={(v) => set({ dpOn: v })} />
+              {f.dpOn && (
+                <>
+                  <PillGroup label="Dias" value={f.dpDays} onChange={(dpDays) => set({ dpDays })} options={WEEK.map(([value, label]) => ({ value, label }))} />
+                  <div className="vx-form-row">
+                    <Input label="Das" type="time" value={f.dpStart} onChange={(e) => set({ dpStart: e.target.value })} />
+                    <Input label="Até as" type="time" value={f.dpEnd === '24:00' ? '23:59' : f.dpEnd} onChange={(e) => set({ dpEnd: e.target.value })} />
+                  </div>
+                  <p className="vx-help">{daypartLabel({ days: f.dpDays.map(Number), start: f.dpStart, end: f.dpEnd })}</p>
+                </>
+              )}
+            </div>
+          )}
+          {single && (
+            <div className="vx-mset-block">
+              <Toggle label="QR na tela (rastreável)" help="A TV desenha um QR por cima da mídia. Cada leitura conta, por tela e por horário, em Relatórios › Leituras de QR." checked={f.qrOn} onChange={(v) => set({ qrOn: v })} />
+              {f.qrOn && (
+                <>
+                  <Segmented label="Leva para" value={f.qrKind} onChange={(qrKind) => set({ qrKind })} options={[{ value: 'link', label: 'Um link' }, { value: 'whatsapp', label: 'WhatsApp' }]} />
+                  <Input label={f.qrKind === 'whatsapp' ? 'Número do WhatsApp' : 'Link'} value={f.qrTarget} placeholder={f.qrKind === 'whatsapp' ? '81 99999-0000' : 'https://sualoja.com.br/promocao'} onChange={(e) => set({ qrTarget: e.target.value })} />
+                  {f.qrKind === 'whatsapp' && <Input label="Mensagem pronta (opcional)" value={f.qrMessage} maxLength={200} placeholder="Olá! Vi a promoção na TV e quero saber mais." onChange={(e) => set({ qrMessage: e.target.value })} />}
+                  <div className="vx-form-row">
+                    <Select label="Onde aparece" value={f.qrPos} onChange={(e) => set({ qrPos: e.target.value })} options={Object.entries(QR_POSITIONS).map(([value, label]) => ({ value, label }))} />
+                    <Select label="Tamanho" value={f.qrSize} onChange={(e) => set({ qrSize: e.target.value })} options={Object.entries(QR_SIZES).map(([value, label]) => ({ value, label }))} />
+                  </div>
+                  <Input label="Texto embaixo do QR" value={f.qrLabel} maxLength={40} onChange={(e) => set({ qrLabel: e.target.value })} />
+                  <div className="vx-qr-prev">
+                    {single.type === 'video' ? (single.thumbUrl ? <img src={single.thumbUrl} alt="" /> : null) : single.url ? <img src={single.url} alt="" /> : null}
+                    <MediaQr qr={{ url: normalizeMediaQr(qrDraft)?.destination || 'https://vettasistemas.com.br', label: f.qrLabel, position: f.qrPos, size: f.qrSize }} />
+                  </div>
+                  <p className="vx-help">Deixe um espaço livre na arte nesse canto. {qrOk ? `Leva para ${normalizeMediaQr(qrDraft)?.destination || '…'}` : ''}</p>
+                </>
+              )}
+            </div>
+          )}
           <Select label="Anunciante" value={f.advertiserId} onChange={(e) => set({ advertiserId: e.target.value })}
             help="As exibições desta mídia entram no relatório do anunciante (Anunciantes e Relatórios)."
             options={[...(f.advertiserId === KEEP ? [keepOpt] : []), { value: '', label: 'Nenhum (conteúdo próprio)' }, ...advertisers.map((a) => ({ value: a.id, label: a.name }))]} />

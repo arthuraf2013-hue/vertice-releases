@@ -40,7 +40,9 @@ export function seedDemo({ set }) {
     hours: { enabled: true, days: [1, 2, 3, 4, 5, 6], open: '06:00', close: '20:00', closedMode: 'clock', closedText: '', volumes: [{ start: '12:00', end: '14:00', level: 40 }], volume: 80 },
     catalog: { enabled: true, title: 'Anuncie nas TVs da Boa Massa', intro: 'Seu anúncio nas TVs das nossas padarias, visto por quem já está comprando.', whatsapp: '5581999990000',
       packages: [{ name: 'Básico', seconds: 15, insertionsPerDay: 60, days: 30, price: 290 }, { name: 'Destaque', seconds: 15, insertionsPerDay: 120, days: 30, price: 490 }] },
-    alerts: { enabled: true, emails: ['cristina@boamassa.com.br'], whatsapps: ['5581999990000'], offlineMinutes: 15, quietStart: '22:00', quietEnd: '06:00' },
+    alerts: { enabled: true, emails: ['cristina@boamassa.com.br'], whatsapps: ['5581999990000'], offlineMinutes: 15, quietStart: '22:00', quietEnd: '06:00', health: { enabled: true, black: 5, frozen: 5, covered: 10, repeatHours: 6 } },
+    assistant: { enabled: true, groups: { telas: true, conteudo: true, alerta: true, precos: true }, mcp: true },
+    energy: { tariff: 0.94, watts: 110, co2: 0.04 },
   });
   set(`${c}/payments/p1`, { amount: 189.9, paidAt: now - 18 * DAY, method: 'Pix', months: 1, paidUntil: now + 12 * DAY, by: 'Vetta Sistemas' });
   set(`${c}/payments/p2`, { amount: 189.9, paidAt: now - 48 * DAY, method: 'Pix', months: 1, paidUntil: now - 18 * DAY, by: 'Vetta Sistemas' });
@@ -81,6 +83,9 @@ export function seedDemo({ set }) {
       ext: name.split('.').pop(), width: 1920, height: 1080, durationSec: dur || null,
       storagePath: `companies/demo/media/${id}`, createdAt: now - (i + 1) * 1440 * MIN * 2, createdBy: 'Cristina Albuquerque',
       ...({ m2: { advertiserId: 'adv1' }, m5: { advertiserId: 'adv2' } }[id] || {}),
+      // QR na tela rastreável (leituras de exemplo em Relatórios › Leituras de QR).
+      ...(id === 'm3' ? { qr: { enabled: true, kind: 'whatsapp', target: '81999990000', message: 'Oi! Vi o bolo de rolo na TV e quero encomendar.', label: 'Encomende pelo WhatsApp', position: 'br', size: 'm', link: 'https://midias.vettasistemas.com.br/q/demo/m3' } } : {}),
+      ...(id === 'm4' ? { daypart: { days: [1, 2, 3, 4, 5, 6], start: '06:00', end: '10:00' } } : {}),
     });
   });
 
@@ -119,9 +124,9 @@ export function seedDemo({ set }) {
   });
 
   const screens = [
-    ['s1', 'VTX-0001', 'Caixa 1', 'u1', ['g1'], { lastSeen: now - 1 * MIN, simulate: 'live', nowPlaying: { mediaId: 'm1', name: 'Pão francês.png' } }, { mode: 'sidebar' }],
-    ['s2', 'VTX-0002', 'Vitrine principal', 'u1', ['g2'], { lastSeen: now - 2 * MIN, simulate: 'live', syncState: { status: 'syncing', done: 3, total: 5 }, nowPlaying: { mediaId: 'm3', name: 'Bolo de rolo.png' } }, { mode: 'off' }],
-    ['s3', 'VTX-0003', 'Retirada de pedidos', 'u1', ['g3'], { lastSeen: now - 1 * MIN, simulate: 'live', nowPlaying: null }, { mode: 'full' }],
+    ['s1', 'VTX-0001', 'Caixa 1', 'u1', ['g1'], { lastSeen: now - 1 * MIN, simulate: 'live', appVersion: '0.3.9', nowPlaying: { mediaId: 'm1', name: 'Pão francês.png' } }, { mode: 'sidebar' }],
+    ['s2', 'VTX-0002', 'Vitrine principal', 'u1', ['g2'], { lastSeen: now - 1 * MIN, simulate: 'live', appVersion: '0.3.9', health: { kind: 'frozen', since: now - 6 * MIN, at: now - MIN }, nowPlaying: { mediaId: 'm3', name: 'Bolo de rolo.png' } }, { mode: 'off' }],
+    ['s3', 'VTX-0003', 'Retirada de pedidos', 'u1', ['g3'], { lastSeen: now - 1 * MIN, simulate: 'live', appVersion: '0.3.9', nowPlaying: null }, { mode: 'full' }],
     ['s4', 'VTX-0004', 'Caixa 2', 'u2', ['g1'], { lastSeen: now - 27 * MIN, nowPlaying: { mediaId: 'm2', name: 'Café + pão de queijo.png' } }, { mode: 'overlay' }],
     ['s5', 'VTX-0005', 'Vitrine Casa Forte', 'u2', ['g2'], { lastSeen: now - 3 * 60 * MIN - 12 * MIN, nowPlaying: { mediaId: 'm5', name: 'Vitrine de bolos.mp4' } }, { mode: 'off' }],
     ['s6', 'VTX-0006', 'Totem da entrada', 'u2', [], { lastSeen: now - 4 * MIN, simulate: 'live', appVersion: '0.0.9', orientation: 'portrait', nowPlaying: { mediaId: 'm7', name: 'Institucional Boa Massa.mp4' } }, { mode: 'off' }],
@@ -197,7 +202,10 @@ export function seedDemo({ set }) {
         const n = Math.round(70 + 40 * Math.sin(d + mi) + (6 - mi) * 12 - si * 8 - (d === 0 ? 40 : 0));
         items[mid] = { plays: Math.max(4, n), seconds: Math.max(4, n) * sec, name, ...(ADV[mid] ? { adv: ADV[mid] } : {}) };
       });
-      set(`${c}/playStats/${sid}_${date}`, { screenId: sid, date, items, updatedAt: now - d * 1440 * MIN });
+      // Energia: minutos ligada no dia (a Totem fica ligada a noite toda).
+      const on = sid === 's6' ? 1440 : Math.round(860 + 60 * Math.sin(d + si));
+      const closed = sid === 's6' ? 600 : (d + si) % 4 === 0 ? 90 : 0;
+      set(`${c}/playStats/${sid}_${date}`, { screenId: sid, date, items, uptime: { on: d === 0 ? Math.round(on * 0.45) : on, closed: d === 0 ? 0 : closed }, updatedAt: now - d * 1440 * MIN });
     }
   });
 
@@ -252,4 +260,11 @@ export function seedDemo({ set }) {
     ['au4', 'delete', 'Mídia', 'Promo Dia das Mães.png', 'Lucas Ferraz', 300], ['au5', 'approve', 'Comentário', '', 'Joana Prado', 410], ['au6', 'alert-off', 'Alerta urgente', 'Sem sistema', 'Cristina Albuquerque', 1440]]
     .forEach(([id, action, area, targetName, byName, min]) => set(`${c}/audit/${id}`, { action, area, targetId: id, targetName, fields: action === 'update' ? ['items'] : [], uid: 'x', byName, at: now - min * MIN }));
 
+
+  // ---------- Vera, emergência, QR na tela e alertas de tela parada ----------
+  set(`${c}/alertHistory/a1`, { title: 'EMERGÊNCIA: EVACUAÇÃO', text: 'Mantenha a calma e siga para a saída de emergência mais próxima. Não use os elevadores.', theme: 'red', startedAt: now - 3 * DAY, until: 0, screenIds: [], screenCount: 6, scope: 'Todas as telas', by: 'Cristina Albuquerque', endedAt: now - 3 * DAY + 9 * MIN, endedBy: 'Cristina Albuquerque' });
+  set(`${c}/alertHistory/a2`, { title: 'Sem sistema', text: 'Estamos sem sistema no momento. Pagamentos só em dinheiro ou Pix.', theme: 'amber', startedAt: now - DAY - 3 * 60 * MIN, until: now - DAY - 2 * 60 * MIN, screenIds: ['s1', 's4'], screenCount: 2, scope: 'Telas escolhidas', by: 'Lucas Ferraz', endedAt: null });
+  set(`${c}/alertLog/l1`, { at: now - 2 * MIN, kind: 'tela-parada', text: 'Vértice: Vitrine principal com imagem parada (Padaria Boa Massa)', to: ['cristina@boamassa.com.br', '5581999990000'], result: { email: 'enviado', whatsapp: 'enviado' } });
+  set(`${c}/alertLog/l2`, { at: now - 3 * 60 * MIN - 10 * MIN, kind: 'offline', text: 'Vértice: a tela Vitrine Casa Forte parou (Padaria Boa Massa)', to: ['cristina@boamassa.com.br', '5581999990000'], result: { email: 'enviado', whatsapp: 'enviado' } });
+  set(`${c}/aiTokens/${'a'.repeat(64)}`, { name: 'ChatGPT da gerência', role: 'editor', prefix: '3f9a1c…', createdBy: 'Cristina Albuquerque', createdAt: now - 2 * DAY });
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { resolveNow, timerAt, timerElapsed } from '@vertice/shared';
 import { beep } from '../services/speak.js';
 import { clockOffset } from '../services/clock.js';
-import { AppView } from '@vertice/shared/apps';
+import { AppView, MediaQr } from '@vertice/shared/apps';
 import { useAppData } from '../services/appData.js';
 
 // Imagem e aplicativo ficam o tempo da playlist; vídeo vai até o fim.
@@ -92,8 +92,10 @@ export function Playback({ manifest, cache, cacheVersion, onNowPlaying, onEmpty,
   }, [cur?.n, cur?.pinned]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!cur) return null;
+  // QR rastreável por cima da mídia (Mídias › Ajustar › QR na tela).
+  const qr = cur.item.qr ? <MediaQr qr={cur.item.qr} /> : null;
   if (cur.item.type === 'app') {
-    return <div className="tv-play"><AppItem key={cur.n} item={cur.item} cache={cache} /></div>;
+    return <div className="tv-play"><AppItem key={cur.n} item={cur.item} cache={cache} />{qr}</div>;
   }
   const src = cache.src(cur.item);
   const fit = cur.item.fit || defaultFit;
@@ -112,6 +114,7 @@ export function Playback({ manifest, cache, cacheVersion, onNowPlaying, onEmpty,
         // Vídeo com fundo desfocado tocaria dois vídeos ao mesmo tempo (pesado na TV box): mostra inteiro.
         <Video key={cur.n} src={src} fit={fit === 'blur' ? 'contain' : fit} style={adj} loop={!!cur.pinned} muted={cur.item.muted || volume <= 0} volume={volume} onEnded={next} />
       )}
+      {qr}
     </div>
   );
 }

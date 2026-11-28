@@ -103,6 +103,7 @@ export function expandPlaylist(playlist, mediaById, priceById = null) {
         validFrom: laterDate(it.validFrom, m.validFrom),
         validTo: earlierDate(it.validTo, m.validTo),
         ...(m.advertiserId ? { advertiserId: m.advertiserId } : {}),
+        ...dayp(m),
       };
     })
     .filter(Boolean);
@@ -144,7 +145,93 @@ function expandApp(playlist, it, idx, m, priceById, mediaById) {
     validTo: earlierDate(it.validTo, m.validTo),
     ...(m.advertiserId ? { advertiserId: m.advertiserId } : {}),
     ...(extraAssets ? { extraAssets } : {}),
+    ...dayp(m),
   };
+}
+
+const dayp = (m) => {
+  const d = normalizeDaypart(m.daypart);
+  return d ? { daypart: d } : {};
+};
+
+/* ---------------- Dias e horários da mídia ---------------- */
+
+/**
+ * Restrição de dias e horário da própria mídia (vale em todas as playlists):
+ * { days: [0..6], start: 'HH:MM', end: 'HH:MM' }. null = toca a qualquer hora.
+ */
+export function normalizeDaypart(d) {
+  if (!d || d.enabled === false) return null;
+  const okT = (t) => (/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(String(t || '')) ? t : null);
+  const days = [...new Set((d.days || []).map(Number).filter((x) => x >= 0 && x <= 6))].sort();
+  const start = okT(d.start) || '00:00';
+  const end = okT(d.end) || '24:00';
+  if (!days.length) return null;
+  if (days.length === 7 && start === '00:00' && end === '24:00') return null;
+  return { days, start, end };
+}
+
+/** A mídia pode tocar neste horário? */
+export const daypartMatches = (daypart, date = new Date()) => !daypart || slotMatches(daypart, date);
+
+const DAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+/** "seg a sex, 08:00–18:00". */
+export function daypartLabel(d) {
+  const n = normalizeDaypart(d);
+  if (!n) return 'Todos os dias, o dia todo';
+  const k = n.days.join(',');
+  const days = k === '1,2,3,4,5' ? 'seg a sex' : k === '0,6' ? 'fim de semana' : k === '1,2,3,4,5,6' ? 'seg a sáb' : k === '0,1,2,3,4,5,6' ? 'todos os dias' : n.days.map((x) => DAY_SHORT[x]).join(', ');
+  return n.start === '00:00' && n.end === '24:00' ? days : `${days}, ${n.start}–${n.end}`;
+}
+
+/* ---------------- QR na tela (rastreável) ---------------- */
+
+export const QR_POSITIONS = { br: 'Canto de baixo, à direita', bl: 'Canto de baixo, à esquerda', tr: 'Canto de cima, à direita', tl: 'Canto de cima, à esquerda' };
+export const QR_SIZES = { s: 'Pequeno', m: 'Médio', l: 'Grande' };
+
+/** Telefone → link do WhatsApp (com 55 se faltar). */
+export function whatsappLink(phone, text = '') {
+  let n = String(phone || '').replace(/\D/g, '');
+  if (n.length === 10 || n.length === 11) n = `55${n}`;
+  if (n.length < 12 || n.length > 15) return '';
+  return `https://wa.me/${n}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+}
+
+/** Destino do QR já pronto para abrir (link http/https ou WhatsApp). '' se inválido. */
+export function qrDestination(qr) {
+  if (!qr) return '';
+  if (qr.kind === 'whatsapp') return whatsappLink(qr.target, qr.message || '');
+  const t = String(qr.target || '').trim();
+  const withProto = /^[a-z]+:\/\//i.test(t) ? t : t ? `https://${t}` : '';
+  try {
+    const u = new URL(withProto);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : '';
+  } catch { return ''; }
+}
+
+export function normalizeMediaQr(qr) {
+  if (!qr || !qr.enabled) return null;
+  const dest = qrDestination(qr);
+  if (!dest) return null;
+  return {
+    kind: qr.kind === 'whatsapp' ? 'whatsapp' : 'link',
+    target: String(qr.target || '').slice(0, 300),
+    message: String(qr.message || '').slice(0, 200),
+    label: String(qr.label ?? 'Aponte a câmera').slice(0, 40),
+    position: QR_POSITIONS[qr.position] ? qr.position : 'br',
+    size: QR_SIZES[qr.size] ? qr.size : 'm',
+    // Link curto do servidor de mídias que conta a leitura e redireciona (vazio = vai direto).
+    link: /^https?:\/\//.test(qr.link || '') ? String(qr.link) : '',
+    destination: dest,
+  };
+}
+
+/** O QR que a TV desenha: o link de contagem com a tela (?t=) ou o destino direto. */
+export function qrForScreen(qr, screenId) {
+  const q = normalizeMediaQr(qr);
+  if (!q) return null;
+  const url = q.link ? `${q.link}?t=${encodeURIComponent(screenId || '')}` : q.destination;
+  return { url, label: q.label, position: q.position, size: q.size };
 }
 
 function guessExt(m) {
@@ -204,7 +291,10 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
 
   // Ajustes desta tela para mídias específicas valem mais que tudo (playlist, mídia e padrão).
   const overrides = screen.mediaOverrides || {};
-  const applyOverride = (it) => {
+  const applyOverride = (src) => {
+    // QR na tela: cada TV leva o link com o próprio id (as leituras saem por tela).
+    const qr = qrForScreen(mediaById.get(src.mediaId)?.qr, screen.id);
+    const it = qr ? { ...src, qr } : src;
     const a = mediaAdjust(overrides[it.mediaId]);
     if (!a) return it;
     const out = { ...it, fit: a.fit || it.fit };
@@ -312,6 +402,7 @@ export function itemIsValid(item, date = new Date()) {
   const today = localISODate(date);
   if (item.validFrom && today < item.validFrom) return false;
   if (item.validTo && today > item.validTo) return false;
+  if (item.daypart && !slotMatches(item.daypart, date)) return false;
   return true;
 }
 
@@ -344,4 +435,33 @@ export function formatDuration(sec = 0) {
   if (h) return `${h}h ${String(m).padStart(2, '0')}min`;
   if (m) return `${m}min ${String(s).padStart(2, '0')}s`;
   return `${s}s`;
+}
+
+/**
+ * Recompila os manifestos com qualquer acesso a dados (painel, serviço da Vetta).
+ * `store` precisa de getDoc, getCol({ where }) e batch([{ op: 'set', path, data }]); `now` é o
+ * valor de "hora do servidor" de quem grava. Devolve quantas telas foram atualizadas.
+ */
+export async function rebuildManifestsWith(store, cid, { screenIds = null, now = null, licenseBlocked = () => false } = {}) {
+  const base = `companies/${cid}`;
+  const [company, screens, schedules, playlists, media, priceLists, walls, layouts, units] = await Promise.all([
+    store.getDoc(base),
+    store.getCol(`${base}/screens`),
+    store.getCol(`${base}/schedules`, { where: [['status', '==', 'published']] }),
+    store.getCol(`${base}/playlists`),
+    store.getCol(`${base}/media`),
+    store.getCol(`${base}/priceLists`),
+    store.getCol(`${base}/videowalls`),
+    store.getCol(`${base}/layouts`),
+    store.getCol(`${base}/units`),
+  ]);
+  if (licenseBlocked(company)) return 0;
+  const targets = screenIds ? screens.filter((s) => screenIds.includes(s.id)) : screens;
+  const ops = targets.map((screen) => ({
+    op: 'set',
+    path: `${base}/manifests/${screen.id}`,
+    data: { ...buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units }), generatedAt: now ?? Date.now() },
+  }));
+  for (let i = 0; i < ops.length; i += 400) await store.batch(ops.slice(i, i + 400));
+  return ops.length;
 }

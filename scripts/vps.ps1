@@ -30,7 +30,7 @@ $enviar = @()
 
 Write-Host '== Empacotando o código'
 $pacote = Join-Path $tmp 'vertice-vps.tgz'
-tar -czf $pacote -C $raiz --exclude=node_modules --exclude=data --exclude=.env --exclude=conta-de-servico.json deploy/vps servers/media servers/worker
+tar -czf $pacote -C $raiz --exclude=node_modules --exclude=data --exclude=.env --exclude=conta-de-servico.json deploy/vps servers/media servers/worker packages/shared/package.json packages/shared/src
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao empacotar o código.' }
 $enviar += $pacote
 

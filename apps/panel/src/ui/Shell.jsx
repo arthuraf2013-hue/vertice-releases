@@ -11,14 +11,16 @@ import { rebuildManifests } from '../data/manifests.js';
 import { setAuditActor } from '../data/api.js';
 import { useCol, useNow } from '../data/hooks.js';
 import { activeAlert, endAlert } from '../pages/Alert.jsx';
+import { Assistant } from './Assistant.jsx';
+import { Notifications } from './Notifications.jsx';
 
 // Itens com "app": só aparecem se a empresa tiver esse aplicativo configurado.
 const NAV = [
   ['PAINEL', [['/', 'dashboard', 'Dashboard']]],
-  ['OPERAÇÃO', [['/telas', 'screen', 'Telas'], ['/monitoramento', 'pulse', 'Monitoramento'], ['/mapa', 'map', 'Mapa de telas'], ['/capturas', 'camera', 'Capturas'], ['/alerta', 'siren', 'Alerta urgente'], ['/senhas', 'bell', 'Chamar senha', 'queue'], ['/cronometro', 'hourglass', 'Cronômetro', 'timer']]],
+  ['OPERAÇÃO', [['/telas', 'screen', 'Telas'], ['/monitoramento', 'pulse', 'Monitoramento'], ['/mapa', 'map', 'Mapa de telas'], ['/capturas', 'camera', 'Capturas'], ['/alerta', 'siren', 'Emergência'], ['/senhas', 'bell', 'Chamar senha', 'queue'], ['/cronometro', 'hourglass', 'Cronômetro', 'timer']]],
   ['CONTEÚDO', [['/midias', 'image', 'Mídias'], ['/biblioteca', 'library', 'Biblioteca'], ['/playlists', 'playlist', 'Playlists'], ['/programacao', 'calendar', 'Programação'], ['/layouts', 'layout', 'Layouts'], ['/aplicativos', 'apps', 'Aplicativos'], ['/comentarios', 'message', 'Interação'], ['/price', 'tag', 'Price'], ['/estudio', 'palette', 'Estúdio'], ['/videowall', 'wall', 'Video wall']]],
-  ['COMERCIAL', [['/crm', 'funnel', 'CRM'], ['/anunciantes', 'megaphone', 'Anunciantes'], ['/midia-indoor', 'building', 'Mídia indoor'], ['/calculadora', 'calculator', 'Calculadora'], ['/relatorios', 'chart', 'Relatórios']]],
-  ['GESTÃO', [['/empresa', 'building', 'Empresa'], ['/loja', 'cart', 'Loja'], ['/indique', 'gift', 'Indique e ganhe'], ['/downloads', 'download', 'Downloads']]],
+  ['COMERCIAL', [['/crm', 'funnel', 'CRM'], ['/anunciantes', 'megaphone', 'Anunciantes'], ['/midia-indoor', 'building', 'Mídia indoor'], ['/calculadora', 'calculator', 'Calculadora'], ['/relatorios', 'chart', 'Relatórios'], ['/leituras-qr', 'qr', 'Leituras de QR']]],
+  ['GESTÃO', [['/empresa', 'building', 'Empresa'], ['/energia', 'bolt', 'Energia das telas'], ['/loja', 'cart', 'Loja'], ['/indique', 'gift', 'Indique e ganhe'], ['/downloads', 'download', 'Downloads']]],
   ['AJUDA', [['/academia', 'school', 'Academia']]],
 ];
 
@@ -81,6 +83,7 @@ export function Shell() {
           <Outlet />
         </main>
         {company && <MobileDock kinds={kinds} />}
+        {company && <Assistant />}
       </div>
     </div>
     </SetupGuideProvider>
@@ -107,7 +110,7 @@ function MobileDock({ kinds }) {
 
 /** Alerta urgente no ar: sempre à vista, com o botão de encerrar. */
 function AlertBar() {
-  const { company, base, companyId, can } = useSession();
+  const { company, base, companyId, can, member } = useSession();
   const now = useNow();
   const [busy, setBusy] = useState(false);
   const a = activeAlert(company, now);
@@ -118,7 +121,7 @@ function AlertBar() {
       <span><b>Alerta urgente nas telas:</b> {a.title}{a.until ? ` · até ${new Date(a.until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</span>
       <span className="vx-license-actions">
         <Link to="/alerta">Ver</Link>
-        {can('editor') && <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await endAlert(base, companyId); } finally { setBusy(false); } }}>Encerrar</button>}
+        {can('editor') && <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await endAlert(base, companyId, { id: a.id, by: member?.name }); } finally { setBusy(false); } }}>Encerrar</button>}
       </span>
     </div>
   );
@@ -155,6 +158,7 @@ function Topbar({ onMenu }) {
       <button type="button" className="vx-btn vx-btn-icon vx-menu-btn" onClick={onMenu} aria-label="Abrir menu"><Icon name="layers" /></button>
       {company ? <UnitPicker company={company} units={units} value={unitId} onChange={setUnitId} /> : <span className="vx-unit-company" style={{ fontWeight: 600 }}>Console da Vetta Sistemas</span>}
       <div className="vx-topbar-right">
+        {company && <Notifications />}
         <button type="button" className="vx-btn vx-btn-sm" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-pressed={theme === 'dark'}>
           <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           {theme === 'dark' ? 'Painel claro' : 'Sala de controle'}

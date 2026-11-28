@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useMemo, useRef, useState, createContext, useContext, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { screenStatus, STATUS_LABEL, formatTime, timeAgo, APP_KINDS } from '@vertice/shared';
+import { screenStatus, STATUS_LABEL, formatTime, timeAgo, APP_KINDS, healthIssue } from '@vertice/shared';
 import { Icon } from './Icon.jsx';
 
 /* ---------- Marca ---------- */
@@ -68,12 +68,15 @@ export function StatusBadge({ status, children }) {
     </span>
   );
 }
-export function ScreenStatus({ screen, now, withReason }) {
+export function ScreenStatus({ screen, now, withReason, healthSettings }) {
   const st = screenStatus(screen, now);
+  // Tela parada (tela preta, imagem parada, outro app por cima): aparece junto da situação.
+  const h = st.key === 'online' || st.key === 'sync' ? healthIssue(screen, healthSettings, now) : null;
   return (
     <span className="vx-status-cell">
       <StatusBadge status={st.key} />
-      {withReason && <span className="vx-faint">{st.reason}</span>}
+      {h && <span className="vx-badge vx-badge-warn" title={`Há ${h.minutes} min`}><Icon name="alert" />{h.label}</span>}
+      {withReason && <span className="vx-faint">{h ? `${h.label} há ${h.minutes} min` : st.reason}</span>}
     </span>
   );
 }
@@ -200,6 +203,7 @@ export function MediaThumb({ media, className = '' }) {
 
 export function DeviceCard({ screen, media, unitName, now, onClick }) {
   const st = screenStatus(screen, now);
+  const h = st.key === 'online' || st.key === 'sync' ? healthIssue(screen, null, now) : null;
   return (
     <button type="button" className="vx-card vx-device" onClick={onClick}>
       {media ? (
@@ -213,7 +217,7 @@ export function DeviceCard({ screen, media, unitName, now, onClick }) {
         </div>
       )}
       <div className="vx-device-body">
-        <div className="vx-device-top"><span className="vx-mono">{screen.code}</span><StatusBadge status={st.key} /></div>
+        <div className="vx-device-top"><span className="vx-mono">{screen.code}</span>{h ? <StatusBadge status="warn">{h.label}</StatusBadge> : <StatusBadge status={st.key} />}</div>
         <div className="vx-device-name">{screen.name}</div>
         <div className="vx-device-place">{unitName || 'Sem unidade'}</div>
         <div className="vx-device-meta">

@@ -15,7 +15,7 @@ import {
 } from './MoreApps.jsx';
 import { youtubeSourceUrl, clockDate, sheetSeries } from '../more.js';
 export { useAudio } from './MoreApps.jsx';
-export { LayoutGrid, BottomBar, ClosedScreen, AlertScreen } from './Signage.jsx';
+export { LayoutGrid, BottomBar, ClosedScreen, AlertScreen, MediaQr } from './Signage.jsx';
 
 /**
  * Desenho de um aplicativo na TV. O mesmo componente roda no player e na prévia do painel.

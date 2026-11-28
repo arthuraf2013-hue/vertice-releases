@@ -332,6 +332,29 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return res.json();
     },
 
+    /** Endereço do servidor de mídias (link do QR rastreável). */
+    mediaServerUrl: mediaBase,
+
+    /** Assistente de IA: manda a conversa e as ferramentas; o servidor chama a IA (a chave fica lá). */
+    async aiAgent(companyId, payload) {
+      if (!mediaBase) throw new Error('O assistente precisa do servidor de mídias configurado.');
+      const res = await fetch(`${mediaBase}/v1/ai/${companyId}/agente`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+
+    /** Leituras do QR na tela (ficam no servidor de mídias). */
+    async qrStats(companyId) {
+      if (!mediaBase) return { media: {}, unavailable: true };
+      const res = await fetch(`${mediaBase}/v1/qr/${companyId}`, { headers: { Authorization: `Bearer ${await idToken()}` } });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+
     /** Textos de peça com IA (servidor de mídias; a chave fica lá). */
     async aiText(companyId, input) {
       if (!mediaBase) throw new Error('A IA precisa do servidor de mídias configurado.');

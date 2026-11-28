@@ -16,6 +16,7 @@ import { startRemote } from './services/remote.js';
 import { createStats } from './services/stats.js';
 import { WallPlayback } from './ui/WallPlayback.jsx';
 import { startWatchdog } from './services/watchdog.js';
+import { startHealth } from './services/health.js';
 import { demoState, demoReady } from './demo.js';
 
 export function App() {
@@ -55,16 +56,22 @@ function Live() {
       },
     });
     // Relatórios: exibições por mídia, somadas no aparelho e enviadas a cada 5 min.
-    const stats = createStats(d);
+    // Energia: minutos ligada no dia, separando os de fora do horário de funcionamento.
+    const stats = createStats(d, { isClosed: () => !isOpen(d.getState().manifest?.hours) });
+    // Alerta de tela parada: tela preta, imagem parada ou outro app por cima.
+    const health = startHealth({ device: d, isActive: () => activeRef.current });
     // Vigia: recarga diária de madrugada e recuperação de memória/erros (não recarrega no meio do pareamento).
     startWatchdog({ reload: () => host.reload(), isBusy: () => d.getState().phase === 'pairing' });
-    setSvc({ updater, remote, stats });
+    setSvc({ updater, remote, stats, health });
   }, []);
   if (!state) return null;
-  return <Screen state={state} device={deviceRef.current} updater={svc.updater} remote={svc.remote} stats={svc.stats} signals={signals} />;
+  return <Screen state={state} device={deviceRef.current} updater={svc.updater} remote={svc.remote} stats={svc.stats} health={svc.health} signals={signals} />;
 }
 
-function Screen({ state, device, updater, remote, stats, signals }) {
+// A TV deve estar tocando a programação agora? (o vigia da imagem só confere nesse caso)
+const activeRef = { current: false };
+
+function Screen({ state, device, updater, remote, stats, health, signals }) {
   const { phase, manifest, network } = state;
   const cache = device?.cache || state.cache;
   const [empty, setEmpty] = useState(false);
@@ -81,7 +88,8 @@ function Screen({ state, device, updater, remote, stats, signals }) {
   useAlertSound(alert);
   // O que está tocando agora (para baixar o som ambiente quando entra um vídeo com som).
   const [nowItem, setNowItem] = useState(null);
-  const onNowPlaying = (it) => { setNowItem(it); device?.setNowPlaying(it); };
+  const onNowPlaying = (it) => { setNowItem(it); device?.setNowPlaying(it); health?.setItem(it); };
+  activeRef.current = !!(device && phase === 'paired' && manifest && open && !alert && !state.licenseBlocked && config.mode !== 'full' && !empty && !manifest.screen?.pin);
   useAmbient(manifest?.ambient, { enabled: open && !alert && !state.licenseBlocked && phase !== 'pairing', duck: hasSound(nowItem), volume });
 
   let body;

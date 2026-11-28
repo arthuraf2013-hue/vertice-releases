@@ -6,6 +6,8 @@ import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { Button, Card, IconButton } from './kit.jsx';
 import { Icon } from './Icon.jsx';
+import { VeraAvatar, openVera } from './Assistant.jsx';
+import { AGENT_PERSONA } from '@vertice/shared';
 
 /*
  * Guia da primeira tela. Fica no layout do painel, então acompanha a pessoa por todas as páginas:
@@ -221,8 +223,8 @@ function GuideDock() {
   if (state.min) {
     return createPortal(
       <button type="button" className={`vx-guide-pill ${cls}`} onClick={() => minimize(false)}>
-        <Icon name="tv" />
-        <span>Guia · {progress.done}/{progress.total}</span>
+        <VeraAvatar size={22} />
+        <span>{AGENT_PERSONA.name} · guia {progress.done}/{progress.total}</span>
         {step && <b>{step.title}</b>}
         <Icon name="arrowUp" />
       </button>,
@@ -237,9 +239,10 @@ function GuideDock() {
         <div className="vx-guide-done"><Icon name="check" /></div>
         <h3 className="vx-guide-title">Sua tela está no ar</h3>
         <p className="vx-guide-text">A TV já recebe a programação. Para mudar o que passa, edite a playlist ou a grade: as telas se atualizam sozinhas.</p>
+        <p className="vx-guide-vera">Daqui para frente é só me pedir em texto: "quais telas estão fora do ar?", "põe a promoção nas telas do Centro das 11h às 14h". Eu confiro e você confirma.</p>
         <div className="vx-guide-actions">
-          <Button variant="primary" icon="screen" onClick={() => { stop(); nav('/telas'); }}>Ver minhas telas</Button>
-          <Button onClick={stop}>Fechar o guia</Button>
+          <Button variant="primary" icon="sparkles" onClick={() => { stop(); openVera(); }}>Conversar com a {AGENT_PERSONA.name}</Button>
+          <Button icon="screen" onClick={() => { stop(); nav('/telas'); }}>Ver minhas telas</Button>
         </div>
       </>
     );
@@ -250,7 +253,7 @@ function GuideDock() {
     body = (
       <>
         {cheer && <p className="vx-guide-cheer" role="status"><Icon name="check" />{cheer.title}: feito.</p>}
-        {!cheer && progress.done === 0 && !onPage && <p className="vx-guide-intro">Cinco passos, cerca de 10 minutos. Eu mostro onde clicar em cada tela.</p>}
+        {!cheer && progress.done === 0 && !onPage && <p className="vx-guide-intro">Oi! Eu sou a {AGENT_PERSONA.name}, do Vértice. São cinco passos, cerca de 10 minutos, e eu mostro onde clicar em cada tela.</p>}
         <h3 className="vx-guide-title">{step.title}</h3>
         <p className="vx-guide-text" aria-live="polite">{text}</p>
         {onPage && hint && <p className="vx-guide-where"><Icon name="arrowRight" />Siga o contorno dourado.</p>}
@@ -259,15 +262,17 @@ function GuideDock() {
           {onPage && step.confirm && (
             <Button variant="primary" icon="check" onClick={() => { confirmPlayer(); nav('/telas?parear=1'); }}>{step.confirm}</Button>
           )}
+          <Button variant="ghost" size="sm" icon="sparkles" onClick={() => { minimize(true); openVera(`Estou no passo "${step.title}" do guia da primeira tela e travei. Como faço?`); }}>Travou? Pergunte para a {AGENT_PERSONA.name}</Button>
         </div>
       </>
     );
   }
 
   return createPortal(
-    <section ref={box} className={cls} style={place.width ? { width: place.width } : undefined} aria-label="Guia da primeira tela">
+    <section ref={box} className={cls} style={place.width ? { width: place.width } : undefined} aria-label={`Guia da primeira tela, com a ${AGENT_PERSONA.name}`}>
       <header className="vx-guide-head">
-        <span className="vx-guide-step">{progress.complete ? 'Configuração concluída' : `Passo ${stepNo} de ${progress.total}`}</span>
+        <VeraAvatar size={28} />
+        <span className="vx-guide-step"><b>{AGENT_PERSONA.name}</b> · {progress.complete ? 'configuração concluída' : `passo ${stepNo} de ${progress.total}`}</span>
         <IconButton icon="chevronDown" label="Recolher o guia" variant="ghost" onClick={() => minimize(true)} />
         <IconButton icon="x" label="Fechar o guia" variant="ghost" onClick={stop} />
       </header>
@@ -305,11 +310,11 @@ export function SetupCard() {
   return (
     <Card className="vx-setup-card">
       <div className="vx-setup-card-row">
-        <span className="vx-tile"><Icon name="tv" /></span>
+        <VeraAvatar size={44} />
         <div className="vx-setup-card-text">
-          <h2 className="vx-card-title">Configure sua primeira tela</h2>
+          <h2 className="vx-card-title">Configure sua primeira tela com a {AGENT_PERSONA.name}</h2>
           <p className="vx-faint">
-            {progress.done} de {progress.total} passos feitos. {running ? 'O guia está aberto no canto da tela.' : 'O guia acompanha você pelo painel e mostra onde clicar.'}
+            {progress.done} de {progress.total} passos feitos. {running ? `A ${AGENT_PERSONA.name} está no canto da tela com o próximo passo.` : `A ${AGENT_PERSONA.name}, assistente do Vértice, acompanha você pelo painel e mostra onde clicar.`}
           </p>
           <div className="vx-bar"><i style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} /></div>
         </div>

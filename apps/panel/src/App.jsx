@@ -34,6 +34,8 @@ import { QueueDesk } from './pages/QueueDesk.jsx';
 import { TimerDesk } from './pages/TimerDesk.jsx';
 import { ScreenMap } from './pages/ScreenMap.jsx';
 import { IndoorMedia } from './pages/IndoorMedia.jsx';
+import { QrReport } from './pages/QrReport.jsx';
+import { Energy } from './pages/Energy.jsx';
 
 // HashRouter: funciona igual no Firebase Hosting e dentro do Electron, sem regra de rewrite.
 export function App() {
@@ -89,6 +91,8 @@ function Gate() {
         <Route path="cronometro" element={<TimerDesk />} />
         <Route path="mapa" element={<ScreenMap />} />
         <Route path="midia-indoor" element={<IndoorMedia />} />
+        <Route path="leituras-qr" element={<QrReport />} />
+        <Route path="energia" element={<Energy />} />
         <Route path="empresa" element={<Company />} />
         <Route path="downloads" element={<Downloads />} />
         <Route path="biblioteca" element={<Library />} />

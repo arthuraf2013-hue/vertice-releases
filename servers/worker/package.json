@@ -8,11 +8,12 @@
   "scripts": {
     "start": "node worker.js",
     "once": "node worker.js --once",
-    "test": "node --test rules.test.js store.test.js finance.test.js"
+    "test": "node --test rules.test.js store.test.js finance.test.js mcp.test.js"
   },
   "dependencies": {
     "firebase-admin": "^14.5.1",
-    "nodemailer": "^10.5.0"
+    "nodemailer": "^10.5.0",
+    "qrcode-generator": "^2.0.4"
   },
   "engines": {
     "node": ">=20"

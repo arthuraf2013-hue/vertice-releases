@@ -3,6 +3,9 @@
 // Roda em um computador ou servidor sempre ligado (o mesmo do servidor de mídias serve) e faz:
 //   - a cada minuto: testes de alerta pedidos no painel (Empresa › Alertas)
 //   - a cada 2 minutos: TV que parou de responder / voltou → e-mail e WhatsApp do cliente
+//   - a cada 2 minutos: tela parada (tela preta, imagem parada, outro app por cima), só no horário de
+//     funcionamento e sem repetir o mesmo aviso antes de 6 h
+//   - servidor MCP do assistente de IA (mcp.js, porta 8789): o cliente usa o Vértice pelo ChatGPT ou Claude
 //   - a cada hora: avisos de fim do teste grátis e de vencimento da mensalidade (uma vez cada),
 //     e correção do contador de telas de cada empresa
 //   - todo dia às 8h: resumo para a Vetta (bloqueados, vencidos, testes acabando)
@@ -21,7 +24,9 @@ import { getAuth } from 'firebase-admin/auth';
 import { startStore, asaasClient } from './store.js';
 import { startFinance } from './finance.js';
 import nodemailer from 'nodemailer';
-import { inQuiet, screenTransitions, offlineMessage, billingNotices } from './rules.js';
+import { inQuiet, screenTransitions, offlineMessage, billingNotices, zonedDate, healthDecisions } from './rules.js';
+import { startMcp } from './mcp.js';
+import { healthIssue, healthText, hoursFor, isOpen, normalizeHealthSettings, HEALTH_KINDS } from '@vertice/shared';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(HERE, '.env'));
@@ -152,6 +157,46 @@ async function runOffline() {
   }
 }
 
+/** Tela parada: tela preta, imagem parada ou outro aplicativo por cima (diagnóstico que a TV manda). */
+async function runHealth() {
+  const now = Date.now();
+  const companies = await db.collection('companies').where('alerts.enabled', '==', true).get();
+  for (const c of companies.docs) {
+    const company = c.data();
+    if (blocked(company, now)) continue;
+    const cfg = normalizeHealthSettings(company.alerts?.health);
+    const stateRef = db.doc(`workerState/health_${c.id}`);
+    if (!cfg.enabled) continue;
+    const snap = await c.ref.collection('screens').where('health.kind', 'in', Object.keys(HEALTH_KINDS)).get();
+    const prev = (await stateRef.get()).get('screens') || {};
+    if (snap.empty && !Object.keys(prev).length) continue;
+    const units = new Map((await c.ref.collection('units').get()).docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
+    const local = zonedDate(TZ, now);
+    const current = [];
+    for (const d of snap.docs) {
+      const s = { id: d.id, ...d.data(), lastSeen: ms(d.get('lastSeen')) };
+      const issue = healthIssue(s, cfg, now);
+      if (!issue) continue;
+      const unit = units.get(s.unitId);
+      // Fora do horário de funcionamento a TV escurece de propósito: não avisa.
+      if (!isOpen(hoursFor(company, unit), local)) continue;
+      current.push({ screen: s, issue, unitName: unit?.name || '' });
+    }
+    const { send, next } = healthDecisions(current, prev, { now, repeatHours: cfg.repeatHours });
+    const quiet = inQuiet(company.alerts?.quietStart, company.alerts?.quietEnd, TZ, now);
+    if (send.length && !quiet) {
+      const one = send.length === 1 ? send[0] : null;
+      await notifyCompany(c.id, company, {
+        kind: 'tela-parada',
+        subject: one ? `Vértice: ${one.screen.name || 'tela'} com ${one.issue.label.toLowerCase()} (${company.name})` : `Vértice: ${send.length} telas com problema na imagem (${company.name})`,
+        text: send.map((x) => healthText(x.screen, x.issue, x.unitName)).join('\n'),
+      });
+    }
+    // No silêncio o aviso não sai, mas também não fica marcado: avisa ao fim do silêncio se continuar.
+    await stateRef.set({ screens: quiet ? prev : next, at: FieldValue.serverTimestamp() });
+  }
+}
+
 async function ownerEmails(cid, company) {
   if (company.ownerEmail) return [company.ownerEmail];
   const owners = await db.collection(`companies/${cid}/members`).where('role', 'in', ['owner', 'admin']).get();
@@ -217,6 +262,7 @@ const finance = startFinance({
 const jobs = [
   { name: 'testes', every: 60_000, run: runAlertTests },
   { name: 'telas', every: 2 * 60_000, run: runOffline },
+  { name: 'tela-parada', every: 2 * 60_000, run: runHealth },
   { name: 'cobrança', every: 60 * 60_000, run: runBilling },
   { name: 'financeiro', every: 60 * 60_000, run: () => finance.runInvoices() },
 ];
@@ -234,6 +280,8 @@ if (ONCE) {
   if (process.env.STORE_DISABLED !== '1') startStore({ db, auth: getAuth(), FieldValue, Timestamp, log, asaas, finance });
   // Histórico de MRR e de telas: ouve o Firestore e grava cada mudança.
   safe('financeiro-escuta', () => finance.watch());
+  // Assistente de IA pelo ChatGPT/Claude (o Caddy repassa /v1/mcp).
+  if (process.env.MCP_DISABLED !== '1') startMcp({ db, FieldValue, log });
   log(`Serviço de alertas no ar. Fuso ${TZ}. E-mail: ${mailer ? 'ligado' : 'desligado'}. WhatsApp: ${process.env.WHATSAPP_PROVIDER || 'desligado'}.`);
   for (const j of jobs) {
     safe(j.name, j.run);

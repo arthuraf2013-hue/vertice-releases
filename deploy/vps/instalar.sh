@@ -64,9 +64,16 @@ install -d -m 755 /opt/vertice /opt/vertice/midias /opt/vertice/alertas
 
 passo "Código"
 install -m 644 "$SRC/servers/media/server.js" "$SRC/servers/media/package.json" /opt/vertice/midias/
-install -m 644 "$SRC"/servers/worker/{worker.js,rules.js,store.js,finance.js,migrar-midias.mjs,package.json} /opt/vertice/alertas/
+install -m 644 "$SRC"/servers/worker/{worker.js,rules.js,store.js,finance.js,mcp.js,migrar-midias.mjs,package.json} /opt/vertice/alertas/
 (cd /opt/vertice/midias && npm install --omit=dev --no-audit --no-fund --loglevel=error)
 (cd /opt/vertice/alertas && npm install --omit=dev --no-audit --no-fund --loglevel=error)
+# Regras compartilhadas com o painel (saúde da tela, horário, assistente de IA): o pacote shared vai
+# junto, copiado depois do npm install (ele não está no registro do npm).
+rm -rf /opt/vertice/alertas/node_modules/@vertice/shared
+install -d -m 755 /opt/vertice/alertas/node_modules/@vertice/shared/src
+install -m 644 "$SRC/packages/shared/package.json" /opt/vertice/alertas/node_modules/@vertice/shared/
+install -m 644 "$SRC"/packages/shared/src/*.js /opt/vertice/alertas/node_modules/@vertice/shared/src/
+rm -f /opt/vertice/alertas/node_modules/@vertice/shared/src/*.test.js
 
 passo "Configuração"
 # Servidor de mídias: cria na primeira vez; depois só acerta o endereço público.
@@ -84,12 +91,16 @@ PUBLIC_MAX_MB=6
 ANTHROPIC_API_KEY=
 AI_MODEL=claude-haiku-5-5
 AI_DAILY_LIMIT=60
+# Assistente de IA do painel (usa a mesma chave).
+AGENT_MODEL=claude-sonnet-5-5
+AGENT_DAILY_LIMIT=300
 # O envio exige o login do painel (token), então * é seguro. Para restringir:
 # ALLOWED_ORIGINS=https://vertice.vettasistemas.com.br,app://vertice
 ALLOWED_ORIGINS=*
 EOF
 else
   sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$DOMINIO#" /etc/vertice/midias.env
+  grep -q '^AGENT_MODEL=' /etc/vertice/midias.env || printf 'AGENT_MODEL=claude-sonnet-5-5\nAGENT_DAILY_LIMIT=300\n' >> /etc/vertice/midias.env
 fi
 
 # Serviço de alertas: o que veio do PC substitui o que estava aqui.
@@ -110,6 +121,10 @@ if grep -q '^GOOGLE_APPLICATION_CREDENTIALS=' /etc/vertice/alertas.env; then
 else
   echo 'GOOGLE_APPLICATION_CREDENTIALS=/etc/vertice/conta-de-servico.json' >> /etc/vertice/alertas.env
 fi
+# Assistente pelo ChatGPT/Claude: o MCP precisa do endereço público (link do QR) e das leituras do QR.
+grep -q '^MEDIA_PUBLIC_URL=' /etc/vertice/alertas.env || echo "MEDIA_PUBLIC_URL=https://$DOMINIO" >> /etc/vertice/alertas.env
+grep -q '^QR_STATS_DIR=' /etc/vertice/alertas.env || echo "QR_STATS_DIR=/var/lib/vertice/midias/.qr" >> /etc/vertice/alertas.env
+grep -q '^MCP_PORT=' /etc/vertice/alertas.env || echo "MCP_PORT=8789" >> /etc/vertice/alertas.env
 chown root:vertice /etc/vertice/*.env
 chmod 640 /etc/vertice/*.env
 

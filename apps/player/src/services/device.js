@@ -44,6 +44,7 @@ export function createDevice(onChange) {
 
   let info = {};
   let nowPlaying = null;
+  let health = null; // { kind, since } (tela preta, imagem parada, outro app por cima)
   let pairingTimer = null;
   let offManifest = null;
   let offOrders = null;
@@ -257,12 +258,12 @@ export function createDevice(onChange) {
     await Promise.all(drop.map((x) => deleteDoc(doc(col, x)).catch(() => {})));
   }
 
-  /** Exibições do dia (Relatórios): playStats/{tela}_{dia}, com os totais do dia. */
-  async function writeStats(date, items) {
+  /** Exibições do dia (Relatórios) e minutos ligada (Energia): playStats/{tela}_{dia}, com os totais do dia. */
+  async function writeStats(date, items, uptime) {
     if (!state.companyId || !state.screenId) return;
     const { db } = fb();
     await setDoc(doc(db, 'companies', state.companyId, 'playStats', `${state.screenId}_${date}`), {
-      screenId: state.screenId, date, items, updatedAt: serverTimestamp(),
+      screenId: state.screenId, date, items, ...(uptime ? { uptime } : {}), updatedAt: serverTimestamp(),
     });
   }
 
@@ -354,6 +355,7 @@ export function createDevice(onChange) {
         resolution: resolution(),
         nowPlaying,
         syncState: state.sync,
+        health: health ? { kind: health.kind, since: health.since, at: Date.now() } : null,
       });
       // A medida do relógio só faz falta no Video wall; nas outras telas economiza uma leitura.
       if (state.manifest?.wall) measureClock(ref, t0);
@@ -370,6 +372,15 @@ export function createDevice(onChange) {
     /** O player avisa o que está no ar (vai no próximo sinal de vida). */
     setNowPlaying(item) {
       nowPlaying = item ? { mediaId: item.mediaId, name: item.name } : null;
+    },
+    /**
+     * Diagnóstico da tela (services/health.js). Mudou o problema: manda na hora, sem esperar o
+     * próximo minuto (com outro app por cima o Android pode pausar o player logo depois).
+     */
+    setHealth(h) {
+      const changed = (h?.kind || null) !== (health?.kind || null);
+      health = h ? { kind: h.kind, since: h.since } : null;
+      if (changed) heartbeat();
     },
     /** Comandos vindos do painel. Devolve a função que para de ouvir. */
     onCommand(fn) {

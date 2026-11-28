@@ -80,3 +80,35 @@ export function billingNotices(c, { now = Date.now(), tz = 'America/Recife', gra
   }
   return out;
 }
+
+/**
+ * Data "de parede" no fuso das lojas: os getters locais (getDay, getHours) devolvem a hora da loja.
+ * Serve para as contas de horário de funcionamento do pacote shared.
+ */
+export function zonedDate(tz, now = Date.now()) {
+  const p = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(now));
+  const [d, t] = p.split(' ');
+  const [y, mo, da] = d.split('-').map(Number);
+  const [h, mi, se] = t.split(':').map(Number);
+  return new Date(y, mo - 1, da, h % 24, mi, se);
+}
+
+/**
+ * Quem avisar sobre tela parada. current = [{ screen, issue }] (já passaram do tempo mínimo);
+ * prev = { [tela]: { kind, since, sentAt } }. Não repete o mesmo tipo de problema da mesma tela antes
+ * de repeatHours (mesmo que ele some e volte nesse meio-tempo).
+ */
+export function healthDecisions(current, prev = {}, { now = Date.now(), repeatHours = 6 } = {}) {
+  const win = repeatHours * 3600_000;
+  const send = [];
+  const next = {};
+  for (const x of current) {
+    const p = prev[x.screen.id];
+    if (p && p.kind === x.issue.kind && now - p.sentAt < win) { next[x.screen.id] = p; continue; }
+    send.push(x);
+    next[x.screen.id] = { kind: x.issue.kind, since: x.issue.since, sentAt: now };
+  }
+  // Guarda os avisos recentes de telas que melhoraram (evita repetir se o problema voltar logo).
+  for (const [id, p] of Object.entries(prev)) if (!next[id] && now - p.sentAt < win) next[id] = p;
+  return { send, next };
+}

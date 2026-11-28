@@ -1,4 +1,4 @@
-import { buildManifest, licenseState } from '@vertice/shared';
+import { rebuildManifestsWith, licenseState } from '@vertice/shared';
 import { api } from './api.js';
 
 /**
@@ -8,29 +8,7 @@ import { api } from './api.js';
  * Sem argumento `screenIds`, recompila todas as telas da empresa.
  */
 export async function rebuildManifests(cid, screenIds = null) {
-  const base = `companies/${cid}`;
-  const [company, screens, schedules, playlists, media, priceLists, walls, layouts, units] = await Promise.all([
-    api.getDoc(base),
-    api.getCol(`${base}/screens`),
-    api.getCol(`${base}/schedules`, { where: [['status', '==', 'published']] }),
-    api.getCol(`${base}/playlists`),
-    api.getCol(`${base}/media`),
-    api.getCol(`${base}/priceLists`),
-    api.getCol(`${base}/videowalls`),
-    api.getCol(`${base}/layouts`),
-    api.getCol(`${base}/units`),
-  ]);
-  // Licença bloqueada (teste acabou, mensalidade em atraso, suspensa): as regras recusam publicar.
-  // O aviso fica no topo do painel; aqui só não tenta.
-  if (licenseState(company).blocked) return 0;
-  const targets = screenIds ? screens.filter((s) => screenIds.includes(s.id)) : screens;
-  const ops = targets.map((screen) => ({
-    op: 'set',
-    path: `${base}/manifests/${screen.id}`,
-    data: { ...buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units }), generatedAt: api.NOW },
-  }));
-  if (ops.length) await api.batch(ops);
-  return ops.length;
+  return rebuildManifestsWith(api, cid, { screenIds, now: api.NOW, licenseBlocked: (c) => licenseState(c).blocked });
 }
 
 /** Telas afetadas por uma playlist (via grades publicadas que a usam). */

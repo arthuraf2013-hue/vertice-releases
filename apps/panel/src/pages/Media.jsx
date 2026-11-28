@@ -4,6 +4,7 @@ import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
 import { rebuildManifests } from '../data/manifests.js';
+import { syncQrLink } from '@vertice/shared';
 import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Segmented, Modal } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { MediaSettings } from './MediaSettings.jsx';
@@ -251,7 +252,12 @@ export function Media() {
       }
     }
     if (!ops.length) return;
+    // QR na tela: o link de contagem é do servidor de mídias; o destino fica num documento público.
+    for (const c of changes) {
+      if (c.patch.qr) c.patch.qr.link = api.mediaServerUrl ? `${api.mediaServerUrl.replace(/\/$/, '')}/q/${companyId}/${c.id}` : '';
+    }
     await api.batch(ops);
+    for (const c of changes) if (c.patch.qr) await syncQrLink({ store: api, cid: companyId, NOW: api.NOW }, c.id, c.patch.qr);
     await rebuildManifests(companyId);
     toast(changes.length > 1 ? `${changes.length} mídias ajustadas. As TVs recebem em segundos.` : 'Ajustes salvos. As TVs recebem em segundos.');
     setSelected(new Set());
