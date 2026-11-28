@@ -50,9 +50,9 @@ mkdirSync(saida, { recursive: true });
 const arquivo = `vertice-servidor-${versao}.tgz`;
 const destino = path.resolve(saida, arquivo);
 if (existsSync(destino)) rmSync(destino);
-// --force-local: no Windows, "C:" não é lido como host remoto.
-const extra = process.platform === 'win32' ? ['--force-local'] : [];
-execFileSync('tar', [...extra, '-czf', destino, '-C', tmp, 'vertice-servidor'], { stdio: 'inherit' });
+// O arquivo vai pelo nome, rodando na própria pasta de saída: sem "C:" no -f, o tar do Git (GNU, que
+// leria "C:" como host remoto) e o do Windows (bsdtar, que não conhece --force-local) funcionam igual.
+execFileSync('tar', ['-czf', arquivo, '-C', tmp, 'vertice-servidor'], { stdio: 'inherit', cwd: path.dirname(destino) });
 rmSync(tmp, { recursive: true, force: true });
 
 const buf = readFileSync(destino);
