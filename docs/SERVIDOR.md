@@ -55,6 +55,12 @@ Para guardar tudo num computador seu (escritório ou casa, internet comum), as T
 - **Envio de mídia até 100 MB** por arquivo: é o limite do plano grátis da Cloudflare. O instalador já põe `MAX_UPLOAD_MB=100`.
 - **Velocidade de upload da sua internet:** é o que as TVs usam para baixar. Uma campanha de 200 MB para 50 TVs são 10 GB saindo da sua casa. As TVs guardam a mídia e só baixam de novo quando ela muda, mas troca de campanha em muitas lojas pesa.
 - **Ligada 24 horas, com nobreak:** se a máquina cair, as TVs continuam com o que já baixaram, mas não recebem mídia nova, alertas nem a Vera.
+- **Notebook como servidor** (o da Vetta: `https://vertice.vettati.com.br`):
+  - o instalador desliga a suspensão também na bateria e ao fechar a tampa, e não deixa o Windows desligar a placa de rede;
+  - deixe na tomada; a bateria funciona como nobreak curto (ponha o roteador num nobreak também);
+  - prefira cabo de rede ao Wi-Fi;
+  - um SSD com folga para as mídias, ou um HD externo só para `C:\Vertice\dados`;
+  - o Windows Update pode reiniciar de madrugada: os serviços (mídias, alertas, agente e túnel) voltam sozinhos, sem precisar de login.
 - **Backup** fora da máquina (HD externo ou nuvem): o disco dela vira o único lugar das mídias de todos os clientes.
 - **Termos da Cloudflare:** o plano grátis não foi feito para servir muito vídeo. Se o volume crescer, a saída é uma VPS (modo IP fixo) ou o R2 da Cloudflare.
 

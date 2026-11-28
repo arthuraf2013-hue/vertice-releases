@@ -278,7 +278,16 @@ if ($Acesso -eq 'tunel') {
   & powercfg /change standby-timeout-ac 0 *> $null
   & powercfg /change hibernate-timeout-ac 0 *> $null
   & powercfg /hibernate off *> $null
-  Write-Host 'Suspensão e hibernação desligadas (o servidor precisa ficar ligado).'
+  # Notebook como servidor: fechar a tampa não suspende, e na bateria (falta de luz) continua servindo.
+  & powercfg /change standby-timeout-dc 0 *> $null
+  & powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 *> $null
+  & powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 *> $null
+  & powercfg /setactive SCHEME_CURRENT *> $null
+  # A placa de rede não pode ser desligada "para economizar energia".
+  Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object {
+    Disable-NetAdapterPowerManagement -Name $_.Name -NoRestart -ErrorAction SilentlyContinue *> $null
+  }
+  Write-Host 'Suspensão, hibernação e suspensão ao fechar a tampa desligadas (o servidor precisa ficar ligado).'
 }
 
 if ($Modo -ne 'config' -or $Acesso -eq 'tunel') {
