@@ -133,12 +133,13 @@ O painel sugere uma faixa de ±20% para negociar.
 
 ## Testes
 
-- `packages/shared/src/operacao.test.js` (22): sobreposição, horário, tarefas, períodos fora do player, cópia, audiência, leitura do OpenStreetMap, QR por tela.
-- Regras do Firestore: sobreposição (editor), tarefas (admin), audiência e preço (admin), sinal da TV com `away` e `apps` (listas curtas).
+- `packages/shared/src/operacao.test.js` (24): sobreposição, horário, tarefas, períodos fora do player, player na frente, cópia, audiência, leitura do OpenStreetMap, QR por tela.
+- Regras do Firestore: sobreposição (editor), tarefas (admin), audiência e preço (admin), sinal da TV com `away`, `apps` (listas curtas) e `home`; a TV não muda o `stayFront`.
 - Servidor de mídias: endpoint de audiência com um Overpass simulado (403, 400, entorno contado).
 - Serviço de alertas: tela fora do player de propósito não gera aviso de queda.
 - Android: o Java compila e o manifesto é válido (`compileDebugJavaWithJavac` e `processDebugMainManifest`).
 
 **Falta testar de verdade:**
-- alarmes, troca de app e sobreposição numa TV Box real;
+- alarmes, troca de app, sobreposição, player na frente e o pedido de tela inicial numa TV Box real (Android 7 a 14);
+- o player na frente no Windows (o Windows pode limitar a volta do foco);
 - a estimativa contra o OpenStreetMap, o IBGE e a IA reais.
