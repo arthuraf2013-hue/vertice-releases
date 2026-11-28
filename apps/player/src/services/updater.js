@@ -60,7 +60,10 @@ export function createUpdater() {
     const plan = planUpdate(manifest, {
       shell: 'android', version: APP_VERSION, nativeVersion: info?.versionName, badWeb: info?.badWeb || [],
     });
-    const apk = plan.apk ? { available: plan.apk.version || manifest.version, status: info?.apkStatus || null } : null;
+    // APK opcional (recursos novos do Android): só quando alguém pede "Atualizar agora".
+    if (!plan.apk && !plan.web && plan.apkOptional && interactive) plan.apk = plan.apkOptional;
+    const apk = plan.apk ? { available: plan.apk.version || manifest.version, status: info?.apkStatus || null }
+      : plan.apkOptional ? { available: plan.apkOptional.version, optional: true, status: info?.apkStatus || null } : null;
     if (plan.web) {
       set({ status: 'applying', available: plan.web.version, apk, lastCheck: Date.now() });
       // O player recarrega na versão nova logo em seguida.
@@ -79,7 +82,7 @@ export function createUpdater() {
       set({ status: st.startsWith('error') ? 'error' : st, error: st.startsWith('error') ? st.slice(7) : null, apk: { ...apk, status: st } });
       return;
     }
-    set({ status: 'uptodate', available: null, apk: null, lastCheck: Date.now() });
+    set({ status: 'uptodate', available: null, apk, lastCheck: Date.now() });
   }
 
   async function checkWeb() {

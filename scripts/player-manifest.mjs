@@ -10,10 +10,13 @@
 // servido pelo raw.githubusercontent.com e pelo jsDelivr. O manifesto lista esses endereços em
 // "mirrors", e as TVs tentam um depois do outro se o GitHub Releases falhar.
 //
-// Parte nativa (APK): o script tira uma "impressão digital" de tudo o que vai compilado no APK
-// (pasta android/, capacitor.config.json e as versões dos plugins do Capacitor). Se ela não mudou
-// desde a versão anterior, as TVs Android recebem só o conteúdo novo, em silêncio. Se mudou, o
-// conteúdo novo passa a exigir o APK novo (minNativeCode) e a TV instala o APK primeiro.
+// Parte nativa (APK): o conteúdo novo exige o APK declarado em apps/player/package.json
+// (vertice.minNativeVersion): suba esse número só quando o conteúdo passar a DEPENDER de algo novo
+// do APK (o código chama o nativo com proteção, então um APK antigo segue funcionando). E nunca exige
+// um APK que não está publicado: se o APK desta versão não saiu, o piso fica no APK mais novo que
+// existe, para nenhuma TV ficar presa (foi o que aconteceu na 0.3.7 e na 0.3.8: exigiam o APK 307,
+// que não saiu, e as TVs com o APK 0.3.0 pararam na 0.3.6). A impressão digital da parte nativa
+// continua no manifesto, só para informação.
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -86,10 +89,16 @@ function impressaoNativa() {
 
 const nativeHash = impressaoNativa();
 const prev = anterior && existsSync(anterior) ? JSON.parse(readFileSync(anterior, 'utf8')) : null;
-// Sem versão anterior publicada: vale o piso do package.json (o APK 0.3.0 já tem tudo).
-const minNativeCode = prev?.nativeHash === nativeHash && prev?.web?.minNativeCode
-  ? Number(prev.web.minNativeCode)
-  : prev ? versionCode(versao) : versionCode(pkg.vertice?.minNativeVersion || versao);
+// APK que já está nas TVs desde o começo (0.3.0, instalado à mão): o conteúdo sempre pode exigir ele.
+const APK_NO_CAMPO = 300;
+const declarado = versionCode(pkg.vertice?.minNativeVersion || '0.3.0');
+// APK mais novo que as TVs conseguem baixar: o desta versão ou o que já estava publicado.
+const apkMaisNovo = existsSync(path.join(pasta, `Vertice-Player-${versao}.apk`)) ? versionCode(versao) : Number(prev?.android?.versionCode || 0);
+const teto = Math.max(apkMaisNovo, APK_NO_CAMPO);
+const minNativeCode = Math.min(declarado, teto);
+if (declarado > teto) {
+  console.log(`::warning::O conteúdo pede o APK ${declarado}, mas o mais novo publicado é ${apkMaisNovo || 'nenhum'}. O piso fica em ${teto} para nenhuma TV parar; publique o APK.`);
+}
 
 const exe = `Vertice-Player-Setup-${versao}.exe`;
 const apk = `Vertice-Player-${versao}.apk`;

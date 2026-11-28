@@ -275,4 +275,16 @@ describe('atualização com redundância', () => {
     const nativo = { ...m, web: { ...m.web, minNativeCode: 305 } };
     expect(planUpdate(nativo, { shell: 'android', version: '0.3.2', nativeVersion: '0.3.2' })).toEqual({});
   });
+  it('TV presa na 0.3.6 com o APK 0.3.0 volta a receber conteúdo; o APK novo fica oferecido, sem obrigar', () => {
+    const m = {
+      version: '0.3.9',
+      android: { version: '0.3.9', versionCode: 309, url: 'https://x/a.apk' },
+      web: { version: '0.3.9', url: 'https://x/w.zip', minNativeCode: 300 },
+    };
+    // Atualizador antigo ou novo, mesma regra do conteúdo: piso 300 = o APK que está nas TVs.
+    expect(planUpdate(m, { shell: 'android', version: '0.3.6', nativeVersion: '0.3.0' })).toEqual({ web: m.web, apkOptional: m.android });
+    // Já com o conteúdo novo: só o APK opcional (instala quando alguém pede "Atualizar agora").
+    expect(planUpdate(m, { shell: 'android', version: '0.3.9', nativeVersion: '0.3.0' })).toEqual({ apkOptional: m.android });
+    expect(planUpdate(m, { shell: 'android', version: '0.3.9', nativeVersion: '0.3.9' })).toEqual({});
+  });
 });

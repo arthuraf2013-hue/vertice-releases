@@ -58,6 +58,12 @@ if [[ -f /etc/vertice/servidor.conf ]]; then
   # shellcheck disable=SC1091
   source /etc/vertice/servidor.conf
 fi
+# Instalação antiga (de antes do servidor.conf): domínio e projeto saem do midias.env que ela deixou.
+if [[ -z "${DOMINIO:-}" && -f /etc/vertice/midias.env ]]; then
+  DOMINIO="$(sed -n 's#^PUBLIC_URL=https\{0,1\}://\([^/]*\).*#\1#p' /etc/vertice/midias.env | tail -1)"
+  PROJETO="${PROJETO:-$(sed -n 's#^FIREBASE_PROJECT_ID=##p' /etc/vertice/midias.env | tail -1)}"
+  [[ -n "$DOMINIO" ]] && echo "Instalação antiga encontrada: $DOMINIO (projeto ${PROJETO:-?})."
+fi
 DOMINIO="${POS[0]:-${DOMINIO:-}}"
 PROJETO="${POS[1]:-${PROJETO:-vertice-7ffa0}}"
 NOME="${NOME:-${NOME_SALVO:-$DOMINIO}}"

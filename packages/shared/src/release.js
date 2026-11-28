@@ -31,6 +31,9 @@ export function planUpdate(manifest, { shell, version, nativeVersion, badWeb = [
     // Nas outras versões basta o conteúdo, que entra em silêncio, sem pedir "Instalar".
     const precisaApk = !web?.url || nativeCode < Number(web.minNativeCode || 0);
     if (apk?.url && Number(apk.versionCode) > nativeCode && precisaApk) plan.apk = apk;
+    // APK mais novo que não é obrigatório (o conteúdo roda no atual): fica oferecido e instala quando
+    // o operador ou o painel pedem "Atualizar agora" (recursos novos do Android, como as tarefas agendadas).
+    else if (apk?.url && Number(apk.versionCode) > nativeCode) plan.apkOptional = apk;
     // Conteúdo novo só vai por cima de um APK que já tem tudo o que ele usa (minNativeCode).
     if (web?.url && compareVersions(web.version, version) > 0 && nativeCode >= Number(web.minNativeCode || 0)
       && !badWeb.includes(web.version)) {

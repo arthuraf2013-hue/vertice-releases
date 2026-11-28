@@ -28,7 +28,8 @@
     "midias": "npm start -w @vertice/media-server",
     "dev:site": "npm run dev -w @vertice/site",
     "worker": "npm start -w @vertice/worker",
-    "vps": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/vps.ps1"
+    "vps": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/vps.ps1",
+    "publicar": "node scripts/publicar.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
