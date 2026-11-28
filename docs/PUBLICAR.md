@@ -14,7 +14,7 @@ Ele faz tudo, nesta ordem, e para no primeiro erro sem publicar pela metade:
    - sem alterações pendentes;
    - a main do GitHub já está dentro do ramo atual;
    - roda `npm test`.
-2. **Segredos do GitHub** (precisa do GitHub CLI logado: `winget install GitHub.cli` e `gh auth login`). Manda direto dos arquivos do PC, sem copiar e colar:
+2. **Segredos do GitHub** (precisa do GitHub CLI logado: `winget install GitHub.cli`, fechar e abrir o terminal, `gh auth login`). Sem o `gh`, o comando **para aqui**, antes de publicar qualquer coisa, para a versão não sair de novo sem APK. Manda direto dos arquivos do PC, sem copiar e colar:
 
    | Secret | De onde vem |
    |---|---|
@@ -32,6 +32,8 @@ Ele faz tudo, nesta ordem, e para no primeiro erro sem publicar pela metade:
    - o painel para Windows;
    - o pacote do servidor (`server-update.json`).
 5. **Espera a publicação** (até 20 min) e confere o que cada aparelho vai receber.
+
+Se falhar na etapa 4, ele volta sozinho para o ramo de trabalho. Pode rodar de novo a partir da main ou do ramo.
 
 Opções: `--sem-testes`, `--sem-segredos`, `--sem-firebase` (só se as regras já estiverem no ar), `--sem-esperar`.
 

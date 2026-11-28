@@ -49,9 +49,16 @@ const ok = (t) => console.log(`${cor('32', '✔')} ${t}`);
 const aviso = (t) => console.log(`${cor('33', '!')} ${t}`);
 const parar = (t) => { console.error(`\n${cor('31', '✖')} ${t}`); process.exit(1); };
 
+// git e gh são .exe: rodam sem shell, cada argumento chega inteiro (as notas com espaço e acento
+// viram UM argumento). npm e npx no Windows são .cmd e só rodam com shell; os argumentos deles são
+// fixos, então vão numa linha só (sem o aviso DEP0190 do Node).
 function run(cmd, a, { input, quiet } = {}) {
-  const r = spawnSync(cmd, a, { cwd: RAIZ, stdio: input != null ? ['pipe', quiet ? 'pipe' : 'inherit', 'pipe'] : quiet ? 'pipe' : 'inherit', shell: win && !input, input, encoding: 'utf8' });
-  return { code: r.status ?? 1, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
+  const viaShell = win && (cmd === 'npm' || cmd === 'npx');
+  const stdio = input != null ? ['pipe', quiet ? 'pipe' : 'inherit', 'pipe'] : quiet ? 'pipe' : 'inherit';
+  const r = viaShell
+    ? spawnSync([cmd, ...a].join(' '), { cwd: RAIZ, stdio, shell: true, input, encoding: 'utf8' })
+    : spawnSync(cmd, a, { cwd: RAIZ, stdio, input, encoding: 'utf8' });
+  return { code: r.status ?? 1, out: (r.stdout || '').trim(), err: (r.stderr || r.error?.message || '').trim() };
 }
 const must = (cmd, a, msg) => { if (run(cmd, a).code !== 0) parar(msg); };
 const git = (...a) => run('git', a, { quiet: true });
@@ -115,12 +122,13 @@ if (!flag('--sem-testes')) {
 passo('2/5 Segredos do GitHub (APK e painel)');
 if (flag('--sem-segredos')) aviso('Pulado (--sem-segredos).');
 else if (run('gh', ['auth', 'status'], { quiet: true }).code !== 0) {
-  aviso('GitHub CLI não encontrado ou sem login. Instale (winget install GitHub.cli), rode "gh auth login" e repita;');
-  aviso(`ou cole à mão em https://github.com/${REPO}/settings/secrets/actions os secrets ANDROID_KEYSTORE_BASE64 e PAINEL_ENV.`);
+  aviso('GitHub CLI não encontrado ou sem login. Sem ele a versão sairia de novo sem APK e sem painel para Windows.');
+  aviso('Instale com "winget install GitHub.cli", FECHE e abra o terminal de novo, rode "gh auth login" e repita.');
+  parar('Parei antes de publicar qualquer coisa. (Para publicar mesmo assim, só com o conteúdo das TVs: --sem-segredos)');
 } else {
   const segredo = (nome, valor) => {
     const r = run('gh', ['secret', 'set', nome, '--repo', REPO], { input: valor, quiet: true });
-    if (r.code === 0) ok(`${nome} atualizado.`); else aviso(`${nome}: ${r.err || 'não gravou'}`);
+    if (r.code === 0) ok(`${nome} atualizado.`); else parar(`${nome} não gravou: ${r.err || 'erro do gh'}. Nada foi publicado.`);
   };
   if (existsSync(CHAVE)) {
     const bytes = readFileSync(CHAVE);
@@ -147,12 +155,15 @@ else {
 
 /* ---------------- 4. release ---------------- */
 passo('4/5 Publicando a versão (GitHub Actions)');
-must('git', ['checkout', 'main'], 'Não consegui ir para a main.');
-must('git', ['merge', '--ff-only', 'origin/main'], 'A main local não acompanha a do GitHub.');
-must('git', ['merge', '--ff-only', ramo], `Não deu para levar ${ramo} para a main sem merge manual.`);
-must('git', ['commit', '--allow-empty', '-m', `release: ${notas}`], 'O commit de release não foi criado.');
-must('git', ['push', 'origin', 'main'], 'O push para a main falhou (login do git).');
-must('git', ['checkout', ramo], `Publicado, mas não voltei para ${ramo}.`);
+// Se algo falhar daqui em diante, volta para o ramo de trabalho (antes ficava parado na main).
+const voltar = () => { if (ramo !== 'main') git('checkout', ramo); };
+const deve = (cmd, a, msg) => { const r = run(cmd, a, { quiet: true }); if (r.code !== 0) { voltar(); parar(`${msg}\n${r.err || r.out}`); } return r; };
+if (ramo !== 'main') deve('git', ['checkout', 'main'], 'Não consegui ir para a main.');
+deve('git', ['merge', '--ff-only', 'origin/main'], 'A main local não acompanha a do GitHub.');
+if (ramo !== 'main') deve('git', ['merge', '--ff-only', ramo], `Não deu para levar ${ramo} para a main sem merge manual.`);
+deve('git', ['commit', '--allow-empty', '-m', `release: ${notas}`], 'O commit de release não foi criado.');
+deve('git', ['push', 'origin', 'main'], 'O push para a main falhou (login do git).');
+voltar();
 ok(`Enviado. Acompanhe em https://github.com/${REPO}/actions`);
 
 /* ---------------- 5. conferir ---------------- */
