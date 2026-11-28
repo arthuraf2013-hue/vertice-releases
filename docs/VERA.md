@@ -10,8 +10,8 @@
   - em Empresa › Usuários, com o que ela faz em cada permissão.
 - **Como funciona:** o painel manda a conversa e as ferramentas que a pessoa pode usar para `POST /v1/ai/{empresa}/agente` (servidor de mídias, com a mesma `ANTHROPIC_API_KEY`, modelo em `AGENT_MODEL`). Consultas rodam direto. Ações mostram um cartão com o resumo e só rodam no "Confirmar", com o login de quem pediu, e as regras do Firestore conferem o papel de novo.
 - **Ferramentas:**
-  - consultas: listar telas, ver tela, listar mídias, unidades, leituras do QR;
-  - ações: reiniciar tela e foto da tela (admin), dias e horários da mídia, programar mídia, QR na mídia, alerta urgente, criar arte no Estúdio e atualizar preço (editor).
+  - consultas: listar telas, ver tela, listar mídias, unidades, leituras do QR, situação do cadastro, blocos e grades;
+  - ações: reiniciar tela e foto da tela (admin), dias e horários da mídia, programar mídia, QR na mídia, alerta urgente, criar arte no Estúdio, atualizar preço, cadastrar mídia, montar bloco e montar grade (editor).
 - **Matriz de permissões:** papel da pessoa × grupos que o admin libera em Empresa › Assistente de IA (Telas, Conteúdo, Alerta, Preços).
 - **MCP (ChatGPT/Claude):** servidor em `servers/worker/mcp.js` (porta 8789, o Caddy repassa `/v1/mcp`).
   - O admin cria um acesso com nome e papel; só o SHA-256 do token fica no banco (`aiTokens/{hash}`).
@@ -116,8 +116,6 @@ Consultas novas: `situacao_cadastro` (o que falta: mídias fora de bloco, blocos
 ## O que não foi testado de verdade
 
 - A Vera do cadastro com a IA real: o modo demonstração simula as respostas; as ferramentas e as regras foram testadas.
-
-
 - A Vera com a IA de verdade: sem chave no ambiente de teste. A conversa e as ferramentas foram testadas com o roteiro da demonstração e com testes unitários.
 - Conector MCP dentro do ChatGPT e do Claude: o protocolo foi testado chamando o servidor direto.
 - Detecção de tela preta e imagem parada em TV box real, e a pausa do app quando outro app abre por cima (no Android isso depende do fabricante).
