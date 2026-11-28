@@ -9,12 +9,12 @@ let cfg = {
     smtp: { host: 'smtp-relay.brevo.com', port: '587', user: 'alertas@vettasistemas.com.br', pass: '••••', from: 'Vértice <alertas@vettasistemas.com.br>' },
     whatsapp: { provider: 'evolution', evolutionUrl: 'https://wa.vettasistemas.com.br', evolutionInstance: 'vertice', evolutionApiKey: '••••' },
     asaas: { env: 'production', apiKey: '••••', webhookToken: '••••' },
-    agent: true, updateRepo: '',
+    agent: true, updateRepo: '', cloudflareToken: '••••',
   },
   servers: [
     { id: 's1', name: 'Vetta · principal', kind: 'ssh', host: '191.252.10.40', port: 22, user: 'root', auth: 'key', keyPath: 'C:\\Users\\Arthur\\.ssh\\vetta_ed25519', domain: 'midias.vettasistemas.com.br', fingerprint: 'SHA256:q3J1v…', lastResult: { at: now - 26 * 3600_000, ok: true, version: '0.3.8', https: true, mode: 'instalar' } },
     { id: 's2', name: 'Revenda Nordeste Telas', kind: 'ssh', host: '177.71.204.18', port: 2222, user: 'ubuntu', auth: 'password', password: '••••', domain: 'midias.nordestetelas.com.br', extra: 'SMTP_HOST=smtp.nordestetelas.com.br\nAI_DAILY_LIMIT=30', lastResult: { at: now - 3 * 86400_000, ok: true, version: '0.3.7', https: true, mode: 'instalar' } },
-    { id: 's3', name: 'Servidor Windows da loja-modelo', kind: 'local', domain: 'midias.boamassa.com.br' },
+    { id: 's3', name: 'Servidor central de mídias', kind: 'local', access: 'tunel', domain: 'midias.vettati.com.br' },
   ],
 };
 const fleet = [
@@ -48,7 +48,9 @@ export const mockBridge = {
     const results = {};
     for (const id of ids) {
       status.forEach((f) => f({ id, status: 'rodando' }));
-      for (const line of LINHAS) { await wait(120); logs.forEach((f) => f({ id, line: line.replace('191.252.10.40', cfg.servers.find((s) => s.id === id)?.host || 'este Windows') })); }
+      const tunel = cfg.servers.find((s) => s.id === id)?.access === 'tunel';
+      const linhas = tunel ? ['Preparando o túnel da Cloudflare…', 'Cloudflare: domínio vettati.com.br encontrado.', 'Cloudflare: túnel vertice-servidor-central-de-midias criado.', 'Cloudflare: midias.vettati.com.br → este servidor (http://127.0.0.1:8080).', 'Cloudflare: DNS de midias.vettati.com.br apontando para o túnel.', 'Extraindo o pacote do servidor…', 'Rodando o instalador do Windows Server…', '', '== Túnel da Cloudflare (sem IP fixo)', 'Túnel: Running', 'Suspensão e hibernação desligadas (o servidor precisa ficar ligado).', ...LINHAS.slice(5).map((l) => l.replace('midias.vettasistemas.com.br', 'midias.vettati.com.br'))] : LINHAS;
+      for (const line of linhas) { await wait(120); logs.forEach((f) => f({ id, line: line.replace('191.252.10.40', cfg.servers.find((s) => s.id === id)?.host || 'este Windows') })); }
       results[id] = { ok: true, version: '0.3.9', https: true };
       const s = cfg.servers.find((x) => x.id === id);
       if (s) s.lastResult = { at: Date.now(), ok: true, version: '0.3.9', https: true, mode };

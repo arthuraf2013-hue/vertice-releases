@@ -4,7 +4,8 @@
 #   powershell -ExecutionPolicy Bypass -File deploy\windows\instalar.ps1 -Dominio midias.seudominio.com.br [-Projeto vertice-7ffa0]
 #
 # Opções: -Atualizar (sem perguntas; volta para a versão anterior se a nova não subir), -SoConfig (só
-# aplica a configuração e reinicia), -SemAgente, -Nome "Servidor da revenda X".
+# aplica a configuração e reinicia), -SemAgente, -Nome "Servidor da revenda X", -Tunel (máquina sem
+# IP fixo: as TVs chegam pelo Cloudflare Tunnel, sem abrir portas; precisa de segredos\tunel.token).
 #
 # O que fica na máquina (C:\Vertice):
 #   midias\  alertas\        código (serviços "Vertice Midias" e "Vertice Alertas")
@@ -21,7 +22,8 @@ param(
   [string]$Nome = '',
   [switch]$Atualizar,
   [switch]$SoConfig,
-  [switch]$SemAgente
+  [switch]$SemAgente,
+  [switch]$Tunel
 )
 $ErrorActionPreference = 'Stop'
 # Saída em UTF-8: o instalador .exe lê o texto (acentos) e a linha final VERTICE_OK.
@@ -56,6 +58,8 @@ if (-not $Projeto) { $Projeto = if ($conf['PROJETO']) { $conf['PROJETO'] } else 
 if (-not $Nome) { $Nome = if ($conf['NOME_SALVO']) { $conf['NOME_SALVO'] } else { $Dominio } }
 if (-not $Dominio -or $Dominio -match '[/:]') { throw 'Informe só o domínio, sem https:// e sem barra (ex.: midias.seudominio.com.br).' }
 $Modo = if ($SoConfig) { 'config' } elseif ($Atualizar) { 'atualizar' } else { 'instalar' }
+# Modo túnel fica guardado: a atualização automática continua no túnel.
+$Acesso = if ($Tunel) { 'tunel' } elseif ($conf['ACESSO']) { $conf['ACESSO'] } else { 'direto' }
 $VERSAO = if (Test-Path (Join-Path $SRC 'VERSION')) { (Get-Content (Join-Path $SRC 'VERSION') -Raw).Trim().TrimStart([char]0xFEFF) } else { 'dev' }
 
 function Baixar($url, $destino) {
@@ -220,7 +224,7 @@ DefinirEnv $alertasEnv 'QR_STATS_DIR' "$dados/.qr" -SoSeFaltar
 DefinirEnv $alertasEnv 'MCP_PORT' '8789' -SoSeFaltar
 
 $serverId = if ($conf['SERVER_ID']) { $conf['SERVER_ID'] } else { 'srv-' + -join ((1..12) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
-Escrever $confArq @("DOMINIO=$Dominio", "PROJETO=$Projeto", "NOME_SALVO=`"$($Nome -replace '["$`]', '')`"", "SERVER_ID=$serverId")
+Escrever $confArq @("DOMINIO=$Dominio", "PROJETO=$Projeto", "ACESSO=$Acesso", "NOME_SALVO=`"$($Nome -replace '["$`]', '')`"", "SERVER_ID=$serverId")
 Escrever $agenteEnv @(
   "SERVER_ID=$serverId", "SERVER_NAME=$Nome", "SERVER_DOMAIN=$Dominio", 'SERVER_PLATFORM=windows', "INSTALL_ROOT=$($RAIZ.Replace('\','/'))",
   "ENV_MIDIAS=$($midiasEnv.Replace('\','/'))", "ENV_ALERTAS=$($alertasEnv.Replace('\','/'))", "GOOGLE_APPLICATION_CREDENTIALS=$chave", "FIREBASE_PROJECT_ID=$Projeto"
@@ -251,12 +255,38 @@ elseif ($Modo -eq 'atualizar' -and (Test-Path "$RAIZ.anterior\midias\server.js")
   exit 3
 } else { throw "Servidor de mídias NÃO respondeu. Veja os registros em $RAIZ\logs." }
 
-if ($Modo -ne 'config') {
+if ($Acesso -eq 'tunel') {
+  Passo 'Túnel da Cloudflare (sem IP fixo)'
+  $tokArq = Join-Path $CFG 'tunel.token'
+  if (Test-Path "$SRC\segredos\tunel.token") { Escrever $tokArq @(((Get-Content "$SRC\segredos\tunel.token" -Raw).Trim())) }
+  if (-not (Test-Path $tokArq)) { throw 'Falta o token do túnel. Rode pelo instalador com o túnel configurado.' }
+  $cf = "$RAIZ\cloudflared\cloudflared.exe"
+  New-Item -ItemType Directory -Force -Path "$RAIZ\cloudflared" | Out-Null
+  if (-not (Test-Path $cf)) { Baixar 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' $cf }
+  # Serviço com o token atual (troca se o túnel mudou).
+  if ((Test-Path "$SRC\segredos\tunel.token") -or -not (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue)) {
+    & $cf service uninstall *> $null
+    Start-Sleep -Seconds 2
+    & $cf service install ((Get-Content $tokArq -Raw).Trim()) *> $null
+  }
+  Start-Service 'cloudflared' -ErrorAction SilentlyContinue
+  Write-Host "Túnel: $((Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue).Status)"
+  # Servidor em casa ou no escritório: não pode dormir.
+  & powercfg /change standby-timeout-ac 0 *> $null
+  & powercfg /change hibernate-timeout-ac 0 *> $null
+  & powercfg /hibernate off *> $null
+  Write-Host 'Suspensão e hibernação desligadas (o servidor precisa ficar ligado).'
+}
+
+if ($Modo -ne 'config' -or $Acesso -eq 'tunel') {
   Passo 'HTTPS'
-  [IO.File]::WriteAllText("$RAIZ\caddy\Caddyfile", (Get-Content "$AQUI\vertice.caddy" -Raw).Replace('@DOMINIO@', $Dominio), $SEM_BOM)
+  $caddy = (Get-Content "$AQUI\vertice.caddy" -Raw)
+  # Atrás do túnel o HTTPS é da Cloudflare: o Caddy só separa mídias, loja e MCP, ouvindo neste computador.
+  $caddy = if ($Acesso -eq 'tunel') { $caddy.Replace('@DOMINIO@ {', "http://:8080 {`n`tbind 127.0.0.1") } else { $caddy.Replace('@DOMINIO@', $Dominio) }
+  [IO.File]::WriteAllText("$RAIZ\caddy\Caddyfile", $caddy, $SEM_BOM)
   & "$RAIZ\caddy\caddy.exe" validate --config "$RAIZ\caddy\Caddyfile" --adapter caddyfile *> $null
   Servico 'vertice-caddy' 'Vertice HTTPS (Caddy)' "$RAIZ\caddy\caddy.exe" "run --config `"$RAIZ\caddy\Caddyfile`" --adapter caddyfile" "$RAIZ\caddy" $null
-  if ($Modo -eq 'instalar') {
+  if ($Modo -eq 'instalar' -and $Acesso -ne 'tunel') {
     Passo 'Firewall'
     foreach ($porta in 80, 443) {
       if (-not (Get-NetFirewallRule -DisplayName "Vertice $porta" -ErrorAction SilentlyContinue)) {
@@ -280,6 +310,7 @@ for ($i = 0; $i -lt 30; $i++) {
   try { Invoke-WebRequest "https://$Dominio/health" -UseBasicParsing -TimeoutSec 5 | Out-Null; $https = 1; break } catch { Start-Sleep -Seconds 3 }
 }
 if ($https) { Write-Host "HTTPS: https://$Dominio funcionando" }
+elseif ($Acesso -eq 'tunel') { Write-Warning "HTTPS ainda não respondeu pelo túnel. O DNS da Cloudflare pode levar alguns minutos; confira o serviço cloudflared." }
 else { Write-Warning "HTTPS ainda não respondeu. Confira se o DNS de $Dominio aponta para este servidor e se as portas 80 e 443 estão liberadas no provedor." }
 Write-Host ''
 $instalada = if (Test-Path "$RAIZ\VERSION") { (Get-Content "$RAIZ\VERSION" -Raw).Trim().TrimStart([char]0xFEFF) } else { $VERSAO }

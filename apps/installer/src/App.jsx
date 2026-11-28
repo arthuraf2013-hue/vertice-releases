@@ -122,7 +122,7 @@ function Servers({ cfg, update, save, warnings, payload, goConfig }) {
         </div>
         <div className="head-actions">
           <button type="button" className="btn" onClick={() => setEdit({ id: uid(), name: '', kind: 'ssh', host: '', port: 22, user: 'root', auth: 'password', domain: '', extra: '' })}>+ VPS Linux (SSH)</button>
-          <button type="button" className="btn" onClick={() => setEdit({ id: uid(), name: 'Este servidor Windows', kind: 'local', domain: '', extra: '' })}>+ Este Windows</button>
+          <button type="button" className="btn" onClick={() => setEdit({ id: uid(), name: 'Servidor central de mídias', kind: 'local', access: 'tunel', domain: '', extra: '' })}>+ Este Windows</button>
         </div>
       </header>
       {warnings.length > 0 && (
@@ -139,7 +139,8 @@ function Servers({ cfg, update, save, warnings, payload, goConfig }) {
               <div className="srv-body" onClick={() => run && setView(s.id)} role="presentation">
                 <div className="srv-top">
                   <b>{s.name || 'Sem nome'}</b>
-                  <span className={`chip ${s.kind === 'local' ? 'blue' : ''}`}>{s.kind === 'local' ? 'Este Windows' : 'VPS Linux · SSH'}</span>
+                  <span className={`chip ${s.kind === 'local' ? 'blue' : ''}`}>{s.kind === 'local' ? 'Este Windows' : 'Linux · SSH'}</span>
+                  {s.access === 'tunel' && <span className="chip gold">Túnel Cloudflare</span>}
                   {st && <span className={`chip st-${st.status}`}>{{ rodando: 'Instalando…', pronto: 'Pronto', falhou: 'Falhou', voltou: 'Voltou para a anterior' }[st.status]}</span>}
                 </div>
                 <div className="srv-meta">
@@ -228,7 +229,7 @@ function ServerForm({ value, onCancel, onSave, defaults }) {
         <p className="faint">{local ? 'Windows Server 2019 ou mais novo (ou Windows 10/11 sempre ligado). Instala Node, Caddy (HTTPS) e os serviços em C:\\Vertice.' : 'Ubuntu 22.04/24.04 ou Debian 12. O instalador entra por SSH, envia o pacote e a configuração e roda tudo lá.'}</p>
         <div className="grid2">
           <Field label="Nome desta instalação" hint="Aparece em Instalações e no console da Vetta."><input value={s.name} onChange={(e) => set({ name: e.target.value })} required /></Field>
-          <Field label="Domínio do servidor" hint={domainOk || !s.domain ? 'Aponte o DNS (registro A) para o IP antes de instalar.' : 'Só o domínio, sem https://.'}><input value={s.domain} placeholder="midias.suaempresa.com.br" onChange={(e) => set({ domain: e.target.value })} required /></Field>
+          <Field label="Domínio do servidor" hint={domainOk || !s.domain ? (s.access === 'tunel' ? 'O domínio precisa estar na Cloudflare; o DNS é criado pelo instalador.' : 'Aponte o DNS (registro A) para o IP antes de instalar.') : 'Só o domínio, sem https://.'}><input value={s.domain} placeholder="midias.suaempresa.com.br" onChange={(e) => set({ domain: e.target.value })} required /></Field>
         </div>
         {!local && (
           <>
@@ -252,6 +253,21 @@ function ServerForm({ value, onCancel, onSave, defaults }) {
             {s.fingerprint && <p className="faint small">Identidade salva: {s.fingerprint} <button type="button" className="link" onClick={() => set({ fingerprint: '' })}>Limpar (servidor reinstalado)</button></p>}
           </>
         )}
+        <div className="access">
+          <span className="access-label">Como as TVs e o painel chegam neste servidor</span>
+          <div className="access-opts">
+            {[['direto', 'IP fixo', 'Data center ou link com IP fixo: o domínio aponta para o IP e as portas 80 e 443 ficam abertas. HTTPS pelo Caddy.'],
+              ['tunel', 'Túnel da Cloudflare', 'Máquina no escritório ou em casa, sem IP fixo: nada de abrir portas no roteador. O HTTPS é da Cloudflare.']].map(([v, t, h]) => (
+              <button key={v} type="button" className={`mode ${(s.access || 'direto') === v ? 'on' : ''}`} onClick={() => set({ access: v })}><b>{t}</b><span>{h}</span></button>
+            ))}
+          </div>
+          {s.access === 'tunel' && (
+            <>
+              <p className="faint small">{defaults.cloudflareToken ? 'Automático: o instalador cria o túnel na sua conta da Cloudflare e aponta o domínio para ele.' : 'Para ser automático, informe o token de API da Cloudflare em Configuração. Ou cole abaixo o token de um túnel criado à mão.'} Pelo túnel grátis, cada envio de mídia vai até 100 MB.</p>
+              <Field label="Token do túnel (opcional, se criou à mão)" hint="Cloudflare Zero Trust › Redes › Túneis › seu túnel › token. Aponte o nome público para http://127.0.0.1:8080."><input type="password" value={s.tunnelToken || ''} onChange={(e) => set({ tunnelToken: e.target.value.trim() })} /></Field>
+            </>
+          )}
+        </div>
         <Field label={`Projeto Firebase (vazio = ${defaults.projectId})`}><input value={s.projectId || ''} onChange={(e) => set({ projectId: e.target.value.trim() })} /></Field>
         <Field label="Ajustes só deste servidor" hint="Uma CHAVE=valor por linha; vale por cima da configuração padrão. Ex.: SMTP_HOST=smtp.revenda.com.br, AI_DAILY_LIMIT=30.">
           <textarea rows={3} value={s.extra || ''} onChange={(e) => set({ extra: e.target.value })} spellCheck={false} />
@@ -328,6 +344,12 @@ function Config({ cfg, update, save, saved, warnings }) {
           <Field label="Chave de API"><input type="password" value={d.asaas.apiKey} onChange={(e) => sub('asaas', { apiKey: e.target.value.trim() })} /></Field>
           <Field label="Token do webhook"><input type="password" value={d.asaas.webhookToken} onChange={(e) => sub('asaas', { webhookToken: e.target.value.trim() })} /></Field>
         </div>
+      </Section>
+
+      <Section title="Cloudflare (servidor sem IP fixo)" desc="Com este token o instalador cria o túnel e aponta o domínio sozinho. O domínio precisa estar na Cloudflare.">
+        <Field label="Token de API da Cloudflare" hint="Cloudflare › Meu perfil › Tokens de API › Criar token personalizado com: Conta › Cloudflare Tunnel › Editar e Zona › DNS › Editar.">
+          <input type="password" value={d.cloudflareToken || ''} onChange={(e) => set({ cloudflareToken: e.target.value.trim() })} />
+        </Field>
       </Section>
 
       <Section title="Geral e atualização automática">

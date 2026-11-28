@@ -93,7 +93,7 @@ async function testSsh(server) {
   } finally { c.end(); }
 }
 
-async function installSsh({ server, cfg, mode, payload, onLine }) {
+async function installSsh({ server, cfg, mode, payload, onLine, tunnelToken = '' }) {
   onLine(`Conectando em ${server.user}@${server.host}:${server.port || 22}…`);
   const { c, fingerprint } = await connect(server);
   const dir = `/tmp/vertice-instalar-${Date.now().toString(36)}`;
@@ -103,7 +103,7 @@ async function installSsh({ server, cfg, mode, payload, onLine }) {
     const sftp = await sftpOf(c);
     onLine(`Enviando o pacote do servidor (${(fs.statSync(payload).size / 1024).toFixed(0)} KB)…`);
     await put(sftp, payload, `${dir}/pacote.tgz`);
-    const files = buildFiles(server, cfg);
+    const files = buildFiles(server, cfg, { tunnelToken });
     for (const [name, data] of Object.entries(files)) if (data) await write(sftp, `${dir}/segredos/${name}`, data);
     sftp.end();
     onLine('Configuração enviada. Rodando o instalador no servidor (pode levar alguns minutos na primeira vez)…');
@@ -139,7 +139,7 @@ function runStreaming(cmd, args, onLine, opts = {}) {
   });
 }
 
-async function installLocal({ server, cfg, mode, payload, onLine }) {
+async function installLocal({ server, cfg, mode, payload, onLine, tunnelToken = '' }) {
   if (process.platform !== 'win32') throw new Error('A instalação neste computador é só para Windows.');
   const dir = path.join(os.tmpdir(), `vertice-instalar-${Date.now().toString(36)}`);
   await fsp.mkdir(dir, { recursive: true });
@@ -148,13 +148,14 @@ async function installLocal({ server, cfg, mode, payload, onLine }) {
     await runStreaming('tar', ['-xzf', payload, '-C', dir], onLine);
     const root = path.join(dir, 'vertice-servidor');
     await fsp.mkdir(path.join(root, 'segredos'), { recursive: true });
-    for (const [name, data] of Object.entries(buildFiles(server, cfg))) if (data) await fsp.writeFile(path.join(root, 'segredos', name), data);
+    for (const [name, data] of Object.entries(buildFiles(server, cfg, { tunnelToken }))) if (data) await fsp.writeFile(path.join(root, 'segredos', name), data);
     const d = cfg.defaults || {};
     const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'deploy', 'windows', 'instalar.ps1'),
       '-Dominio', server.domain, '-Projeto', server.projectId || d.projectId || 'vertice-7ffa0', '-Nome', server.name];
     if (mode === 'config') args.push('-SoConfig');
     if (mode === 'atualizar') args.push('-Atualizar');
     if (d.agent === false) args.push('-SemAgente');
+    if (server.access === 'tunel') args.push('-Tunel');
     onLine('Rodando o instalador do Windows Server…');
     const r = await runStreaming('powershell.exe', args, onLine);
     return { code: r.code, ...parseResult(r.output) };

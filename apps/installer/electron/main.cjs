@@ -8,6 +8,7 @@ const crypto = require('node:crypto');
 const { normalizeConfig, validateServer, configWarnings } = require('./segredos.cjs');
 const { testSsh, installSsh, installLocal } = require('./instalar.cjs');
 const { createFirestore } = require('./firestore.cjs');
+const { ensureTunnel } = require('./cloudflare.cjs');
 
 const STORE = () => path.join(app.getPath('userData'), 'instalador.dat');
 const LOG_DIR = () => path.join(app.getPath('userData'), 'registros');
@@ -97,9 +98,15 @@ app.whenReady().then(() => {
       const onLine = (line) => { out.write(`${line}\n`); send('install:log', { id, line }); };
       send('install:status', { id, status: 'rodando' });
       try {
+        // Sem IP fixo: cria (ou reaproveita) o túnel da Cloudflare e liga o domínio a ele antes de instalar.
+        let tunnelToken = '';
+        if (server.access === 'tunel' && !server.tunnelToken && mode !== 'atualizar') {
+          onLine('Preparando o túnel da Cloudflare…');
+          tunnelToken = (await ensureTunnel({ apiToken: cfg.defaults.cloudflareToken, hostname: server.domain, name: server.name, onLine })).token;
+        }
         const r = server.kind === 'local'
-          ? await installLocal({ server, cfg, mode, payload: payload.file, onLine })
-          : await installSsh({ server, cfg, mode, payload: payload.file, onLine });
+          ? await installLocal({ server, cfg, mode, payload: payload.file, onLine, tunnelToken })
+          : await installSsh({ server, cfg, mode, payload: payload.file, onLine, tunnelToken });
         const ok = r.code === 0 && r.ok;
         results[id] = { ok, version: r.version || null, https: !!r.https, code: r.code, log: logFile };
         // Guarda a identidade do servidor (primeira conexão) e o resultado.

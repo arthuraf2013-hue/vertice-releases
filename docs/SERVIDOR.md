@@ -22,12 +22,48 @@ Um servidor só guarda as mídias de **todos** os clientes. Cada empresa tem a p
 - **Rede:** o pico é quando muitas TVs baixam uma campanha nova ao mesmo tempo. Uma VPS com 1 Gbit/s e tráfego sem cobrança por GB é o ideal.
 - **Backup:** faça cópia diária de `/var/lib/vertice/midias` (snapshot do provedor ou rsync para outro lugar). O instalador ainda não faz isso.
 
+## Servidor numa máquina sua, sem IP fixo (Cloudflare Tunnel)
+
+Para guardar tudo num computador seu (escritório ou casa, internet comum), as TVs e o painel chegam nele pelo **túnel da Cloudflare**:
+
+- não precisa de IP fixo nem abrir portas no roteador;
+- o HTTPS é da Cloudflare;
+- o endereço continua `https://SEU-DOMINIO`.
+
+**Antes:**
+1. Coloque o domínio na Cloudflare (plano grátis): adicione o site e troque os servidores de nomes no registro.br.
+2. Crie um token em Cloudflare › Meu perfil › Tokens de API › Criar token personalizado, com duas permissões:
+   - Conta › Cloudflare Tunnel › Editar;
+   - Zona › DNS › Editar (a zona do domínio).
+3. No .exe, cole o token em **Configuração › Cloudflare**.
+
+**Instalar:**
+- Em **Servidores**, escolha "Túnel da Cloudflare" em "Como as TVs e o painel chegam neste servidor". Vale para Este Windows ou para um Linux por SSH, inclusive um Linux na sua rede.
+- O .exe:
+  1. cria (ou reaproveita) o túnel `vertice-NOME` na sua conta;
+  2. aponta `SEU-DOMINIO` para ele (CNAME com proxy; se já houver um registro A com esse nome, ele para e avisa);
+  3. instala o `cloudflared` como serviço com o token do túnel.
+- Sem o token de API, crie o túnel à mão no Zero Trust (Redes › Túneis), aponte o nome público para `http://127.0.0.1:8080` e cole o token do túnel no servidor.
+
+**No servidor, em modo túnel:**
+- o Caddy só escuta em `127.0.0.1:8080` (separa mídias, loja e MCP);
+- o firewall não abre as portas 80 e 443;
+- o modo fica gravado (`ACESSO=tunel`), e a atualização automática continua no túnel;
+- no Windows, a suspensão e a hibernação ficam desligadas.
+
+**Cuidados com a máquina em casa ou no escritório:**
+- **Envio de mídia até 100 MB** por arquivo: é o limite do plano grátis da Cloudflare. O instalador já põe `MAX_UPLOAD_MB=100`.
+- **Velocidade de upload da sua internet:** é o que as TVs usam para baixar. Uma campanha de 200 MB para 50 TVs são 10 GB saindo da sua casa. As TVs guardam a mídia e só baixam de novo quando ela muda, mas troca de campanha em muitas lojas pesa.
+- **Ligada 24 horas, com nobreak:** se a máquina cair, as TVs continuam com o que já baixaram, mas não recebem mídia nova, alertas nem a Vera.
+- **Backup** fora da máquina (HD externo ou nuvem): o disco dela vira o único lugar das mídias de todos os clientes.
+- **Termos da Cloudflare:** o plano grátis não foi feito para servir muito vídeo. Se o volume crescer, a saída é uma VPS (modo IP fixo) ou o R2 da Cloudflare.
+
 ## Instalar automaticamente com o Vértice Servidor (.exe)
 
 `Vertice-Servidor-Instalador-X.Y.Z.exe` é um arquivo só, sem instalação. Pede administrador para poder instalar neste Windows.
 
 1. **Configuração:** conta de serviço do Firebase (JSON), chave da Anthropic, e-mail (SMTP), WhatsApp e Asaas. Fica guardada neste PC, cifrada pelo Windows.
-2. **Servidores › + VPS Linux (SSH):** IP, porta, usuário (root ou com sudo), senha ou chave e o domínio do servidor de mídias (o DNS precisa apontar para o IP). Use "Testar conexão".
+2. **Servidores › + VPS Linux (SSH):** IP, porta, usuário (root ou com sudo), senha ou chave e o domínio do servidor de mídias (com IP fixo, o DNS precisa apontar para o IP; no túnel, o .exe cria o DNS). Use "Testar conexão".
    - Num Windows Server, rode o .exe no próprio servidor e use **+ Este Windows**.
 3. **Instalar ou atualizar.** O .exe envia o pacote e a configuração e roda o instalador:
    - Linux: Node 22, Caddy com HTTPS, serviços systemd e firewall;
@@ -59,8 +95,9 @@ Um servidor só guarda as mídias de **todos** os clientes. Cada empresa tem a p
 - `apps/installer`: o .exe (Electron).
   - `electron/instalar.cjs`: SSH, envio, sudo e identidade do servidor;
   - `electron/segredos.cjs`: arquivos de configuração;
+  - `electron/cloudflare.cjs`: túnel, rota e DNS pela API da Cloudflare;
   - `electron/firestore.cjs`: REST com a conta de serviço.
-- `deploy/vps/instalar.sh` (`--atualizar`, `--so-config`, `--sem-agente`, `--nome`) e `deploy/windows/instalar.ps1` (`-Atualizar`, `-SoConfig`, `-SemAgente`, `-Nome`).
+- `deploy/vps/instalar.sh` (`--atualizar`, `--so-config`, `--sem-agente`, `--nome`, `--tunel`) e `deploy/windows/instalar.ps1` (`-Atualizar`, `-SoConfig`, `-SemAgente`, `-Nome`, `-Tunel`).
 - `servers/worker/agente.js` (e `agente-logica.js`, testado) e `scripts/server-payload.mjs`, que gera o pacote e o manifesto.
 - Publicação: jobs `servidor` e `instalador` no `player-release.yml`. A release ganha `vertice-servidor-X.Y.Z.tgz`, `server-update.json` e `Vertice-Servidor-Instalador.exe`.
 
@@ -68,7 +105,12 @@ Um servidor só guarda as mídias de **todos** os clientes. Cada empresa tem a p
 
 - **Testado:**
   - envio por SSH com usuário sudo num sshd de verdade: pacote, configuração com permissão 600, identidade do servidor, senha errada, limpeza;
-  - o instalador do Linux com comandos simulados: instalação, `--so-config` e a volta automática;
+  - o instalador do Linux com comandos simulados: instalação, `--so-config`, a volta automática e o modo `--tunel` (o modo fica gravado na reconfiguração);
+  - a criação do túnel com a API da Cloudflare simulada: criar, reaproveitar, corrigir o CNAME, parar diante de um registro A;
   - o app Electron de verdade abrindo e testando a conexão;
   - unidade: agente, MCP, segredos, Firestore REST, regras.
-- **Falta testar de verdade:** a instalação completa numa VPS nova; o `instalar.ps1` num Windows Server (no GitHub Actions só a sintaxe é conferida); o agente aplicando uma versão publicada.
+- **Falta testar de verdade:**
+  - a instalação completa numa VPS nova;
+  - o `instalar.ps1` num Windows Server (no GitHub Actions só a sintaxe é conferida);
+  - o túnel contra a conta real da Cloudflare;
+  - o agente aplicando uma versão publicada.

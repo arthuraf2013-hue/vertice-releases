@@ -21,7 +21,12 @@ const PADRAO = {
   asaas: { env: 'sandbox', apiKey: '', webhookToken: '' },
   agent: true,
   updateRepo: '',
+  // Token de API da Cloudflare (túnel automático para servidores sem IP fixo).
+  cloudflareToken: '',
 };
+
+/** Pelo túnel da Cloudflare (plano grátis) cada envio vai até 100 MB. */
+const LIMITE_TUNEL_MB = 100;
 
 /** Configuração completa (o que faltar vem do padrão). */
 function normalizeConfig(c = {}) {
@@ -57,6 +62,9 @@ function validateServer(s, defaults) {
     if (!s.user?.trim()) e.push('Informe o usuário SSH (ex.: root).');
     if (s.auth === 'key' ? !s.keyPath : !s.password) e.push(s.auth === 'key' ? 'Escolha o arquivo da chave SSH.' : 'Informe a senha SSH.');
   }
+  if (s.access === 'tunel' && !defaults.cloudflareToken && !s.tunnelToken) {
+    e.push('Túnel da Cloudflare: informe o token de API em Configuração (automático) ou cole o token do túnel neste servidor.');
+  }
   return e;
 }
 
@@ -79,10 +87,11 @@ function configWarnings(d) {
  *   midias.env.extra, alertas.env.extra, agente.env.extra (CHAVE=valor) e conta-de-servico.json.
  * O que é só deste servidor (s.extra) vale por cima do padrão, nos dois serviços.
  */
-function buildFiles(server, cfg) {
+function buildFiles(server, cfg, { tunnelToken = '' } = {}) {
   const d = normalizeConfig(cfg).defaults;
   const extra = parseExtra(server.extra);
   const proj = server.projectId || d.projectId;
+  const tunel = server.access === 'tunel';
   const midias = {
     FIREBASE_PROJECT_ID: proj,
     ANTHROPIC_API_KEY: d.anthropicKey,
@@ -90,7 +99,7 @@ function buildFiles(server, cfg) {
     AI_DAILY_LIMIT: d.aiDailyLimit,
     AGENT_MODEL: d.agentModel,
     AGENT_DAILY_LIMIT: d.agentDailyLimit,
-    MAX_UPLOAD_MB: d.maxUploadMb,
+    MAX_UPLOAD_MB: tunel ? String(Math.min(Number(d.maxUploadMb) || LIMITE_TUNEL_MB, LIMITE_TUNEL_MB)) : d.maxUploadMb,
     TZ_LOJAS: d.tz,
   };
   const w = d.whatsapp;
@@ -115,6 +124,8 @@ function buildFiles(server, cfg) {
     'alertas.env.extra': txt({ ...alertas, ...extra }),
     'agente.env.extra': txt(agente),
     'conta-de-servico.json': d.serviceAccount ? d.serviceAccount : null,
+    // Só no modo túnel: o cloudflared do servidor entra com ele.
+    'tunel.token': tunel && (tunnelToken || server.tunnelToken) ? `${String(tunnelToken || server.tunnelToken).trim()}\n` : null,
   };
 }
 
@@ -124,7 +135,11 @@ const sh = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
 /** Comando que roda no Linux depois de enviar o pacote e os segredos para `dir`. */
 function linuxCommand({ dir, server, cfg, mode = 'instalar' }) {
   const d = normalizeConfig(cfg).defaults;
-  const flags = [mode === 'config' ? '--so-config' : mode === 'atualizar' ? '--atualizar' : '', d.agent === false ? '--sem-agente' : ''].filter(Boolean);
+  const flags = [
+    mode === 'config' ? '--so-config' : mode === 'atualizar' ? '--atualizar' : '',
+    d.agent === false ? '--sem-agente' : '',
+    server.access === 'tunel' ? '--tunel' : '',
+  ].filter(Boolean);
   return [
     'set -e',
     `cd ${sh(dir)}`,
@@ -141,4 +156,4 @@ function parseResult(output = '') {
   return m ? { ok: true, version: m[1], serverId: m[2], https: m[3] === '1' } : { ok: false };
 }
 
-module.exports = { PADRAO, normalizeConfig, parseExtra, validateServer, configWarnings, buildFiles, linuxCommand, parseResult, sh };
+module.exports = { LIMITE_TUNEL_MB, PADRAO, normalizeConfig, parseExtra, validateServer, configWarnings, buildFiles, linuxCommand, parseResult, sh };

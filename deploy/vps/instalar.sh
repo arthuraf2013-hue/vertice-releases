@@ -10,6 +10,8 @@
 #   --so-config    só aplica a configuração recebida (segredos/*.env.extra) e reinicia os serviços.
 #   --sem-agente   não instala o agente de atualização automática.
 #   --nome NOME    nome desta instalação no console da Vetta (padrão: o domínio).
+#   --tunel        máquina sem IP fixo (escritório, casa): as TVs chegam pelo Cloudflare Tunnel, sem
+#                  abrir portas; o HTTPS é da Cloudflare (precisa de segredos/tunel.token na 1ª vez).
 #
 # Testado para Ubuntu 22.04/24.04 e Debian 12. Pode rodar de novo quantas vezes quiser:
 # atualiza o código, mantém as mídias e as configurações em /etc/vertice.
@@ -28,6 +30,7 @@
 #   segredos/midias.env.extra           chaves que mudam no servidor de mídias (CHAVE=valor por linha)
 #   segredos/alertas.env.extra          chaves que mudam no serviço de alertas
 #   segredos/conta-de-servico.json      chave do Firebase (Admin SDK)
+#   segredos/tunel.token                token do Cloudflare Tunnel (modo --tunel)
 #   midias-antigas.tgz                  mídias do servidor antigo (pasta data)
 set -euo pipefail
 
@@ -36,12 +39,14 @@ PROJETO=""
 MODO="instalar"
 AGENTE=1
 NOME=""
+TUNEL_ARG=0
 POS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --atualizar) MODO="atualizar" ;;
     --so-config) MODO="config" ;;
     --sem-agente) AGENTE=0 ;;
+    --tunel) TUNEL_ARG=1 ;;
     --nome) NOME="${2:-}"; shift ;;
     *) POS+=("$1") ;;
   esac
@@ -56,6 +61,9 @@ fi
 DOMINIO="${POS[0]:-${DOMINIO:-}}"
 PROJETO="${POS[1]:-${PROJETO:-vertice-7ffa0}}"
 NOME="${NOME:-${NOME_SALVO:-$DOMINIO}}"
+# Modo túnel fica guardado: a atualização automática (sem argumentos) continua no túnel.
+ACESSO="${ACESSO:-direto}"
+[[ $TUNEL_ARG == 1 ]] && ACESSO="tunel"
 if [[ -z "$DOMINIO" || "$DOMINIO" == *"/"* || "$DOMINIO" == *":"* ]]; then
   echo "Uso: sudo bash instalar.sh midias.seudominio.com.br [id-do-projeto-firebase] [--atualizar|--so-config]" >&2
   echo "(só o domínio, sem https:// e sem barra)" >&2
@@ -211,6 +219,7 @@ SERVER_ID="${SERVER_ID:-}"
 cat > /etc/vertice/servidor.conf <<EOF
 DOMINIO=$DOMINIO
 PROJETO=$PROJETO
+ACESSO=$ACESSO
 NOME_SALVO="$(printf '%s' "$NOME" | tr -d '"$`\\')"
 SERVER_ID=$SERVER_ID
 EOF
@@ -275,10 +284,39 @@ else
   exit 1
 fi
 
-if [[ "$MODO" != "config" ]]; then
+if [[ "$ACESSO" == "tunel" ]]; then
+  passo "Túnel da Cloudflare (sem IP fixo)"
+  if [[ -f "$SRC/segredos/tunel.token" ]]; then
+    install -m 600 /dev/null /etc/vertice/tunel.token
+    tr -d '\r\n ' < "$SRC/segredos/tunel.token" > /etc/vertice/tunel.token
+  fi
+  if [[ ! -s /etc/vertice/tunel.token ]]; then
+    echo "Falta o token do túnel (segredos/tunel.token). Rode pelo instalador com o túnel configurado." >&2
+    exit 1
+  fi
+  if ! command -v cloudflared >/dev/null; then
+    ARQ="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
+    curl -fsSL -o /tmp/cloudflared.deb "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$ARQ.deb"
+    dpkg -i /tmp/cloudflared.deb >/dev/null && rm -f /tmp/cloudflared.deb
+  fi
+  # Serviço com o token atual (troca se o túnel mudou).
+  if [[ -f "$SRC/segredos/tunel.token" ]] || ! systemctl is-enabled --quiet cloudflared 2>/dev/null; then
+    cloudflared service uninstall >/dev/null 2>&1 || true
+    cloudflared service install "$(cat /etc/vertice/tunel.token)" >/dev/null
+  fi
+  systemctl enable --now cloudflared >/dev/null 2>&1 || true
+  echo "Túnel: $(systemctl is-active cloudflared 2>/dev/null || echo '?')"
+fi
+
+if [[ "$MODO" != "config" || "$ACESSO" == "tunel" ]]; then
   passo "HTTPS"
   install -d /etc/caddy
-  sed "s#@DOMINIO@#$DOMINIO#" "$SERVICOS/vertice.caddy" > /etc/caddy/vertice.caddy
+  if [[ "$ACESSO" == "tunel" ]]; then
+    # Atrás do túnel o HTTPS é da Cloudflare: o Caddy só separa mídias, loja e MCP, ouvindo neste computador.
+    sed -e "s#^@DOMINIO@ {#http://:8080 {\n\tbind 127.0.0.1#" "$SERVICOS/vertice.caddy" > /etc/caddy/vertice.caddy
+  else
+    sed "s#@DOMINIO@#$DOMINIO#" "$SERVICOS/vertice.caddy" > /etc/caddy/vertice.caddy
+  fi
   # Caddyfile padrão do pacote (só a página de boas-vindas): troca pelo do Vértice.
   # Se já houver outros sites configurados, só acrescenta o import.
   if [[ ! -f /etc/caddy/Caddyfile ]] || grep -q '/usr/share/caddy' /etc/caddy/Caddyfile; then
@@ -297,8 +335,11 @@ if [[ "$MODO" != "config" ]]; then
     for p in $(echo "$SSH_PORTAS" | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -u); do
       ufw allow "$p/tcp" >/dev/null
     done
-    ufw allow 80/tcp >/dev/null
-    ufw allow 443/tcp >/dev/null
+    # No túnel nada entra de fora: só o SSH fica aberto.
+    if [[ "$ACESSO" != "tunel" ]]; then
+      ufw allow 80/tcp >/dev/null
+      ufw allow 443/tcp >/dev/null
+    fi
     ufw --force enable >/dev/null
     ufw status | sed -n '1,12p'
   fi
@@ -327,8 +368,12 @@ if [[ $ok_https == 1 ]]; then
   echo "HTTPS: https://$DOMINIO funcionando"
 else
   echo "HTTPS ainda não respondeu em https://$DOMINIO." >&2
-  echo "Confira se o DNS de $DOMINIO aponta para o IP desta máquina e se as portas 80 e 443" >&2
-  echo "estão liberadas no painel do provedor. O Caddy tenta de novo sozinho; veja: journalctl -u caddy -n 50" >&2
+  if [[ "$ACESSO" == "tunel" ]]; then
+    echo "Confira o túnel: journalctl -u cloudflared -n 50 (o DNS da Cloudflare pode levar alguns minutos)." >&2
+  else
+    echo "Confira se o DNS de $DOMINIO aponta para o IP desta máquina e se as portas 80 e 443" >&2
+    echo "estão liberadas no painel do provedor. O Caddy tenta de novo sozinho; veja: journalctl -u caddy -n 50" >&2
+  fi
 fi
 if [[ $ALERTAS == 1 ]]; then
   sleep 2
