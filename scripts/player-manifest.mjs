@@ -123,6 +123,9 @@ writeFileSync(path.join(pasta, 'player-update.json'), `${JSON.stringify(manifest
 if (tem(apk)) copyFileSync(path.join(pasta, apk), path.join(pasta, 'Vertice-Player.apk'));
 if (tem(exe)) copyFileSync(path.join(pasta, exe), path.join(pasta, 'Vertice-Player-Setup.exe'));
 if (tem(painel)) copyFileSync(path.join(pasta, painel), path.join(pasta, 'Vertice-Painel-Setup.exe'));
+// Instalador do servidor com nome fixo: .../releases/latest/download/Vertice-Servidor-Instalador.exe
+const instalador = `Vertice-Servidor-Instalador-${versao}.exe`;
+if (tem(instalador)) copyFileSync(path.join(pasta, instalador), path.join(pasta, 'Vertice-Servidor-Instalador.exe'));
 for (const [nome, ok] of [['Windows', tem(exe)], ['APK', tem(apk)], ['conteúdo Android', tem(web)], ['painel para Windows', tem(painel)]]) {
   if (!ok) console.log(`::warning::Esta versão saiu sem ${nome} novo (ver o job que falhou). As TVs continuam com o anterior.`);
 }

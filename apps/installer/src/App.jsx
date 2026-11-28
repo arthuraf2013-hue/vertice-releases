@@ -1,0 +1,413 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import simbolo from '@vertice/shared/brand/vertice-simbolo.svg';
+import { mockBridge } from './mock.js';
+
+const api = window.vxi || mockBridge;
+const uid = () => Math.random().toString(36).slice(2, 10);
+const fmtDate = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+const ago = (ms) => {
+  if (!ms) return 'nunca';
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return 'agora';
+  if (m < 60) return `há ${m} min`;
+  if (m < 48 * 60) return `há ${Math.round(m / 60)} h`;
+  return `há ${Math.round(m / 1440)} dias`;
+};
+const cmpV = (a = '0', b = '0') => {
+  const pa = String(a).split('.').map(Number); const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0) ? 1 : -1;
+  return 0;
+};
+
+const MODES = [
+  { value: 'instalar', label: 'Instalar ou atualizar', help: 'Instala tudo na primeira vez; depois atualiza o código e aplica a configuração. Pode repetir sem medo: mídias e ajustes ficam.' },
+  { value: 'config', label: 'Só transmitir a configuração', help: 'Manda as chaves e ajustes desta tela para os servidores e reinicia os serviços, sem mexer no código.' },
+  { value: 'atualizar', label: 'Atualizar com volta automática', help: 'Atualiza o código; se o servidor de mídias não subir, volta sozinho para a versão anterior.' },
+];
+
+export function App() {
+  const [cfg, setCfg] = useState(null);
+  const [tab, setTab] = useState('servidores');
+  const [payload, setPayload] = useState(null);
+  const [info, setInfo] = useState(null);
+  const [warnings, setWarnings] = useState([]);
+  const [saved, setSaved] = useState(true);
+  useEffect(() => {
+    api.loadConfig().then(setCfg);
+    api.payload().then(setPayload);
+    api.appInfo().then(setInfo);
+  }, []);
+  useEffect(() => { if (cfg) api.warnings(cfg).then(setWarnings); }, [cfg]);
+  if (!cfg) return <div className="boot"><img src={simbolo} alt="" width={72} /></div>;
+
+  const update = (next) => { setCfg(next); setSaved(false); };
+  const save = async (next = cfg) => { await api.saveConfig(next); setCfg(next); setSaved(true); };
+
+  return (
+    <div className="app">
+      <aside className="rail">
+        <div className="brand">
+          <img src={simbolo} alt="" width={44} height={24} />
+          <div><b>Vértice <i>Servidor</i></b><span>uma solução Vetta</span></div>
+        </div>
+        <nav>
+          {[['servidores', 'Servidores', 'Instalar e transmitir'], ['config', 'Configuração', 'Chaves e ajustes de todos'], ['instalacoes', 'Instalações', 'O que cada agente reporta']].map(([id, t, s]) => (
+            <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
+              <b>{t}</b><span>{s}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="rail-foot">
+          <span className="chip gold">Pacote do servidor {payload?.version || '—'}</span>
+          <span>Instalador {info?.version || ''}{api.demo ? ' · demonstração' : ''}</span>
+        </div>
+      </aside>
+      <main>
+        {tab === 'servidores' && <Servers cfg={cfg} update={update} save={save} warnings={warnings} payload={payload} goConfig={() => setTab('config')} />}
+        {tab === 'config' && <Config cfg={cfg} update={update} save={save} saved={saved} warnings={warnings} />}
+        {tab === 'instalacoes' && <Fleet payload={payload} />}
+      </main>
+    </div>
+  );
+}
+
+/* ---------------- Servidores ---------------- */
+
+function Servers({ cfg, update, save, warnings, payload, goConfig }) {
+  const [edit, setEdit] = useState(null);
+  const [sel, setSel] = useState(() => new Set(cfg.servers.map((s) => s.id)));
+  const [mode, setMode] = useState('instalar');
+  const [run, setRun] = useState(null); // { ids, status: {id: st}, logs: {id: [...]}, current }
+  const [view, setView] = useState(null);
+  const [test, setTest] = useState({});
+  useEffect(() => {
+    const offL = api.onLog(({ id, line }) => setRun((r) => (r ? { ...r, logs: { ...r.logs, [id]: [...(r.logs[id] || []), line].slice(-2000) } } : r)));
+    const offS = api.onStatus(({ id, status, result, error }) => {
+      setRun((r) => (r ? { ...r, status: { ...r.status, [id]: { status, result, error } }, current: status === 'rodando' ? id : r.current } : r));
+      if (status === 'rodando') setView(id);
+    });
+    return () => { offL(); offS(); };
+  }, []);
+  const running = run && !run.done;
+  const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const ids = cfg.servers.filter((s) => sel.has(s.id)).map((s) => s.id);
+
+  const start = async () => {
+    await save();
+    setRun({ ids, status: {}, logs: {}, current: ids[0], done: false, mode });
+    setView(ids[0]);
+    const r = await api.install(ids, mode);
+    setRun((x) => ({ ...x, done: true, error: r.error }));
+    api.loadConfig().then((c) => update({ ...c }));
+  };
+  const doTest = async (s) => {
+    setTest((t) => ({ ...t, [s.id]: { busy: true } }));
+    const r = await api.testSsh(s);
+    setTest((t) => ({ ...t, [s.id]: r }));
+  };
+  const remove = (s) => { if (confirm(`Tirar "${s.name}" da lista? Nada é apagado no servidor.`)) { const next = { ...cfg, servers: cfg.servers.filter((x) => x.id !== s.id) }; update(next); save(next); } };
+  const saveServer = (s) => {
+    const exists = cfg.servers.some((x) => x.id === s.id);
+    const next = { ...cfg, servers: exists ? cfg.servers.map((x) => (x.id === s.id ? s : x)) : [...cfg.servers, s] };
+    update(next); save(next); setEdit(null); setSel((x) => new Set([...x, s.id]));
+  };
+  const outdated = (s) => s.lastResult?.version && payload?.version && cmpV(payload.version, s.lastResult.version) > 0;
+
+  return (
+    <div className="page">
+      <header className="head">
+        <div>
+          <h1>Servidores</h1>
+          <p>Instale o servidor do Vértice (mídias, alertas, Vera e o agente de atualização) numa VPS Linux por SSH ou neste Windows, e transmita a mesma configuração para todos de uma vez.</p>
+        </div>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={() => setEdit({ id: uid(), name: '', kind: 'ssh', host: '', port: 22, user: 'root', auth: 'password', domain: '', extra: '' })}>+ VPS Linux (SSH)</button>
+          <button type="button" className="btn" onClick={() => setEdit({ id: uid(), name: 'Este servidor Windows', kind: 'local', domain: '', extra: '' })}>+ Este Windows</button>
+        </div>
+      </header>
+      {warnings.length > 0 && (
+        <div className="note warn"><b>Antes de transmitir</b>{warnings.map((w) => <span key={w}>{w}</span>)}<button type="button" className="link" onClick={goConfig}>Abrir Configuração</button></div>
+      )}
+      <div className="cards">
+        {!cfg.servers.length && <div className="empty">Nenhum servidor ainda. Adicione a sua VPS ou este Windows.</div>}
+        {cfg.servers.map((s) => {
+          const st = run?.status[s.id];
+          const t = test[s.id];
+          return (
+            <article key={s.id} className={`srv ${sel.has(s.id) ? 'sel' : ''} ${view === s.id ? 'viewing' : ''}`}>
+              <label className="srv-check"><input type="checkbox" checked={sel.has(s.id)} onChange={() => toggle(s.id)} disabled={running} /><span /></label>
+              <div className="srv-body" onClick={() => run && setView(s.id)} role="presentation">
+                <div className="srv-top">
+                  <b>{s.name || 'Sem nome'}</b>
+                  <span className={`chip ${s.kind === 'local' ? 'blue' : ''}`}>{s.kind === 'local' ? 'Este Windows' : 'VPS Linux · SSH'}</span>
+                  {st && <span className={`chip st-${st.status}`}>{{ rodando: 'Instalando…', pronto: 'Pronto', falhou: 'Falhou', voltou: 'Voltou para a anterior' }[st.status]}</span>}
+                </div>
+                <div className="srv-meta">
+                  <span>https://{s.domain || '…'}</span>
+                  {s.kind !== 'local' && <span>{s.user}@{s.host}{Number(s.port) !== 22 ? `:${s.port}` : ''}</span>}
+                </div>
+                <div className="srv-meta faint">
+                  {s.lastResult ? <span>{s.lastResult.ok ? '✓' : '✕'} {s.lastResult.version ? `versão ${s.lastResult.version}` : 'sem versão'} · {fmtDate(s.lastResult.at)}{s.lastResult.https === false ? ' · HTTPS ainda não respondeu' : ''}</span> : <span>Ainda não instalado por aqui</span>}
+                  {outdated(s) && <span className="chip gold">Atualização {payload.version}</span>}
+                  {s.extra?.trim() && <span>{s.extra.trim().split('\n').length} ajuste(s) só deste</span>}
+                </div>
+                {t && !t.busy && (
+                  <div className={`srv-test ${t.ok ? 'ok' : 'bad'}`}>
+                    {t.ok ? <>Conectou: {t.os}{t.root ? ' · root' : ' · com sudo'} · {t.version ? `Vértice ${t.version}` : 'Vértice não instalado'}{t.services && Object.values(t.services).some((x) => x === 'active') ? ` · ${Object.entries(t.services).filter(([, v]) => v === 'active').map(([k]) => k.replace('vertice-', '')).join(', ')} rodando` : ''}</> : t.error}
+                  </div>
+                )}
+              </div>
+              <div className="srv-actions">
+                {s.kind !== 'local' && <button type="button" className="btn sm ghost" disabled={running || t?.busy} onClick={() => doTest(s)}>{t?.busy ? 'Testando…' : 'Testar conexão'}</button>}
+                <button type="button" className="btn sm ghost" disabled={running} onClick={() => setEdit({ ...s })}>Editar</button>
+                <button type="button" className="btn sm ghost danger" disabled={running} onClick={() => remove(s)}>Remover</button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <section className="runbar">
+        <div className="modes">
+          {MODES.map((m) => (
+            <label key={m.value} className={`mode ${mode === m.value ? 'on' : ''}`}>
+              <input type="radio" name="mode" value={m.value} checked={mode === m.value} onChange={() => setMode(m.value)} disabled={running} />
+              <b>{m.label}</b><span>{m.help}</span>
+            </label>
+          ))}
+        </div>
+        <div className="runbar-go">
+          <span>{ids.length} de {cfg.servers.length} servidores · pacote {payload?.version || '—'}</span>
+          <button type="button" className="btn primary big" disabled={!ids.length || running} onClick={start}>
+            {running ? 'Transmitindo…' : ids.length > 1 ? `Transmitir para ${ids.length} servidores` : ids.length ? 'Instalar neste servidor' : 'Escolha os servidores'}
+          </button>
+        </div>
+      </section>
+
+      {run && <RunLog run={run} view={view} setView={setView} servers={cfg.servers} />}
+      {edit && <ServerForm value={edit} onCancel={() => setEdit(null)} onSave={saveServer} defaults={cfg.defaults} />}
+    </div>
+  );
+}
+
+function RunLog({ run, view, setView, servers }) {
+  const box = useRef(null);
+  const lines = run.logs[view] || [];
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [lines.length, view]);
+  const done = run.ids.filter((id) => ['pronto', 'falhou', 'voltou'].includes(run.status[id]?.status)).length;
+  const ok = run.ids.filter((id) => run.status[id]?.status === 'pronto').length;
+  return (
+    <section className="log">
+      <header>
+        <b>{run.done ? `Terminado: ${ok} de ${run.ids.length} servidores prontos` : `Transmitindo: ${done} de ${run.ids.length}`}</b>
+        <div className="bar"><i style={{ width: `${(done / run.ids.length) * 100}%` }} /></div>
+        <div className="log-tabs">
+          {run.ids.map((id) => {
+            const s = servers.find((x) => x.id === id);
+            const st = run.status[id]?.status || 'aguardando';
+            return <button key={id} type="button" className={`${view === id ? 'on' : ''} st-${st}`} onClick={() => setView(id)}>{s?.name || id}</button>;
+          })}
+        </div>
+      </header>
+      {run.error && <div className="note bad">{run.error}</div>}
+      {run.status[view]?.error && <div className="note bad">{run.status[view].error}</div>}
+      <pre ref={box}>{lines.length ? lines.map((l, i) => <span key={i} className={/^== /.test(l) ? 'step' : /VERTICE_OK|funcionando|rodando$|Pronto\./.test(l) ? 'ok' : /ERRO|NÃO|não respondeu|falh|Voltando/i.test(l) ? 'bad' : ''}>{l}{'\n'}</span>) : 'Aguardando a vez deste servidor…'}</pre>
+    </section>
+  );
+}
+
+function ServerForm({ value, onCancel, onSave, defaults }) {
+  const [s, setS] = useState(value);
+  const set = (p) => setS((x) => ({ ...x, ...p }));
+  const local = s.kind === 'local';
+  const domainOk = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(s.domain || '');
+  return (
+    <div className="modal-back" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <form className="modal" onSubmit={(e) => { e.preventDefault(); onSave({ ...s, domain: (s.domain || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase() }); }}>
+        <h2>{local ? 'Instalar neste Windows' : 'VPS Linux por SSH'}</h2>
+        <p className="faint">{local ? 'Windows Server 2019 ou mais novo (ou Windows 10/11 sempre ligado). Instala Node, Caddy (HTTPS) e os serviços em C:\\Vertice.' : 'Ubuntu 22.04/24.04 ou Debian 12. O instalador entra por SSH, envia o pacote e a configuração e roda tudo lá.'}</p>
+        <div className="grid2">
+          <Field label="Nome desta instalação" hint="Aparece em Instalações e no console da Vetta."><input value={s.name} onChange={(e) => set({ name: e.target.value })} required /></Field>
+          <Field label="Domínio do servidor" hint={domainOk || !s.domain ? 'Aponte o DNS (registro A) para o IP antes de instalar.' : 'Só o domínio, sem https://.'}><input value={s.domain} placeholder="midias.suaempresa.com.br" onChange={(e) => set({ domain: e.target.value })} required /></Field>
+        </div>
+        {!local && (
+          <>
+            <div className="grid3">
+              <Field label="IP ou endereço"><input value={s.host} placeholder="191.252.10.40" onChange={(e) => set({ host: e.target.value })} required /></Field>
+              <Field label="Porta SSH"><input value={s.port} inputMode="numeric" onChange={(e) => set({ port: e.target.value })} /></Field>
+              <Field label="Usuário" hint={s.user && s.user !== 'root' ? 'Precisa poder usar sudo.' : ''}><input value={s.user} onChange={(e) => set({ user: e.target.value })} required /></Field>
+            </div>
+            <div className="seg">
+              {[['password', 'Senha'], ['key', 'Chave SSH']].map(([v, l]) => <button key={v} type="button" className={s.auth === v ? 'on' : ''} onClick={() => set({ auth: v })}>{l}</button>)}
+            </div>
+            {s.auth === 'key' ? (
+              <div className="grid2">
+                <Field label="Arquivo da chave"><div className="row"><input value={s.keyPath || ''} readOnly placeholder="Escolha o arquivo" /><button type="button" className="btn sm" onClick={async () => { const f = await api.pickFile('key'); if (f) set({ keyPath: f.path }); }}>Escolher</button></div></Field>
+                <Field label="Senha da chave (se tiver)"><input type="password" value={s.passphrase || ''} onChange={(e) => set({ passphrase: e.target.value })} /></Field>
+              </div>
+            ) : (
+              <Field label="Senha SSH"><input type="password" value={s.password || ''} onChange={(e) => set({ password: e.target.value })} required /></Field>
+            )}
+            {s.user && s.user !== 'root' && s.auth === 'key' && <Field label="Senha do sudo" hint="Vazio se o usuário usa sudo sem senha."><input type="password" value={s.sudoPassword || ''} onChange={(e) => set({ sudoPassword: e.target.value })} /></Field>}
+            {s.fingerprint && <p className="faint small">Identidade salva: {s.fingerprint} <button type="button" className="link" onClick={() => set({ fingerprint: '' })}>Limpar (servidor reinstalado)</button></p>}
+          </>
+        )}
+        <Field label={`Projeto Firebase (vazio = ${defaults.projectId})`}><input value={s.projectId || ''} onChange={(e) => set({ projectId: e.target.value.trim() })} /></Field>
+        <Field label="Ajustes só deste servidor" hint="Uma CHAVE=valor por linha; vale por cima da configuração padrão. Ex.: SMTP_HOST=smtp.revenda.com.br, AI_DAILY_LIMIT=30.">
+          <textarea rows={3} value={s.extra || ''} onChange={(e) => set({ extra: e.target.value })} spellCheck={false} />
+        </Field>
+        <footer><button type="button" className="btn" onClick={onCancel}>Cancelar</button><button type="submit" className="btn primary">Salvar servidor</button></footer>
+      </form>
+    </div>
+  );
+}
+
+/* ---------------- Configuração ---------------- */
+
+function Config({ cfg, update, save, saved, warnings }) {
+  const d = cfg.defaults;
+  const set = (p) => update({ ...cfg, defaults: { ...d, ...p } });
+  const sub = (k, p) => set({ [k]: { ...d[k], ...p } });
+  let sa = null;
+  try { sa = d.serviceAccount ? JSON.parse(d.serviceAccount) : null; } catch { sa = null; }
+  const w = d.whatsapp;
+  return (
+    <div className="page">
+      <header className="head">
+        <div>
+          <h1>Configuração de todas as instalações</h1>
+          <p>O que você preencher aqui vai para cada servidor quando transmitir. Campo vazio não apaga o que já está no servidor. Fica guardado neste computador, cifrado pelo Windows.</p>
+        </div>
+        <div className="head-actions"><button type="button" className="btn primary" disabled={saved} onClick={() => save()}>{saved ? 'Salvo' : 'Salvar'}</button></div>
+      </header>
+      {warnings.length > 0 && <div className="note warn">{warnings.map((x) => <span key={x}>{x}</span>)}</div>}
+
+      <Section title="Firebase" desc="A conta de serviço liga os alertas, a Vera pelo ChatGPT/Claude e o agente que atualiza sozinho.">
+        <div className="grid2">
+          <Field label="Id do projeto"><input value={d.projectId} onChange={(e) => set({ projectId: e.target.value.trim() })} /></Field>
+          <Field label="Conta de serviço (JSON)" hint="Console do Firebase › Configurações do projeto › Contas de serviço › Gerar nova chave privada.">
+            <div className="row"><input readOnly value={sa ? sa.client_email || 'JSON carregado' : d.serviceAccount ? 'JSON inválido' : ''} placeholder="Nenhum arquivo" /><button type="button" className="btn sm" onClick={async () => { const f = await api.pickFile('json'); if (f) set({ serviceAccount: f.text }); }}>Escolher</button></div>
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="IA (Vera e textos do Estúdio)">
+        <div className="grid3">
+          <Field label="Chave da Anthropic"><input type="password" value={d.anthropicKey} placeholder="sk-ant-…" onChange={(e) => set({ anthropicKey: e.target.value.trim() })} /></Field>
+          <Field label="Modelo da Vera"><input value={d.agentModel} onChange={(e) => set({ agentModel: e.target.value.trim() })} /></Field>
+          <Field label="Modelo dos textos"><input value={d.aiModel} onChange={(e) => set({ aiModel: e.target.value.trim() })} /></Field>
+          <Field label="Mensagens da Vera por empresa/dia"><input inputMode="numeric" value={d.agentDailyLimit} onChange={(e) => set({ agentDailyLimit: e.target.value })} /></Field>
+          <Field label="Textos com IA por empresa/dia"><input inputMode="numeric" value={d.aiDailyLimit} onChange={(e) => set({ aiDailyLimit: e.target.value })} /></Field>
+          <Field label="Tamanho máximo de mídia (MB)"><input inputMode="numeric" value={d.maxUploadMb} onChange={(e) => set({ maxUploadMb: e.target.value })} /></Field>
+        </div>
+      </Section>
+
+      <Section title="Alertas por e-mail" desc="Tela fora do ar, tela parada e avisos de cobrança.">
+        <div className="grid3">
+          <Field label="Servidor SMTP"><input value={d.smtp.host} placeholder="smtp-relay.brevo.com" onChange={(e) => sub('smtp', { host: e.target.value.trim() })} /></Field>
+          <Field label="Porta"><input value={d.smtp.port} onChange={(e) => sub('smtp', { port: e.target.value.trim() })} /></Field>
+          <Field label="Usuário"><input value={d.smtp.user} onChange={(e) => sub('smtp', { user: e.target.value.trim() })} /></Field>
+          <Field label="Senha"><input type="password" value={d.smtp.pass} onChange={(e) => sub('smtp', { pass: e.target.value })} /></Field>
+          <Field label="Remetente"><input value={d.smtp.from} onChange={(e) => sub('smtp', { from: e.target.value })} /></Field>
+          <Field label="Resumo diário para a Vetta"><input value={d.vettaEmail} placeholder="voce@vettati.com.br" onChange={(e) => set({ vettaEmail: e.target.value.trim() })} /></Field>
+        </div>
+      </Section>
+
+      <Section title="Alertas por WhatsApp">
+        <div className="seg">
+          {[['', 'Desligado'], ['evolution', 'Evolution API'], ['zapi', 'Z-API'], ['webhook', 'Webhook próprio']].map(([v, l]) => <button key={v} type="button" className={w.provider === v ? 'on' : ''} onClick={() => sub('whatsapp', { provider: v })}>{l}</button>)}
+        </div>
+        {w.provider === 'evolution' && <div className="grid3"><Field label="Endereço"><input value={w.evolutionUrl} onChange={(e) => sub('whatsapp', { evolutionUrl: e.target.value.trim() })} /></Field><Field label="Instância"><input value={w.evolutionInstance} onChange={(e) => sub('whatsapp', { evolutionInstance: e.target.value.trim() })} /></Field><Field label="API key"><input type="password" value={w.evolutionApiKey} onChange={(e) => sub('whatsapp', { evolutionApiKey: e.target.value.trim() })} /></Field></div>}
+        {w.provider === 'zapi' && <div className="grid3"><Field label="Instância"><input value={w.zapiInstance} onChange={(e) => sub('whatsapp', { zapiInstance: e.target.value.trim() })} /></Field><Field label="Token"><input type="password" value={w.zapiToken} onChange={(e) => sub('whatsapp', { zapiToken: e.target.value.trim() })} /></Field><Field label="Client-Token"><input type="password" value={w.zapiClientToken} onChange={(e) => sub('whatsapp', { zapiClientToken: e.target.value.trim() })} /></Field></div>}
+        {w.provider === 'webhook' && <div className="grid2"><Field label="Endereço do webhook"><input value={w.webhookUrl} onChange={(e) => sub('whatsapp', { webhookUrl: e.target.value.trim() })} /></Field><Field label="Token"><input type="password" value={w.webhookToken} onChange={(e) => sub('whatsapp', { webhookToken: e.target.value.trim() })} /></Field></div>}
+      </Section>
+
+      <Section title="Loja (Asaas)">
+        <div className="grid3">
+          <Field label="Ambiente"><select value={d.asaas.env} onChange={(e) => sub('asaas', { env: e.target.value })}><option value="sandbox">Sandbox (testes)</option><option value="production">Produção</option></select></Field>
+          <Field label="Chave de API"><input type="password" value={d.asaas.apiKey} onChange={(e) => sub('asaas', { apiKey: e.target.value.trim() })} /></Field>
+          <Field label="Token do webhook"><input type="password" value={d.asaas.webhookToken} onChange={(e) => sub('asaas', { webhookToken: e.target.value.trim() })} /></Field>
+        </div>
+      </Section>
+
+      <Section title="Geral e atualização automática">
+        <div className="grid3">
+          <Field label="Fuso das lojas"><input value={d.tz} onChange={(e) => set({ tz: e.target.value.trim() })} /></Field>
+          <Field label="Endereço do painel"><input value={d.panelUrl} onChange={(e) => set({ panelUrl: e.target.value.trim() })} /></Field>
+          <Field label="Repositório das atualizações" hint="Vazio = arthuraf2013-hue/vertice-releases"><input value={d.updateRepo} onChange={(e) => set({ updateRepo: e.target.value.trim() })} /></Field>
+        </div>
+        <label className="toggle"><input type="checkbox" checked={d.agent !== false} onChange={(e) => set({ agent: e.target.checked })} /><span /><div><b>Instalar o agente de atualização</b><small>Cada servidor confere de hora em hora se há versão nova, atualiza na janela da madrugada (ajustável em Instalações) e volta sozinho se a nova não subir.</small></div></label>
+      </Section>
+    </div>
+  );
+}
+
+/* ---------------- Instalações (agentes) ---------------- */
+
+function Fleet({ payload }) {
+  const [data, setData] = useState(null);
+  const [central, setCentral] = useState(null);
+  const [msg, setMsg] = useState('');
+  const load = () => api.fleet().then((r) => { setData(r); if (r.central) setCentral({ autoUpdate: r.central.autoUpdate !== false, pauseUpdates: !!r.central.pauseUpdates, window: r.central.window || { start: '02:00', end: '05:00' }, pin: r.central.pin || '', env: r.central.env || { midias: {}, alertas: {} } }); });
+  useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, []);
+  const latest = useMemo(() => payload?.version || data?.servers?.map((s) => s.available).filter(Boolean).sort((a, b) => cmpV(b, a))[0], [payload, data]);
+  if (!data) return <div className="page"><h1>Instalações</h1><p className="faint">Carregando…</p></div>;
+  if (data.error) return <div className="page"><h1>Instalações</h1><div className="note warn">{data.error}</div></div>;
+  const cmd = async (id, type, label) => { const r = await api.command(id, type); setMsg(r.error || `${label}: pedido enviado. O agente responde em até um minuto.`); };
+  const saveCentral = async () => { const r = await api.saveCentral(central); setMsg(r.error || 'Regras de atualização transmitidas para todos os agentes.'); };
+  const online = data.servers.filter((s) => Date.now() - (s.lastSeen || 0) < 15 * 60_000).length;
+  const behind = data.servers.filter((s) => latest && cmpV(latest, s.version) > 0).length;
+  return (
+    <div className="page">
+      <header className="head">
+        <div><h1>Instalações</h1><p>Cada servidor com o agente se apresenta aqui a cada 5 minutos (projeto {data.projectId}). Os pedidos chegam na hora.</p></div>
+        <div className="head-actions"><button type="button" className="btn" onClick={load}>Recarregar</button></div>
+      </header>
+      <div className="kpis">
+        <div><span>Instalações</span><b>{data.servers.length}</b></div>
+        <div><span>Respondendo</span><b>{online}</b></div>
+        <div><span>Versão publicada</span><b>{latest || '—'}</b></div>
+        <div className={behind ? 'warn' : ''}><span>Para atualizar</span><b>{behind}</b></div>
+      </div>
+      {msg && <div className="note ok">{msg}</div>}
+      <div className="table">
+        <div className="tr th"><span>Servidor</span><span>Versão</span><span>Situação</span><span>Saúde</span><span>Último contato</span><span /></div>
+        {data.servers.map((s) => {
+          const late = Date.now() - (s.lastSeen || 0) > 15 * 60_000;
+          return (
+            <div key={s.id} className="tr">
+              <span><b>{s.name}</b><small>{s.domain} · {s.platform === 'windows' ? 'Windows' : 'Linux'} · {s.freeDiskGB != null ? `${s.freeDiskGB} GB livres` : ''}</small></span>
+              <span><b>{s.version}</b>{latest && cmpV(latest, s.version) > 0 && <small className="gold">→ {latest}</small>}</span>
+              <span><span className={`chip st-${s.status === 'falhou' ? 'falhou' : s.status === 'atualizando' ? 'rodando' : 'pronto'}`}>{{ ok: 'Em dia', falhou: 'Última atualização falhou', atualizando: 'Atualizando…' }[s.status] || s.status}</span><small>{s.reason}</small></span>
+              <span><small>Mídias {s.health?.midias ? '✓' : '✕'} · HTTPS {s.health?.https ? '✓' : '✕'}</small></span>
+              <span className={late ? 'bad' : ''}>{ago(s.lastSeen)}</span>
+              <span className="tr-actions">
+                <button type="button" className="btn sm" onClick={() => cmd(s.id, 'update', s.name)}>Atualizar agora</button>
+                <button type="button" className="btn sm ghost" onClick={() => cmd(s.id, 'restart', s.name)}>Reiniciar</button>
+              </span>
+            </div>
+          );
+        })}
+        {!data.servers.length && <div className="empty">Nenhum agente reportou ainda. Instale um servidor com o agente ligado.</div>}
+      </div>
+      {central && (
+        <Section title="Regras de atualização (vale para todos)" desc="O agente de cada servidor ouve estas regras em tempo real.">
+          <label className="toggle"><input type="checkbox" checked={central.autoUpdate && !central.pauseUpdates} onChange={(e) => setCentral({ ...central, autoUpdate: e.target.checked, pauseUpdates: !e.target.checked })} /><span /><div><b>Atualizar sozinho quando sair versão nova</b><small>Desligado: só atualiza com "Atualizar agora" ou pelo instalador.</small></div></label>
+          <div className="grid3">
+            <Field label="Janela: das"><input type="time" value={central.window.start} onChange={(e) => setCentral({ ...central, window: { ...central.window, start: e.target.value } })} /></Field>
+            <Field label="até as"><input type="time" value={central.window.end} onChange={(e) => setCentral({ ...central, window: { ...central.window, end: e.target.value } })} /></Field>
+            <Field label="Segurar todos na versão" hint="Vazio = sempre a mais nova."><input value={central.pin} placeholder={latest || '0.3.9'} onChange={(e) => setCentral({ ...central, pin: e.target.value.trim() })} /></Field>
+          </div>
+          <button type="button" className="btn primary" onClick={saveCentral}>Transmitir regras</button>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, desc, children }) {
+  return <section className="card"><header><h2>{title}</h2>{desc && <p>{desc}</p>}</header>{children}</section>;
+}
+function Field({ label, hint, children }) {
+  return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
+}

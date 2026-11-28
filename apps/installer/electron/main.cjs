@@ -1,0 +1,154 @@
+// Vértice Servidor: instalador e central das instalações (Windows).
+// Instala o servidor do Vértice numa VPS Linux (por SSH) ou neste Windows Server, transmite a mesma
+// configuração para todos os servidores e mostra o que cada agente de atualização reporta.
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { normalizeConfig, validateServer, configWarnings } = require('./segredos.cjs');
+const { testSsh, installSsh, installLocal } = require('./instalar.cjs');
+const { createFirestore } = require('./firestore.cjs');
+
+const STORE = () => path.join(app.getPath('userData'), 'instalador.dat');
+const LOG_DIR = () => path.join(app.getPath('userData'), 'registros');
+let win = null;
+
+/* ---------- Configuração (com as senhas e chaves) guardada cifrada pelo Windows ---------- */
+function loadConfig() {
+  try {
+    const raw = fs.readFileSync(STORE());
+    const text = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf8');
+    return normalizeConfig(JSON.parse(text));
+  } catch {
+    return normalizeConfig({});
+  }
+}
+function saveConfig(cfg) {
+  const text = JSON.stringify(normalizeConfig(cfg));
+  fs.mkdirSync(path.dirname(STORE()), { recursive: true });
+  fs.writeFileSync(STORE(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : Buffer.from(text, 'utf8'));
+  return true;
+}
+
+/** O pacote do servidor que vai dentro do instalador (resources/pacote). */
+function payloadInfo() {
+  const dir = app.isPackaged ? path.join(process.resourcesPath, 'pacote') : path.join(__dirname, '..', 'resources');
+  try {
+    const man = JSON.parse(fs.readFileSync(path.join(dir, 'server-update.json'), 'utf8'));
+    return { version: man.version, file: path.join(dir, man.file), sha256: man.sha256, date: man.date };
+  } catch {
+    return null;
+  }
+}
+
+const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 980, minHeight: 640, title: 'Vértice Servidor',
+    backgroundColor: '#f4f6f9', autoHideMenuBar: true,
+    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false },
+  });
+  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  // Links externos abrem no navegador.
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+
+app.whenReady().then(() => {
+  ipcMain.handle('cfg:load', () => loadConfig());
+  ipcMain.handle('cfg:save', (_e, cfg) => saveConfig(cfg));
+  ipcMain.handle('cfg:warnings', (_e, cfg) => configWarnings(normalizeConfig(cfg).defaults));
+  ipcMain.handle('payload:info', () => payloadInfo());
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, hostname: require('node:os').hostname() }));
+
+  ipcMain.handle('file:pick', async (_e, kind) => {
+    const r = await dialog.showOpenDialog(win, kind === 'json'
+      ? { title: 'Conta de serviço do Firebase', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] }
+      : { title: 'Chave SSH', properties: ['openFile', 'showHiddenFiles'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const p = r.filePaths[0];
+    return kind === 'json' ? { path: p, text: fs.readFileSync(p, 'utf8') } : { path: p };
+  });
+
+  ipcMain.handle('ssh:test', async (_e, server) => {
+    try { return await testSsh(server); } catch (e) { return { ok: false, error: e.message }; }
+  });
+
+  /** Instala, atualiza ou só transmite a configuração para os servidores escolhidos, um por vez. */
+  ipcMain.handle('install:run', async (_e, { ids, mode }) => {
+    const cfg = loadConfig();
+    const payload = payloadInfo();
+    if (!payload || !fs.existsSync(payload.file)) return { error: 'O pacote do servidor não está dentro do instalador. Gere o instalador de novo.' };
+    fs.mkdirSync(LOG_DIR(), { recursive: true });
+    const results = {};
+    for (const id of ids) {
+      const server = cfg.servers.find((s) => s.id === id);
+      if (!server) continue;
+      const errs = validateServer(server, cfg.defaults);
+      if (errs.length) {
+        results[id] = { ok: false, error: errs.join(' ') };
+        send('install:status', { id, status: 'falhou', error: errs.join(' ') });
+        continue;
+      }
+      const logFile = path.join(LOG_DIR(), `${new Date().toISOString().replace(/[:.]/g, '-')}-${server.name.replace(/[^\w-]+/g, '_')}.log`);
+      const out = fs.createWriteStream(logFile);
+      const onLine = (line) => { out.write(`${line}\n`); send('install:log', { id, line }); };
+      send('install:status', { id, status: 'rodando' });
+      try {
+        const r = server.kind === 'local'
+          ? await installLocal({ server, cfg, mode, payload: payload.file, onLine })
+          : await installSsh({ server, cfg, mode, payload: payload.file, onLine });
+        const ok = r.code === 0 && r.ok;
+        results[id] = { ok, version: r.version || null, https: !!r.https, code: r.code, log: logFile };
+        // Guarda a identidade do servidor (primeira conexão) e o resultado.
+        const fresh = loadConfig();
+        const s = fresh.servers.find((x) => x.id === id);
+        if (s) {
+          if (r.fingerprint && !s.fingerprint) s.fingerprint = r.fingerprint;
+          s.lastResult = { at: Date.now(), ok, version: r.version || null, https: !!r.https, mode, code: r.code };
+          if (r.serverId) s.serverId = r.serverId;
+          saveConfig(fresh);
+        }
+        send('install:status', { id, status: ok ? 'pronto' : r.code === 3 ? 'voltou' : 'falhou', result: results[id] });
+      } catch (e) {
+        onLine(`ERRO: ${e.message}`);
+        results[id] = { ok: false, error: e.message, log: logFile };
+        send('install:status', { id, status: 'falhou', error: e.message });
+      } finally {
+        out.end();
+      }
+    }
+    return { results };
+  });
+
+  ipcMain.handle('log:open', (_e, file) => (file && file.startsWith(LOG_DIR()) ? shell.openPath(file) : null));
+
+  /* ---------- Instalações (o que os agentes reportam) e configuração central ---------- */
+  const fsOf = () => {
+    const sa = loadConfig().defaults.serviceAccount;
+    if (!sa) throw new Error('Escolha a conta de serviço do Firebase em Configuração.');
+    return createFirestore(sa);
+  };
+  ipcMain.handle('fleet:list', async () => {
+    try {
+      const db = fsOf();
+      const [servers, central] = await Promise.all([db.list('platformServers'), db.get('platformConfig/servers')]);
+      return { servers, central: central || {}, projectId: db.projectId };
+    } catch (e) { return { error: e.message }; }
+  });
+  ipcMain.handle('fleet:central', async (_e, central) => {
+    try { await fsOf().patch('platformConfig/servers', { ...central, updatedAt: new Date() }); return { ok: true }; } catch (e) { return { error: e.message }; }
+  });
+  ipcMain.handle('fleet:command', async (_e, { id, type }) => {
+    try {
+      await fsOf().patch(`platformServers/${id}`, { command: { id: crypto.randomUUID(), type, at: Date.now(), by: 'instalador' } });
+      return { ok: true };
+    } catch (e) { return { error: e.message }; }
+  });
+
+  createWindow();
+});
+
+app.on('window-all-closed', () => app.quit());

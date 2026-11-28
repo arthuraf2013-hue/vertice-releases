@@ -1,0 +1,66 @@
+{
+  "name": "@vertice/installer",
+  "version": "0.3.8",
+  "private": true,
+  "description": "Vértice Servidor: instala e atualiza o servidor do Vértice em VPS Linux (SSH) e Windows Server",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node electron/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --test electron/segredos.test.cjs",
+    "electron:build": "npm run build && electron-builder --win portable --publish never"
+  },
+  "dependencies": {
+    "@vertice/shared": "*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.2.1",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "ssh2": "^1.17.0",
+    "vite": "^8.3.6"
+  },
+  "build": {
+    "appId": "br.com.vettasistemas.vertice.servidor",
+    "productName": "Vértice Servidor",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "pacote"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "requestedExecutionLevel": "requireAdministrator"
+    },
+    "electronVersion": "45.2.3",
+    "npmRebuild": false,
+    "publish": null,
+    "portable": {
+      "requestExecutionLevel": "admin",
+      "artifactName": "Vertice-Servidor-Instalador-${version}.${ext}"
+    }
+  }
+}

@@ -258,9 +258,59 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  servidor:
+    name: Pacote do servidor (VPS e Windows Server)
+    needs: versao
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.versao.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conferir o instalador do Linux
+        run: bash -n deploy/vps/instalar.sh
+      - name: Gerar o pacote e o manifesto (o agente de cada servidor lê o server-update.json)
+        env:
+          NOTAS: ${{ github.event.head_commit.message }}
+        run: node scripts/server-payload.mjs "${{ needs.versao.outputs.version }}" dist-servidor "${{ github.repository }}" "$NOTAS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: servidor
+          path: dist-servidor/*
+          if-no-files-found: error
+
+  instalador:
+    name: Instalador do servidor (.exe)
+    needs: versao
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.versao.outputs.sha }}
+      - name: Conferir o instalador do Windows Server (sintaxe do PowerShell)
+        shell: powershell
+        run: |
+          $erros = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\deploy\windows\instalar.ps1", [ref]$null, [ref]$erros) | Out-Null
+          if ($erros.Count) { $erros | ForEach-Object { Write-Host "::error::$($_.Message) (linha $($_.Extent.StartLineNumber))" }; exit 1 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Gerar o instalador
+        run: npm run electron:build -w @vertice/installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: apps/installer/release/Vertice-Servidor-Instalador-${{ needs.versao.outputs.version }}.exe
+          if-no-files-found: error
+
   publicar:
     name: Publicar a release
-    needs: [versao, windows, android, painel]
+    needs: [versao, windows, android, painel, servidor, instalador]
     # Publica o que deu certo: Windows sem Android, ou Android sem Windows, já atualiza aquelas TVs.
     if: ${{ always() && needs.versao.result == 'success' && (needs.windows.result == 'success' || needs.android.result == 'success') }}
     runs-on: ubuntu-latest
@@ -306,6 +356,8 @@ jobs:
           V="${{ needs.versao.outputs.version }}"
           mkdir espelho
           cp dist-release/player-update.json espelho/
+          # Servidor: o agente de cada instalação lê o manifesto e baixa o pacote (pequeno) daqui também.
+          if [ -f dist-release/server-update.json ]; then cp dist-release/server-update.json "dist-release/vertice-servidor-$V.tgz" espelho/; fi
           for f in "vertice-player-web-$V.zip" "Vertice-Player-$V.apk"; do
             if [ -f "dist-release/$f" ] && [ "$(stat -c%s "dist-release/$f")" -lt 95000000 ]; then cp "dist-release/$f" espelho/; fi
           done
@@ -318,3 +370,4 @@ jobs:
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" updates
           # O jsDelivr guarda cópia por até 12 h: pede para renovar o manifesto agora.
           curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@updates/player-update.json" > /dev/null || true
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@updates/server-update.json" > /dev/null || true

@@ -1,3 +1,5 @@
 # Scripts que rodam no Linux (VPS) precisam de LF mesmo no checkout do Windows.
 *.sh text eol=lf
 deploy/vps/** text eol=lf
+# Instalador do Windows Server: CRLF no checkout do Windows (o BOM fica no arquivo).
+deploy/windows/*.ps1 text eol=crlf

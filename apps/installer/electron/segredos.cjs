@@ -1,0 +1,144 @@
+// Monta os arquivos que vão para cada servidor a partir da configuração padrão e do que é só daquele
+// servidor. Sem Electron nem rede (testado em segredos.test.cjs).
+
+const DOMINIO = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+const PROJETO = /^[a-z0-9-]{4,40}$/;
+
+const PADRAO = {
+  projectId: 'vertice-7ffa0',
+  serviceAccount: '',
+  anthropicKey: '',
+  aiModel: 'claude-haiku-5-5',
+  agentModel: 'claude-sonnet-5-5',
+  aiDailyLimit: '60',
+  agentDailyLimit: '300',
+  maxUploadMb: '500',
+  tz: 'America/Recife',
+  panelUrl: 'https://vertice.vettasistemas.com.br/app/',
+  vettaEmail: '',
+  smtp: { host: '', port: '587', user: '', pass: '', from: 'Vértice <alertas@vettasistemas.com.br>' },
+  whatsapp: { provider: '', zapiInstance: '', zapiToken: '', zapiClientToken: '', evolutionUrl: '', evolutionInstance: '', evolutionApiKey: '', webhookUrl: '', webhookToken: '' },
+  asaas: { env: 'sandbox', apiKey: '', webhookToken: '' },
+  agent: true,
+  updateRepo: '',
+};
+
+/** Configuração completa (o que faltar vem do padrão). */
+function normalizeConfig(c = {}) {
+  const d = { ...PADRAO, ...(c.defaults || {}) };
+  for (const k of ['smtp', 'whatsapp', 'asaas']) d[k] = { ...PADRAO[k], ...(c.defaults?.[k] || {}) };
+  return { defaults: d, servers: Array.isArray(c.servers) ? c.servers : [] };
+}
+
+/** Uma linha de .env segura (sem quebra de linha). */
+const linha = (k, v) => `${k}=${String(v ?? '').replace(/[\r\n]+/g, ' ').trim()}`;
+
+/** "CHAVE=valor" por linha → objeto (o que for só deste servidor). */
+function parseExtra(text = '') {
+  const out = {};
+  for (const l of String(text).split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)\s*=(.*)$/.exec(l);
+    if (m) out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
+/** Erros que impedem instalar neste servidor (vazio = pode). */
+function validateServer(s, defaults) {
+  const e = [];
+  if (!s.name?.trim()) e.push('Dê um nome ao servidor.');
+  if (!DOMINIO.test(s.domain || '')) e.push('Domínio inválido (ex.: midias.suaempresa.com.br, sem https://).');
+  const proj = s.projectId || defaults.projectId;
+  if (!PROJETO.test(proj || '')) e.push('Id do projeto Firebase inválido.');
+  if (s.kind !== 'local') {
+    if (!s.host?.trim()) e.push('Informe o IP ou o endereço do servidor.');
+    const port = Number(s.port || 22);
+    if (!(port > 0 && port < 65536)) e.push('Porta SSH inválida.');
+    if (!s.user?.trim()) e.push('Informe o usuário SSH (ex.: root).');
+    if (s.auth === 'key' ? !s.keyPath : !s.password) e.push(s.auth === 'key' ? 'Escolha o arquivo da chave SSH.' : 'Informe a senha SSH.');
+  }
+  return e;
+}
+
+/** Problemas da configuração padrão (avisos: dá para instalar, mas algo fica desligado). */
+function configWarnings(d) {
+  const w = [];
+  let sa = null;
+  if (!d.serviceAccount) w.push('Sem a conta de serviço do Firebase: alertas, Vera pelo ChatGPT/Claude e o agente de atualização ficam desligados.');
+  else {
+    try { sa = JSON.parse(d.serviceAccount); } catch { w.push('A conta de serviço não é um JSON válido.'); }
+    if (sa && sa.project_id && sa.project_id !== d.projectId) w.push(`A conta de serviço é do projeto ${sa.project_id}, mas a configuração diz ${d.projectId}.`);
+  }
+  if (!d.anthropicKey) w.push('Sem a chave da Anthropic: a Vera e os textos com IA ficam desligados.');
+  if (!d.smtp.host && !d.whatsapp.provider) w.push('Sem e-mail e sem WhatsApp: os alertas não têm por onde sair.');
+  return w;
+}
+
+/**
+ * Arquivos de configuração deste servidor:
+ *   midias.env.extra, alertas.env.extra, agente.env.extra (CHAVE=valor) e conta-de-servico.json.
+ * O que é só deste servidor (s.extra) vale por cima do padrão, nos dois serviços.
+ */
+function buildFiles(server, cfg) {
+  const d = normalizeConfig(cfg).defaults;
+  const extra = parseExtra(server.extra);
+  const proj = server.projectId || d.projectId;
+  const midias = {
+    FIREBASE_PROJECT_ID: proj,
+    ANTHROPIC_API_KEY: d.anthropicKey,
+    AI_MODEL: d.aiModel,
+    AI_DAILY_LIMIT: d.aiDailyLimit,
+    AGENT_MODEL: d.agentModel,
+    AGENT_DAILY_LIMIT: d.agentDailyLimit,
+    MAX_UPLOAD_MB: d.maxUploadMb,
+    TZ_LOJAS: d.tz,
+  };
+  const w = d.whatsapp;
+  const alertas = {
+    FIREBASE_PROJECT_ID: proj,
+    TZ_LOJAS: d.tz,
+    PANEL_URL: d.panelUrl,
+    VETTA_EMAIL: d.vettaEmail,
+    SMTP_HOST: d.smtp.host, SMTP_PORT: d.smtp.port, SMTP_USER: d.smtp.user, SMTP_PASS: d.smtp.pass, MAIL_FROM: d.smtp.from,
+    WHATSAPP_PROVIDER: w.provider,
+    ...(w.provider === 'zapi' ? { ZAPI_INSTANCE: w.zapiInstance, ZAPI_TOKEN: w.zapiToken, ZAPI_CLIENT_TOKEN: w.zapiClientToken } : {}),
+    ...(w.provider === 'evolution' ? { EVOLUTION_URL: w.evolutionUrl, EVOLUTION_INSTANCE: w.evolutionInstance, EVOLUTION_APIKEY: w.evolutionApiKey } : {}),
+    ...(w.provider === 'webhook' ? { WHATSAPP_WEBHOOK_URL: w.webhookUrl, WHATSAPP_WEBHOOK_TOKEN: w.webhookToken } : {}),
+    ASAAS_ENV: d.asaas.env, ASAAS_API_KEY: d.asaas.apiKey, ASAAS_WEBHOOK_TOKEN: d.asaas.webhookToken,
+    MEDIA_PUBLIC_URL: `https://${server.domain}`,
+  };
+  const agente = { ...(d.updateRepo ? { UPDATE_REPO: d.updateRepo } : {}), TZ_LOJAS: d.tz };
+  // Vazio não vai: o que já está no servidor continua (dá para pôr uma chave à mão lá e não perder).
+  const txt = (o) => `${Object.entries(o).filter(([, v]) => String(v ?? '').trim() !== '').map(([k, v]) => linha(k, v)).join('\n')}\n`;
+  return {
+    'midias.env.extra': txt({ ...midias, ...extra }),
+    'alertas.env.extra': txt({ ...alertas, ...extra }),
+    'agente.env.extra': txt(agente),
+    'conta-de-servico.json': d.serviceAccount ? d.serviceAccount : null,
+  };
+}
+
+/** Aspas simples para o shell do Linux. */
+const sh = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+
+/** Comando que roda no Linux depois de enviar o pacote e os segredos para `dir`. */
+function linuxCommand({ dir, server, cfg, mode = 'instalar' }) {
+  const d = normalizeConfig(cfg).defaults;
+  const flags = [mode === 'config' ? '--so-config' : mode === 'atualizar' ? '--atualizar' : '', d.agent === false ? '--sem-agente' : ''].filter(Boolean);
+  return [
+    'set -e',
+    `cd ${sh(dir)}`,
+    'tar -xzf pacote.tgz',
+    'mkdir -p vertice-servidor/segredos && chmod 700 vertice-servidor/segredos',
+    'if ls segredos/* >/dev/null 2>&1; then mv segredos/* vertice-servidor/segredos/; fi',
+    `bash vertice-servidor/deploy/vps/instalar.sh ${sh(server.domain)} ${sh(server.projectId || d.projectId)} --nome ${sh(server.name)} ${flags.join(' ')}`.trim(),
+  ].join(' && ');
+}
+
+/** Resultado do script ("VERTICE_OK versão=0.3.9 servidor=srv-x https=1"). */
+function parseResult(output = '') {
+  const m = /VERTICE_OK vers(?:a|ã|Ã£)o=(\S+) servidor=(\S+) https=(\d)/.exec(output);
+  return m ? { ok: true, version: m[1], serverId: m[2], https: m[3] === '1' } : { ok: false };
+}
+
+module.exports = { PADRAO, normalizeConfig, parseExtra, validateServer, configWarnings, buildFiles, linuxCommand, parseResult, sh };

@@ -1,0 +1,17 @@
+[Unit]
+Description=Vértice - agente de atualização automática e configuração central
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Roda como root: aplicar uma versão nova mexe em /opt/vertice e nos serviços.
+WorkingDirectory=/opt/vertice/alertas
+EnvironmentFile=/etc/vertice/agente.env
+ExecStart=@NODE@ agente.js
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -749,3 +749,22 @@ test('assistente: admin configura e cria acesso MCP sem passar do próprio papel
   await assertFails(getDoc(doc(as('editor'), `companies/${CID}/aiTokens/${id}`)));
   await assertSucceeds(deleteDoc(doc(as('adm'), `companies/${CID}/aiTokens/${id}`)));
 });
+
+test('servidores: agentes reportam pelo Admin SDK; só a Vetta lê, manda comando e muda as regras', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const f = ctx.firestore();
+    await setDoc(doc(f, 'platformAdmins/vetta'), { name: 'Arthur' });
+    await setDoc(doc(f, 'platformServers/srv-1'), { name: 'VPS', version: '0.3.9' });
+  });
+  const v = as('vetta');
+  await assertSucceeds(getDocs(collection(v, 'platformServers')));
+  await assertFails(getDoc(doc(as('owner'), 'platformServers/srv-1')));
+  await assertSucceeds(updateDoc(doc(v, 'platformServers/srv-1'), { command: { id: 'c1', type: 'update', at: Date.now() } }));
+  await assertFails(updateDoc(doc(v, 'platformServers/srv-1'), { command: { id: 'c2', type: 'rm -rf' } }));
+  await assertFails(updateDoc(doc(v, 'platformServers/srv-1'), { version: '9.9.9' }));
+  await assertFails(setDoc(doc(v, 'platformServers/srv-2'), { name: 'falso' }));
+  await assertSucceeds(setDoc(doc(v, 'platformConfig/servers'), { autoUpdate: true, window: { start: '02:00', end: '05:00' } }));
+  await assertFails(getDoc(doc(anon(), 'platformConfig/servers')));
+  await assertFails(getDoc(doc(as('owner'), 'platformConfig/servers')));
+});

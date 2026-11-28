@@ -11,6 +11,7 @@ const raiz = new URL('../', import.meta.url);
 const arq = (p) => new URL(p, raiz);
 const PKG = arq('apps/player/package.json');
 const PAINEL = arq('apps/panel/package.json');
+const INSTALADOR = arq('apps/installer/package.json');
 const LOCK = arq('package-lock.json');
 const GRADLE = arq('apps/player/android/app/build.gradle');
 
@@ -25,14 +26,14 @@ function aplicar(versao) {
   const [, , patch] = versao.split('.').map(Number);
   if (patch > 99) throw new Error('O último número passa de 99: suba o do meio (ex.: 0.4.0).');
 
-  for (const arquivo of [PKG, PAINEL]) {
+  for (const arquivo of [PKG, PAINEL, INSTALADOR]) {
     const pkg = JSON.parse(readFileSync(arquivo, 'utf8'));
     pkg.version = versao;
     writeFileSync(arquivo, `${JSON.stringify(pkg, null, 2)}\n`);
   }
 
   const lock = JSON.parse(readFileSync(LOCK, 'utf8'));
-  for (const ws of ['apps/player', 'apps/panel']) if (lock.packages?.[ws]) lock.packages[ws].version = versao;
+  for (const ws of ['apps/player', 'apps/panel', 'apps/installer']) if (lock.packages?.[ws]) lock.packages[ws].version = versao;
   writeFileSync(LOCK, `${JSON.stringify(lock, null, 2)}\n`);
 
   let gradle = readFileSync(GRADLE, 'utf8');

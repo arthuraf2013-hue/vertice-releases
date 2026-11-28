@@ -46,6 +46,19 @@ service cloud.firestore {
       allow get: if true;
       allow write: if isVetta();
     }
+    // Servidores do Vértice (VPS e Windows Server): cada agente de atualização se apresenta aqui pelo
+    // Admin SDK; a Vetta vê todos e manda comandos ("Atualizar agora", "Reiniciar").
+    match /platformServers/{sid} {
+      allow read: if isVetta();
+      allow update: if isVetta() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['command'])
+        && request.resource.data.command is map && request.resource.data.command.type in ['update', 'check', 'restart', 'config'];
+      allow delete: if isVetta();
+      allow create: if false;
+    }
+    // Regras de atualização dos servidores (janela, pausa, versão fixa, ajustes sem segredo). Só a Vetta.
+    match /platformConfig/{docId} {
+      allow read, write: if isVetta();
+    }
     match /platformAdmins/{adminUid} {
       allow get: if signedIn() && uid() == adminUid;
       allow list: if isVetta();

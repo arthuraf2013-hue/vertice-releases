@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
-# Vértice: instala ou atualiza o servidor de mídias e o serviço de alertas numa VPS Linux.
+# Vértice: instala ou atualiza o servidor de mídias, o serviço de alertas (com a Vera pelo MCP) e o
+# agente de atualização numa VPS Linux.
 #
-#   sudo bash deploy/vps/instalar.sh midias.vettasistemas.com.br [id-do-projeto-firebase]
+#   sudo bash deploy/vps/instalar.sh midias.vettasistemas.com.br [id-do-projeto-firebase] [opções]
+#
+# Opções:
+#   --atualizar    sem perguntas; lê domínio e projeto de /etc/vertice/servidor.conf. Se o servidor de
+#                  mídias não subir depois, volta para a versão anterior (usado pelo agente).
+#   --so-config    só aplica a configuração recebida (segredos/*.env.extra) e reinicia os serviços.
+#   --sem-agente   não instala o agente de atualização automática.
+#   --nome NOME    nome desta instalação no console da Vetta (padrão: o domínio).
 #
 # Testado para Ubuntu 22.04/24.04 e Debian 12. Pode rodar de novo quantas vezes quiser:
 # atualiza o código, mantém as mídias e as configurações em /etc/vertice.
@@ -9,52 +17,106 @@
 # O que fica na máquina:
 #   /opt/vertice/midias        código do servidor de mídias   (serviço vertice-midias)
 #   /opt/vertice/alertas       código do serviço de alertas   (serviço vertice-alertas)
+#   /opt/vertice/VERSION       versão instalada (o agente compara com a publicada)
+#   /opt/vertice.anterior      cópia da versão anterior (volta automática se a nova não subir)
 #   /var/lib/vertice/midias    as mídias dos clientes (faça backup desta pasta)
-#   /etc/vertice/*.env         configuração; conta-de-servico.json do Firebase
+#   /etc/vertice/*.env         configuração; conta-de-servico.json do Firebase; servidor.conf
 #   /etc/caddy/vertice.caddy   HTTPS automático (Let's Encrypt) na frente do servidor de mídias
 #
-# Arquivos opcionais ao lado do pacote (o scripts/vps.ps1 manda quando existem):
-#   segredos/worker.env, segredos/conta-de-servico.json   configuração do serviço de alertas
-#   midias-antigas.tgz                                    mídias do servidor antigo (pasta data)
+# Arquivos opcionais ao lado do pacote (o instalador .exe e o scripts/vps.ps1 mandam quando existem):
+#   segredos/worker.env                 configuração inteira do serviço de alertas (substitui)
+#   segredos/midias.env.extra           chaves que mudam no servidor de mídias (CHAVE=valor por linha)
+#   segredos/alertas.env.extra          chaves que mudam no serviço de alertas
+#   segredos/conta-de-servico.json      chave do Firebase (Admin SDK)
+#   midias-antigas.tgz                  mídias do servidor antigo (pasta data)
 set -euo pipefail
 
-DOMINIO="${1:-}"
-PROJETO="${2:-vertice-7ffa0}"
+DOMINIO=""
+PROJETO=""
+MODO="instalar"
+AGENTE=1
+NOME=""
+POS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --atualizar) MODO="atualizar" ;;
+    --so-config) MODO="config" ;;
+    --sem-agente) AGENTE=0 ;;
+    --nome) NOME="${2:-}"; shift ;;
+    *) POS+=("$1") ;;
+  esac
+  shift
+done
+[[ "$(id -u)" == 0 ]] || { echo "Rode como root (sudo bash $0 ...)." >&2; exit 1; }
+# Instalação anterior: domínio, projeto e nome ficam guardados.
+if [[ -f /etc/vertice/servidor.conf ]]; then
+  # shellcheck disable=SC1091
+  source /etc/vertice/servidor.conf
+fi
+DOMINIO="${POS[0]:-${DOMINIO:-}}"
+PROJETO="${POS[1]:-${PROJETO:-vertice-7ffa0}}"
+NOME="${NOME:-${NOME_SALVO:-$DOMINIO}}"
 if [[ -z "$DOMINIO" || "$DOMINIO" == *"/"* || "$DOMINIO" == *":"* ]]; then
-  echo "Uso: sudo bash instalar.sh midias.seudominio.com.br [id-do-projeto-firebase]" >&2
+  echo "Uso: sudo bash instalar.sh midias.seudominio.com.br [id-do-projeto-firebase] [--atualizar|--so-config]" >&2
   echo "(só o domínio, sem https:// e sem barra)" >&2
   exit 1
 fi
-[[ "$(id -u)" == 0 ]] || { echo "Rode como root (sudo bash $0 $*)." >&2; exit 1; }
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 AQUI="$SRC/deploy/vps"
-# Pacote enviado pelo scripts/vps.ps1: a chave do Firebase não fica largada nem se der erro.
-if [[ "$SRC" == */vertice-vps ]]; then trap 'rm -rf "$SRC/segredos" "${SRC%/*}/vertice-segredos.tgz"' EXIT; fi
+VERSAO="$(cat "$SRC/VERSION" 2>/dev/null || echo dev)"
+# Pacote enviado de fora: a chave do Firebase não fica largada nem se der erro.
+TEMPORARIO=0
+if [[ "$SRC" == */vertice-vps || "$SRC" == */vertice-instalar* || "$SRC" == /tmp/vertice-* ]]; then
+  TEMPORARIO=1
+  trap 'rm -rf "$SRC/segredos" "${SRC%/*}/vertice-segredos.tgz"' EXIT
+fi
 passo() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
-passo "Pacotes do sistema"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq curl ca-certificates gnupg ufw >/dev/null
+# CHAVE=valor do arquivo $1 dentro do .env $2 (troca se existe, acrescenta se não).
+aplicar_env() {
+  local de="$1" para="$2" linha chave valor
+  [[ -f "$de" ]] || return 0
+  touch "$para"
+  while IFS= read -r linha || [[ -n "$linha" ]]; do
+    linha="${linha%$'\r'}"
+    [[ -z "$linha" || "$linha" == \#* || "$linha" != *=* ]] && continue
+    chave="${linha%%=*}"
+    valor="${linha#*=}"
+    [[ "$chave" =~ ^[A-Z0-9_]+$ ]] || continue
+    if grep -q "^$chave=" "$para"; then
+      # Troca a linha inteira sem interpretar o valor (chaves de API têm / e &).
+      awk -v k="$chave" -v v="$valor" 'BEGIN{FS=OFS="="} $1==k {print k "=" v; next} {print}' "$para" > "$para.novo" && mv "$para.novo" "$para"
+    else
+      printf '%s=%s\n' "$chave" "$valor" >> "$para"
+    fi
+  done < "$de"
+}
 
-node_ok() { command -v node >/dev/null && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]]; }
-if ! node_ok; then
-  passo "Node.js 22"
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
-  apt-get install -y -qq nodejs >/dev/null
+if [[ "$MODO" != "config" ]]; then
+  passo "Pacotes do sistema"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq curl ca-certificates gnupg ufw tar >/dev/null
+
+  node_ok() { command -v node >/dev/null && [[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]]; }
+  if ! node_ok; then
+    passo "Node.js 22"
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
+    apt-get install -y -qq nodejs >/dev/null
+  fi
+
+  if ! command -v caddy >/dev/null; then
+    passo "Caddy (HTTPS automático)"
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+    chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -qq
+    apt-get install -y -qq caddy >/dev/null
+  fi
 fi
 NODE="$(command -v node)"
-echo "Node $("$NODE" -v) em $NODE"
-
-if ! command -v caddy >/dev/null; then
-  passo "Caddy (HTTPS automático)"
-  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-  curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
-  chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
-  apt-get update -qq
-  apt-get install -y -qq caddy >/dev/null
-fi
+echo "Node $("$NODE" -v) em $NODE · Vértice servidor $VERSAO"
 
 passo "Usuário e pastas"
 id vertice >/dev/null 2>&1 || useradd --system --home-dir /var/lib/vertice --shell /usr/sbin/nologin vertice
@@ -62,18 +124,32 @@ install -d -o vertice -g vertice -m 750 /var/lib/vertice /var/lib/vertice/midias
 install -d -o root -g vertice -m 750 /etc/vertice
 install -d -m 755 /opt/vertice /opt/vertice/midias /opt/vertice/alertas
 
-passo "Código"
-install -m 644 "$SRC/servers/media/server.js" "$SRC/servers/media/package.json" /opt/vertice/midias/
-install -m 644 "$SRC"/servers/worker/{worker.js,rules.js,store.js,finance.js,mcp.js,migrar-midias.mjs,package.json} /opt/vertice/alertas/
-(cd /opt/vertice/midias && npm install --omit=dev --no-audit --no-fund --loglevel=error)
-(cd /opt/vertice/alertas && npm install --omit=dev --no-audit --no-fund --loglevel=error)
-# Regras compartilhadas com o painel (saúde da tela, horário, assistente de IA): o pacote shared vai
-# junto, copiado depois do npm install (ele não está no registro do npm).
-rm -rf /opt/vertice/alertas/node_modules/@vertice/shared
-install -d -m 755 /opt/vertice/alertas/node_modules/@vertice/shared/src
-install -m 644 "$SRC/packages/shared/package.json" /opt/vertice/alertas/node_modules/@vertice/shared/
-install -m 644 "$SRC"/packages/shared/src/*.js /opt/vertice/alertas/node_modules/@vertice/shared/src/
-rm -f /opt/vertice/alertas/node_modules/@vertice/shared/src/*.test.js
+if [[ "$MODO" != "config" ]]; then
+  passo "Código"
+  # Cópia da versão que está rodando: se a nova não subir, volta para ela.
+  if [[ -f /opt/vertice/midias/server.js ]]; then
+    rm -rf /opt/vertice.anterior
+    cp -a /opt/vertice /opt/vertice.anterior
+  fi
+  install -m 644 "$SRC/servers/media/server.js" "$SRC/servers/media/package.json" /opt/vertice/midias/
+  for f in "$SRC"/servers/worker/*.js "$SRC"/servers/worker/*.mjs "$SRC/servers/worker/package.json"; do
+    [[ "$f" == *.test.* || "$f" == *emulator* || ! -f "$f" ]] && continue
+    install -m 644 "$f" /opt/vertice/alertas/
+  done
+  (cd /opt/vertice/midias && npm install --omit=dev --no-audit --no-fund --loglevel=error)
+  (cd /opt/vertice/alertas && npm install --omit=dev --no-audit --no-fund --loglevel=error)
+  # Regras compartilhadas com o painel (saúde da tela, horário, assistente de IA): o pacote shared vai
+  # junto, copiado depois do npm install (ele não está no registro do npm).
+  rm -rf /opt/vertice/alertas/node_modules/@vertice/shared
+  install -d -m 755 /opt/vertice/alertas/node_modules/@vertice/shared/src
+  install -m 644 "$SRC/packages/shared/package.json" /opt/vertice/alertas/node_modules/@vertice/shared/
+  install -m 644 "$SRC"/packages/shared/src/*.js /opt/vertice/alertas/node_modules/@vertice/shared/src/
+  rm -f /opt/vertice/alertas/node_modules/@vertice/shared/src/*.test.js
+  # Scripts de instalação ficam na máquina: o agente usa para as próximas atualizações.
+  rm -rf /opt/vertice/deploy && install -d -m 755 /opt/vertice/deploy
+  cp -a "$AQUI" /opt/vertice/deploy/vps
+  echo "$VERSAO" > /opt/vertice/VERSION
+fi
 
 passo "Configuração"
 # Servidor de mídias: cria na primeira vez; depois só acerta o endereço público.
@@ -87,11 +163,10 @@ DATA_DIR=/var/lib/vertice/midias
 MAX_UPLOAD_MB=500
 # Foto no telão: tamanho máximo da foto do público (MB).
 PUBLIC_MAX_MB=6
-# Textos com IA no Estúdio (deixe vazio para desligar). A chave fica só aqui no servidor.
+# Textos com IA no Estúdio e a Vera (deixe vazio para desligar). A chave fica só aqui no servidor.
 ANTHROPIC_API_KEY=
 AI_MODEL=claude-haiku-5-5
 AI_DAILY_LIMIT=60
-# Assistente de IA do painel (usa a mesma chave).
 AGENT_MODEL=claude-sonnet-5-5
 AGENT_DAILY_LIMIT=300
 # O envio exige o login do painel (token), então * é seguro. Para restringir:
@@ -102,18 +177,22 @@ else
   sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=https://$DOMINIO#" /etc/vertice/midias.env
   grep -q '^AGENT_MODEL=' /etc/vertice/midias.env || printf 'AGENT_MODEL=claude-sonnet-5-5\nAGENT_DAILY_LIMIT=300\n' >> /etc/vertice/midias.env
 fi
+aplicar_env "$SRC/segredos/midias.env.extra" /etc/vertice/midias.env
 
-# Serviço de alertas: o que veio do PC substitui o que estava aqui.
+# Serviço de alertas: o worker.env inteiro (scripts/vps.ps1) substitui; o .extra (instalador) só muda chaves.
 if [[ -f "$SRC/segredos/worker.env" ]]; then
   tr -d '\r' < "$SRC/segredos/worker.env" > /etc/vertice/alertas.env
   echo "Configuração dos alertas recebida do PC."
 elif [[ ! -f /etc/vertice/alertas.env ]]; then
-  tr -d '\r' < "$SRC/servers/worker/.env.example" > /etc/vertice/alertas.env
+  if [[ -f "$SRC/servers/worker/.env.example" ]]; then tr -d '\r' < "$SRC/servers/worker/.env.example" > /etc/vertice/alertas.env
+  else : > /etc/vertice/alertas.env; fi
   sed -i "s#^FIREBASE_PROJECT_ID=.*#FIREBASE_PROJECT_ID=$PROJETO#" /etc/vertice/alertas.env
+  grep -q '^FIREBASE_PROJECT_ID=' /etc/vertice/alertas.env || echo "FIREBASE_PROJECT_ID=$PROJETO" >> /etc/vertice/alertas.env
 fi
+aplicar_env "$SRC/segredos/alertas.env.extra" /etc/vertice/alertas.env
 if [[ -f "$SRC/segredos/conta-de-servico.json" ]]; then
   install -o root -g vertice -m 640 "$SRC/segredos/conta-de-servico.json" /etc/vertice/conta-de-servico.json
-  echo "Chave da conta de serviço recebida do PC."
+  echo "Chave da conta de serviço recebida."
 fi
 # Caminho da chave sempre absoluto (no PC era relativo à pasta do worker).
 if grep -q '^GOOGLE_APPLICATION_CREDENTIALS=' /etc/vertice/alertas.env; then
@@ -125,8 +204,30 @@ fi
 grep -q '^MEDIA_PUBLIC_URL=' /etc/vertice/alertas.env || echo "MEDIA_PUBLIC_URL=https://$DOMINIO" >> /etc/vertice/alertas.env
 grep -q '^QR_STATS_DIR=' /etc/vertice/alertas.env || echo "QR_STATS_DIR=/var/lib/vertice/midias/.qr" >> /etc/vertice/alertas.env
 grep -q '^MCP_PORT=' /etc/vertice/alertas.env || echo "MCP_PORT=8789" >> /etc/vertice/alertas.env
-chown root:vertice /etc/vertice/*.env
-chmod 640 /etc/vertice/*.env
+
+# Identidade desta instalação (o agente se apresenta ao console da Vetta com ela).
+SERVER_ID="${SERVER_ID:-}"
+[[ -n "$SERVER_ID" ]] || SERVER_ID="srv-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+cat > /etc/vertice/servidor.conf <<EOF
+DOMINIO=$DOMINIO
+PROJETO=$PROJETO
+NOME_SALVO="$(printf '%s' "$NOME" | tr -d '"$`\\')"
+SERVER_ID=$SERVER_ID
+EOF
+cat > /etc/vertice/agente.env <<EOF
+SERVER_ID=$SERVER_ID
+SERVER_NAME=$(printf '%s' "$NOME" | tr -d '\n')
+SERVER_DOMAIN=$DOMINIO
+SERVER_PLATFORM=linux
+INSTALL_ROOT=/opt/vertice
+ENV_MIDIAS=/etc/vertice/midias.env
+ENV_ALERTAS=/etc/vertice/alertas.env
+GOOGLE_APPLICATION_CREDENTIALS=/etc/vertice/conta-de-servico.json
+FIREBASE_PROJECT_ID=$PROJETO
+EOF
+aplicar_env "$SRC/segredos/agente.env.extra" /etc/vertice/agente.env
+chown root:vertice /etc/vertice/*.env /etc/vertice/servidor.conf
+chmod 640 /etc/vertice/*.env /etc/vertice/servidor.conf
 
 if [[ -f "$SRC/midias-antigas.tgz" ]]; then
   passo "Mídias do servidor antigo"
@@ -137,8 +238,11 @@ if [[ -f "$SRC/midias-antigas.tgz" ]]; then
 fi
 
 passo "Serviços"
-sed "s#@NODE@#$NODE#" "$AQUI/vertice-midias.service" > /etc/systemd/system/vertice-midias.service
-sed "s#@NODE@#$NODE#" "$AQUI/vertice-alertas.service" > /etc/systemd/system/vertice-alertas.service
+SERVICOS="/opt/vertice/deploy/vps"
+[[ -f "$SERVICOS/vertice-midias.service" ]] || SERVICOS="$AQUI"
+sed "s#@NODE@#$NODE#" "$SERVICOS/vertice-midias.service" > /etc/systemd/system/vertice-midias.service
+sed "s#@NODE@#$NODE#" "$SERVICOS/vertice-alertas.service" > /etc/systemd/system/vertice-alertas.service
+sed "s#@NODE@#$NODE#" "$SERVICOS/vertice-agente.service" > /etc/systemd/system/vertice-agente.service
 systemctl daemon-reload
 systemctl enable vertice-midias >/dev/null 2>&1
 systemctl restart vertice-midias
@@ -151,42 +255,69 @@ else
   systemctl disable --now vertice-alertas >/dev/null 2>&1 || true
 fi
 
-passo "HTTPS"
-sed "s#@DOMINIO@#$DOMINIO#" "$AQUI/vertice.caddy" > /etc/caddy/vertice.caddy
-# Caddyfile padrão do pacote (só a página de boas-vindas): troca pelo do Vértice.
-# Se já houver outros sites configurados, só acrescenta o import.
-if [[ ! -f /etc/caddy/Caddyfile ]] || grep -q '/usr/share/caddy' /etc/caddy/Caddyfile; then
-  echo 'import /etc/caddy/vertice.caddy' > /etc/caddy/Caddyfile
-elif ! grep -q 'import /etc/caddy/vertice.caddy' /etc/caddy/Caddyfile; then
-  printf '\nimport /etc/caddy/vertice.caddy\n' >> /etc/caddy/Caddyfile
-fi
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
-systemctl enable caddy >/dev/null 2>&1
-systemctl reload caddy 2>/dev/null || systemctl restart caddy
-
-passo "Firewall"
-# Mantém o SSH aberto na porta em que ele está ouvindo antes de ligar o firewall.
-SSH_PORTAS="22 $(sshd -T 2>/dev/null | awk '$1=="port" {print $2}') $(ss -Htlnp 2>/dev/null | awk '/sshd/ {n=split($4,a,":"); print a[n]}')"
-for p in $(echo "$SSH_PORTAS" | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -u); do
-  ufw allow "$p/tcp" >/dev/null
-done
-ufw allow 80/tcp >/dev/null
-ufw allow 443/tcp >/dev/null
-ufw --force enable >/dev/null
-ufw status | sed -n '1,12p'
-
-passo "Conferindo"
+passo "Conferindo o servidor de mídias"
 ok_local=0
-for _ in $(seq 1 10); do
+for _ in $(seq 1 15); do
   if curl -fsS http://127.0.0.1:8787/health >/dev/null 2>&1; then ok_local=1; break; fi
   sleep 1
 done
 if [[ $ok_local == 1 ]]; then
   echo "Servidor de mídias: rodando"
+elif [[ "$MODO" == "atualizar" && -d /opt/vertice.anterior ]]; then
+  echo "A versão nova não subiu. Voltando para a anterior." >&2
+  rm -rf /opt/vertice.falhou && mv /opt/vertice /opt/vertice.falhou && cp -a /opt/vertice.anterior /opt/vertice
+  systemctl restart vertice-midias
+  [[ $ALERTAS == 1 ]] && systemctl restart vertice-alertas
+  echo "Voltou para $(cat /opt/vertice/VERSION 2>/dev/null || echo 'a versão anterior'). Veja: journalctl -u vertice-midias -n 50" >&2
+  exit 3
 else
   echo "Servidor de mídias NÃO respondeu. Veja: journalctl -u vertice-midias -n 50" >&2
   exit 1
 fi
+
+if [[ "$MODO" != "config" ]]; then
+  passo "HTTPS"
+  install -d /etc/caddy
+  sed "s#@DOMINIO@#$DOMINIO#" "$SERVICOS/vertice.caddy" > /etc/caddy/vertice.caddy
+  # Caddyfile padrão do pacote (só a página de boas-vindas): troca pelo do Vértice.
+  # Se já houver outros sites configurados, só acrescenta o import.
+  if [[ ! -f /etc/caddy/Caddyfile ]] || grep -q '/usr/share/caddy' /etc/caddy/Caddyfile; then
+    echo 'import /etc/caddy/vertice.caddy' > /etc/caddy/Caddyfile
+  elif ! grep -q 'import /etc/caddy/vertice.caddy' /etc/caddy/Caddyfile; then
+    printf '\nimport /etc/caddy/vertice.caddy\n' >> /etc/caddy/Caddyfile
+  fi
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+  systemctl enable caddy >/dev/null 2>&1
+  systemctl reload caddy 2>/dev/null || systemctl restart caddy
+
+  if [[ "$MODO" == "instalar" ]]; then
+    passo "Firewall"
+    # Mantém o SSH aberto na porta em que ele está ouvindo antes de ligar o firewall.
+    SSH_PORTAS="22 $(sshd -T 2>/dev/null | awk '$1=="port" {print $2}') $(ss -Htlnp 2>/dev/null | awk '/sshd/ {n=split($4,a,":"); print a[n]}')"
+    for p in $(echo "$SSH_PORTAS" | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -u); do
+      ufw allow "$p/tcp" >/dev/null
+    done
+    ufw allow 80/tcp >/dev/null
+    ufw allow 443/tcp >/dev/null
+    ufw --force enable >/dev/null
+    ufw status | sed -n '1,12p'
+  fi
+fi
+
+# Agente: confere versão nova e a configuração central da Vetta (precisa da conta de serviço).
+if [[ $AGENTE == 1 && -f /etc/vertice/conta-de-servico.json && -f /opt/vertice/alertas/agente.js ]]; then
+  systemctl enable vertice-agente >/dev/null 2>&1
+  # Numa atualização pelo próprio agente, ele é reiniciado no fim (já está fora desta unidade).
+  systemctl restart vertice-agente
+  echo "Agente de atualização: ligado ($SERVER_ID)"
+elif [[ $AGENTE == 0 ]]; then
+  systemctl disable --now vertice-agente >/dev/null 2>&1 || true
+  echo "Agente de atualização: desligado (--sem-agente)"
+else
+  echo "Agente de atualização: aguardando a conta de serviço do Firebase"
+fi
+
+passo "Conferindo o HTTPS"
 ok_https=0
 for _ in $(seq 1 30); do
   if curl -fsS "https://$DOMINIO/health" >/dev/null 2>&1; then ok_https=1; break; fi
@@ -207,7 +338,8 @@ else
   echo "Serviço de alertas: desligado (falta /etc/vertice/conta-de-servico.json; veja docs/VPS.md)"
 fi
 
-# Pacote enviado pelo scripts/vps.ps1 (tem a chave do Firebase): não fica largado.
-if [[ "$SRC" == */vertice-vps ]]; then rm -rf "$SRC" "$SRC.tgz" "${SRC%/*}/vertice-segredos.tgz" "${SRC%/*}/vertice-midias.tgz"; fi
+# Pacote enviado de fora (tem a chave do Firebase): não fica largado.
+if [[ $TEMPORARIO == 1 ]]; then rm -rf "$SRC" "$SRC.tgz" "${SRC%/*}/vertice-segredos.tgz" "${SRC%/*}/vertice-midias.tgz"; fi
 echo
+echo "VERTICE_OK versao=$(cat /opt/vertice/VERSION 2>/dev/null || echo "$VERSAO") servidor=$SERVER_ID https=$ok_https"
 echo "Pronto."
