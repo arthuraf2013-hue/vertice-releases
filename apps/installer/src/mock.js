@@ -9,7 +9,7 @@ let cfg = {
     smtp: { host: 'smtp-relay.brevo.com', port: '587', user: 'alertas@vettasistemas.com.br', pass: '••••', from: 'Vértice <alertas@vettasistemas.com.br>' },
     whatsapp: { provider: 'evolution', evolutionUrl: 'https://wa.vettasistemas.com.br', evolutionInstance: 'vertice', evolutionApiKey: '••••' },
     asaas: { env: 'production', apiKey: '••••', webhookToken: '••••' },
-    agent: true, updateRepo: '', cloudflareToken: '••••',
+    agent: true, updateRepo: '', cloudflareToken: '••••', cfZone: 'vettati.com.br', cfSub: 'vertice',
   },
   servers: [
     { id: 's1', name: 'Vetta · principal', kind: 'ssh', host: '191.252.10.40', port: 22, user: 'root', auth: 'key', keyPath: 'C:\\Users\\Arthur\\.ssh\\vetta_ed25519', domain: 'midias.vettasistemas.com.br', fingerprint: 'SHA256:q3J1v…', lastResult: { at: now - 26 * 3600_000, ok: true, version: '0.3.8', https: true, mode: 'instalar' } },
@@ -17,6 +17,7 @@ let cfg = {
     { id: 's3', name: 'Servidor central de mídias', kind: 'local', access: 'tunel', domain: 'midias.vettati.com.br' },
   ],
 };
+if (typeof location !== 'undefined' && location.search.includes('vazio')) cfg.servers = [];
 const fleet = [
   { id: 'srv-a1b2c3', name: 'Vetta · principal', domain: 'midias.vettasistemas.com.br', platform: 'linux', version: '0.3.8', available: '0.3.9', status: 'ok', lastSeen: now - 3 * 60_000, health: { midias: true, https: true }, reason: 'fora da janela 02:00–05:00', freeDiskGB: 61.4, os: 'Linux 6.8.0-49-generic', lastUpdate: { from: '0.3.7', to: '0.3.8', at: now - 26 * 3600_000, ok: true } },
   { id: 'srv-d4e5f6', name: 'Revenda Nordeste Telas', domain: 'midias.nordestetelas.com.br', platform: 'linux', version: '0.3.7', available: '0.3.9', status: 'falhou', lastSeen: now - 4 * 60_000, health: { midias: true, https: true }, reason: 'a 0.3.8 falhou aqui; aguardando a próxima ou um pedido do console', freeDiskGB: 3.1, os: 'Linux 5.15.0-125-generic', lastUpdate: { from: '0.3.7', to: '0.3.8', at: now - 20 * 3600_000, ok: false } },
@@ -64,4 +65,10 @@ export const mockBridge = {
   fleet: async () => { await wait(400); return { servers: structuredClone(fleet), central: structuredClone(central), projectId: 'vertice-7ffa0' }; },
   saveCentral: async (c) => { central = structuredClone(c); return { ok: true }; },
   command: async () => ({ ok: true }),
+  cfTemplate: async () => true,
+  cfZones: async (t) => { await wait(600); return t ? { zones: [{ id: 'z1', name: 'vettati.com.br', account: 'Arthur' }, { id: 'z2', name: 'vettasistemas.com.br', account: 'Arthur' }] } : { error: 'Cole o token da Cloudflare.' }; },
+  openUrl: async () => true,
+  aiTest: async (k) => { await wait(500); return k && k.length > 20 ? { ok: true } : { ok: false, error: 'O Google recusou essa chave. Confira se copiou inteira.' }; },
+  exportConfig: async (pw) => { await wait(500); return pw.length < 8 ? { error: 'Use uma senha de pelo menos 8 caracteres.' } : { ok: true, file: 'C:\\Users\\Arthur\\Desktop\\vertice-configuracao.vertice' }; },
+  importConfig: async (pw) => { await wait(500); return pw.length < 8 ? { error: 'Senha errada (ou o arquivo foi alterado).' } : { ok: true, cfg: structuredClone(cfg), servers: 2 }; },
 };

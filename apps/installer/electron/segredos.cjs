@@ -24,8 +24,11 @@ const PADRAO = {
   asaas: { env: 'sandbox', apiKey: '', webhookToken: '' },
   agent: true,
   updateRepo: '',
-  // Token de API da Cloudflare (túnel automático para servidores sem IP fixo).
+  // Token de API da Cloudflare (túnel automático para servidores sem IP fixo), o domínio escolhido na
+  // conta e o nome do servidor nele (vertice.seudominio.com.br).
   cloudflareToken: '',
+  cfZone: '',
+  cfSub: 'vertice',
 };
 
 /** Pelo túnel da Cloudflare (plano grátis) cada envio vai até 100 MB. */

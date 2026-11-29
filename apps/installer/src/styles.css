@@ -151,3 +151,19 @@ main { overflow-y: auto; }
 .access-label { font-size: 12.5px; font-weight: 700; color: var(--ink-muted); }
 .access-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .access-opts .mode { text-align: left; background: var(--bg-card); font: inherit; }
+
+/* Instalação rápida, clonar e Cloudflare em passos. */
+.empty.quick { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px; color: var(--ink); }
+.empty.quick > span { max-width: 640px; color: var(--ink-muted, #5b6676); }
+.empty.quick .row { display: flex; gap: 10px; }
+.steps { list-style: none; counter-reset: passo; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.steps > li { counter-increment: passo; position: relative; padding-left: 42px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.steps > li::before { content: counter(passo); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--gold, #e3a33b); color: #0a1530; }
+.steps > li > span { color: var(--ink-muted, #5b6676); font-size: 14px; }
+.steps .row { display: flex; gap: 8px; align-items: center; width: 100%; max-width: 640px; }
+.steps .row input, .steps .row select { flex: 1; }
+.steps .row input.sub { flex: 0 0 140px; }
+.steps .ok, .hint-actions .ok { color: #15803d; font-weight: 600; font-size: 13px; }
+.steps .bad, .hint-actions .bad { color: #b91c1c; font-weight: 600; font-size: 13px; }
+.hint-actions { display: inline-flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.steps input, .steps select { height: 38px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--bg-card); font: inherit; }
