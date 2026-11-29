@@ -145,7 +145,11 @@ async function installLocal({ server, cfg, mode, payload, onLine, tunnelToken = 
   await fsp.mkdir(dir, { recursive: true });
   try {
     onLine('Extraindo o pacote do servidor…');
-    await runStreaming('tar', ['-xzf', payload, '-C', dir], onLine);
+    // O tar do próprio Windows (10 1809+, 11 e Server 2019+). Pelo PATH poderia vir o tar do Git, que lê
+    // "C:" do caminho como um computador remoto e falha.
+    const sysTar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+    const tar = fs.existsSync(sysTar) ? sysTar : 'tar';
+    await runStreaming(tar, ['-xzf', payload, '-C', dir], onLine);
     const root = path.join(dir, 'vertice-servidor');
     await fsp.mkdir(path.join(root, 'segredos'), { recursive: true });
     for (const [name, data] of Object.entries(buildFiles(server, cfg, { tunnelToken }))) if (data) await fsp.writeFile(path.join(root, 'segredos', name), data);
@@ -156,7 +160,7 @@ async function installLocal({ server, cfg, mode, payload, onLine, tunnelToken = 
     if (mode === 'atualizar') args.push('-Atualizar');
     if (d.agent === false) args.push('-SemAgente');
     if (server.access === 'tunel') args.push('-Tunel');
-    onLine('Rodando o instalador do Windows Server…');
+    onLine('Rodando o instalador do Windows…');
     const r = await runStreaming('powershell.exe', args, onLine);
     return { code: r.code, ...parseResult(r.output) };
   } finally {

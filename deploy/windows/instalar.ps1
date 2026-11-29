@@ -31,6 +31,15 @@ try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# Vale para Windows Server 2019+ e Windows 10/11 (Pro ou Home), 64 bits. O build 17763 (Windows 10
+# 1809 / Server 2019) é o primeiro com tar e curl no sistema e TLS 1.2 por padrão.
+$build = [Environment]::OSVersion.Version.Build
+if ($build -lt 17763) { throw "Este Windows é antigo demais (build $build). Use Windows 10 versão 1809 ou mais novo, Windows 11 ou Windows Server 2019 ou mais novo." }
+if (-not [Environment]::Is64BitOperatingSystem) { throw 'O servidor do Vértice precisa de Windows 64 bits.' }
+if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { Write-Warning 'Windows em ARM: os programas x64 rodam por emulação (funciona no Windows 11, um pouco mais lento).' }
+$ehServidor = (Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).ProductType -ne 1
+Write-Host "Windows: $(if ($ehServidor) { 'Server' } else { '10/11' }) (build $build)."
+
 $NODE_VERSAO = '22.12.0'
 $CADDY_VERSAO = '2.8.4'
 $WINSW_VERSAO = '2.12.0'

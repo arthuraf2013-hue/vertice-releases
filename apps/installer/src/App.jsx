@@ -226,7 +226,7 @@ function ServerForm({ value, onCancel, onSave, defaults }) {
     <div className="modal-back" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
       <form className="modal" onSubmit={(e) => { e.preventDefault(); onSave({ ...s, domain: (s.domain || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase() }); }}>
         <h2>{local ? 'Instalar neste Windows' : 'VPS Linux por SSH'}</h2>
-        <p className="faint">{local ? 'Windows Server 2019 ou mais novo (ou Windows 10/11 sempre ligado). Instala Node, Caddy (HTTPS) e os serviços em C:\\Vertice.' : 'Ubuntu 22.04/24.04 ou Debian 12. O instalador entra por SSH, envia o pacote e a configuração e roda tudo lá.'}</p>
+        <p className="faint">{local ? 'Windows 10 (1809 ou mais novo) ou 11, Pro ou Home, ou Windows Server 2019 ou mais novo, 64 bits e sempre ligado. Instala Node, Caddy (HTTPS) e os serviços em C:\\Vertice.' : 'Ubuntu 22.04/24.04 ou Debian 12. O instalador entra por SSH, envia o pacote e a configuração e roda tudo lá.'}</p>
         <div className="grid2">
           <Field label="Nome desta instalação" hint="Aparece em Instalações e no console da Vetta."><input value={s.name} onChange={(e) => set({ name: e.target.value })} required /></Field>
           <Field label="Domínio do servidor" hint={domainOk || !s.domain ? (s.access === 'tunel' ? 'O domínio precisa estar na Cloudflare; o DNS é criado pelo instalador.' : 'Aponte o DNS (registro A) para o IP antes de instalar.') : 'Só o domínio, sem https://.'}><input value={s.domain} placeholder="midias.suaempresa.com.br" onChange={(e) => set({ domain: e.target.value })} required /></Field>

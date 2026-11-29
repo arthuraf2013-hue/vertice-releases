@@ -70,7 +70,8 @@ Para guardar tudo num computador seu (escritório ou casa, internet comum), as T
 
 1. **Configuração:** conta de serviço do Firebase (JSON), chave da Anthropic, e-mail (SMTP), WhatsApp e Asaas. Fica guardada neste PC, cifrada pelo Windows.
 2. **Servidores › + VPS Linux (SSH):** IP, porta, usuário (root ou com sudo), senha ou chave e o domínio do servidor de mídias (com IP fixo, o DNS precisa apontar para o IP; no túnel, o .exe cria o DNS). Use "Testar conexão".
-   - Num Windows Server, rode o .exe no próprio servidor e use **+ Este Windows**.
+   - Num Windows, rode o .exe no próprio computador e use **+ Este Windows**. Vale para Windows Server 2019 ou mais novo e para Windows 10 (versão 1809 ou mais nova) e 11, Pro ou Home, sempre 64 bits. Num Windows ARM, roda por emulação.
+   - O .exe não é assinado: na primeira vez, o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações › Executar assim mesmo**. Ele pede administrador.
 3. **Instalar ou atualizar.** O .exe envia o pacote e a configuração e roda o instalador:
    - Linux: Node 22, Caddy com HTTPS, serviços systemd e firewall;
    - Windows: Node portátil, Caddy, serviços pelo WinSW e firewall.
@@ -117,6 +118,6 @@ Para guardar tudo num computador seu (escritório ou casa, internet comum), as T
   - unidade: agente, MCP, segredos, Firestore REST, regras.
 - **Falta testar de verdade:**
   - a instalação completa numa VPS nova;
-  - o `instalar.ps1` num Windows Server (no GitHub Actions só a sintaxe é conferida);
+  - o `instalar.ps1` num Windows Server e num Windows 10/11 de verdade (no GitHub Actions só a sintaxe é conferida);
   - o túnel contra a conta real da Cloudflare;
   - o agente aplicando uma versão publicada.
