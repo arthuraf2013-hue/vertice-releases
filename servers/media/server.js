@@ -73,11 +73,26 @@ const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'i
 const WRITERS = new Set(['editor', 'admin', 'owner']);
 const PUBLIC_MAX = Number(process.env.PUBLIC_MAX_MB || 6) * 1024 * 1024;
 const PUBLIC_FILE = /^[A-Za-z0-9_-]{1,80}\.jpg$/;
-// IA: Gemini (GEMINI_API_KEY, camada gratuita do Google AI Studio) ou Anthropic (ANTHROPIC_API_KEY).
-const AI_KEY = llmConfig(process.env) ? 'sim' : '';
+// IA: Gemini (camada gratuita do Google AI Studio) ou Anthropic. A chave pode vir do .env do servidor,
+// da Vetta (criada no console) ou da própria empresa (criada em Empresa › Assistente de IA): fica em
+// AI_KEYS_DIR, um arquivo por empresa, nunca no Firestore. Ordem: empresa > Vetta > .env.
+const AI_KEYS_DIR = path.resolve(process.env.AI_KEYS_DIR || path.join(DATA_DIR, '.ia'));
+function readKeyFile(name) {
+  try { return JSON.parse(fs.readFileSync(path.join(AI_KEYS_DIR, `${name}.json`), 'utf8')); } catch { return null; }
+}
+/** Variáveis de IA para esta empresa (com a chave dela ou da Vetta por cima do .env). */
+function aiEnv(cid) {
+  const own = cid && readKeyFile(cid);
+  const vetta = readKeyFile('_vetta');
+  const k = own?.key ? own : vetta?.key ? vetta : null;
+  if (!k) return process.env;
+  return { ...process.env, AI_PROVIDER: 'gemini', GEMINI_API_KEY: k.key, ...(k.model ? { GEMINI_MODEL: k.model, GEMINI_FAST_MODEL: k.model } : {}) };
+}
+const aiSource = (cid) => (readKeyFile(cid)?.key ? 'empresa' : readKeyFile('_vetta')?.key ? 'vetta' : llmConfig(process.env) ? 'servidor' : null);
 const AI_DAILY = Number(process.env.AI_DAILY_LIMIT || 60);
 const AGENT_DAILY = Number(process.env.AGENT_DAILY_LIMIT || 300);
 const MEMBERS = new Set(['viewer', 'editor', 'admin', 'owner']);
+const ADMINS = new Set(['admin', 'owner']);
 const AUDIENCE_DAILY = Number(process.env.AUDIENCE_DAILY_LIMIT || 200);
 const OVERPASS = (process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter').split(',').map((s) => s.trim()).filter(Boolean);
 const UA = 'VerticeSignage/1.0 (+https://vettati.com.br)';
@@ -433,7 +448,7 @@ const aiUse = new Map();
  * cada empresa tem um limite por dia. Devolve 3 opções curtas em JSON.
  */
 async function handleAi(req, res, cid) {
-  if (!AI_KEY) return send(res, 503, { error: 'A IA não está ligada neste servidor. Peça para a Vetta configurar.' });
+  if (!llmConfig(aiEnv(cid))) return send(res, 503, { error: 'A IA não está ligada. Um administrador cria a chave grátis em Empresa › Assistente de IA.' });
   if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
   const auth = await authorize(req, cid);
   if (auth.error) return send(res, auth.status, { error: auth.error });
@@ -488,7 +503,7 @@ async function handleAi(req, res, cid) {
   aiUse.set(key, used + 1);
   let text;
   try {
-    text = llmText(await callLLM({ env: process.env, fast: true, max: maxTokens, messages: [{ role: 'user', content: prompt }] }));
+    text = llmText(await callLLM({ env: aiEnv(cid), fast: true, max: maxTokens, messages: [{ role: 'user', content: prompt }] }));
   } catch (e) {
     log('ia-erro', cid, e.status || 'rede', String(e.message).slice(0, 160));
     return send(res, 502, { error: 'A IA não respondeu agora. Tente de novo em instantes.' });
@@ -715,7 +730,7 @@ async function handleAudience(req, res, cid) {
   const setup = input.setup && typeof input.setup === 'object' ? input.setup : {};
   let ai = null;
   const errors = [...place.errors];
-  if (AI_KEY && input.ai !== false) {
+  if (llmConfig(aiEnv(cid)) && input.ai !== false) {
     try {
       const prompt = audiencePrompt({
         name: String(input.name || '').slice(0, 60), unitName: String(input.unitName || '').slice(0, 60),
@@ -724,7 +739,7 @@ async function handleAudience(req, res, cid) {
         poi: place.poi || {}, hours: input.hours && typeof input.hours === 'object' ? input.hours : null,
       });
       const out = await callLLM({
-        env: process.env, fast: true, max: 800,
+        env: aiEnv(cid), fast: true, max: 800,
         system: 'Você é analista de mídia exterior e indoor (DOOH) no Brasil. Estime com cautela, a partir dos dados recebidos, sem inventar fatos sobre o lugar.',
         tools: [AUDIENCE_AI_TOOL], toolName: AUDIENCE_AI_TOOL.name,
         messages: [{ role: 'user', content: prompt }],
@@ -753,7 +768,7 @@ const TOOL_NAME = /^[a-z_]{3,40}$/;
  * login da pessoa (as regras do Firestore conferem de novo), e só depois do "Confirmar".
  */
 async function handleAgent(req, res, cid) {
-  if (!AI_KEY) return send(res, 503, { error: 'O assistente não está ligado neste servidor. Peça para a Vetta configurar a chave da IA.' });
+  if (!llmConfig(aiEnv(cid))) return send(res, 503, { error: 'A Vera precisa de uma chave de IA. Um administrador cria a chave grátis em Empresa › Assistente de IA.' });
   if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
   const auth = await authorize(req, cid, MEMBERS);
   if (auth.error) return send(res, auth.status, { error: auth.error });
@@ -773,13 +788,84 @@ async function handleAgent(req, res, cid) {
   agentUse.set(key, used + 1);
   let out;
   try {
-    out = await callLLM({ env: process.env, max: 1500, system, tools, messages });
+    out = await callLLM({ env: aiEnv(cid), max: 1500, system, tools, messages });
   } catch (e) {
     log('agente-erro', cid, e.status || 'rede', String(e.message).slice(0, 200));
     return send(res, 502, { error: e.status === 429 ? 'A IA atingiu o limite de uso agora. Tente de novo em um minuto.' : 'O assistente não respondeu agora. Tente de novo em instantes.' });
   }
   log('agente', cid, auth.uid, used + 1, out.stop_reason);
   send(res, 200, { content: out.content || [], stop_reason: out.stop_reason, left: AGENT_DAILY - used - 1 });
+}
+
+/* ---------------- Chave da IA criada no painel ---------------- */
+
+const KEY_RE = /^[A-Za-z0-9_-]{30,80}$/;
+const MODEL_RE = /^[a-z0-9.-]{3,60}$/;
+
+/** A Vetta (master) cuida da chave de todas as empresas: confere pelo documento platformAdmins. */
+async function isVettaMaster(token, uid) {
+  const base = FS_EMU ? `http://${FS_EMU}` : 'https://firestore.googleapis.com';
+  const r = await fetch(`${base}/v1/projects/${PROJECT}/databases/(default)/documents/platformAdmins/${uid}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) return false;
+  const role = (await r.json())?.fields?.role?.stringValue || 'master';
+  return role === 'master';
+}
+
+/**
+ * GET mostra de onde vem a chave (empresa, Vetta ou servidor) e o final dela; PUT testa a chave no
+ * Gemini e guarda; DELETE apaga. {empresa} = "_vetta" é a chave da Vetta para todas (só o master).
+ */
+async function handleAiKey(req, res, cid) {
+  const vetta = cid === '_vetta';
+  if (!vetta && !ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
+  let auth;
+  if (vetta) {
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+    if (!m) return send(res, 401, { error: 'Faça login no painel.' });
+    let uid;
+    try { uid = await verifyToken(m[1]); } catch { return send(res, 401, { error: 'Sessão inválida ou expirada.' }); }
+    if (!(await isVettaMaster(m[1], uid))) return send(res, 403, { error: 'Só o master da Vetta mexe na chave geral.' });
+    auth = { uid };
+  } else {
+    auth = await authorize(req, cid, req.method === 'GET' ? MEMBERS : ADMINS);
+    if (auth.error) return send(res, auth.status, { error: auth.error === 'Sem permissão para mídias desta empresa.' ? 'Só administradores mexem na chave da IA.' : auth.error });
+  }
+  const file = path.join(AI_KEYS_DIR, `${cid}.json`);
+  if (req.method === 'GET') {
+    const own = readKeyFile(cid);
+    const src = vetta ? (own?.key ? 'vetta' : llmConfig(process.env) ? 'servidor' : null) : aiSource(cid);
+    const k = src === 'empresa' || (vetta && src === 'vetta') ? own : src === 'vetta' ? readKeyFile('_vetta') : null;
+    return send(res, 200, { source: src, last4: k?.key ? k.key.slice(-4) : '', model: k?.model || '', at: k?.at || null, provider: llmConfig(aiEnv(vetta ? null : cid))?.provider || null });
+  }
+  if (req.method === 'DELETE') {
+    await fsp.rm(file, { force: true });
+    log('ia-chave-apagada', cid, auth.uid);
+    return send(res, 200, { ok: true, source: vetta ? (llmConfig(process.env) ? 'servidor' : null) : aiSource(cid) });
+  }
+  if (req.method !== 'PUT') return send(res, 405, { error: 'Use GET, PUT ou DELETE.' });
+  let input;
+  try { input = await readJson(req, 4000); } catch { return send(res, 400, { error: 'Pedido inválido.' }); }
+  const key = String(input.key || '').trim();
+  const model = String(input.model || '').trim();
+  if (!KEY_RE.test(key)) return send(res, 400, { error: 'Essa não parece uma chave do Gemini. Copie a chave inteira (começa com AIza).' });
+  if (model && !MODEL_RE.test(model)) return send(res, 400, { error: 'Nome de modelo inválido.' });
+  // Testa antes de guardar: uma pergunta curtinha.
+  try {
+    const env = { ...process.env, AI_PROVIDER: 'gemini', GEMINI_API_KEY: key, ...(model ? { GEMINI_MODEL: model } : {}) };
+    const out = await callLLM({ env, max: 20, messages: [{ role: 'user', content: 'Responda só: ok' }] });
+    if (!llmText(out).trim()) throw new Error('resposta vazia');
+  } catch (e) {
+    const msg = e.status === 400 || e.status === 403 ? 'O Google recusou essa chave. Confira se copiou inteira e se ela está ativa no AI Studio.'
+      : e.status === 404 ? 'Esse modelo não existe para essa chave. Deixe o modelo em branco para usar o padrão.'
+        : e.status === 429 ? 'A chave funciona, mas o limite gratuito dela acabou por agora. Tente de novo em alguns minutos.'
+          : `Não consegui testar a chave agora (${String(e.message).slice(0, 120)}).`;
+    log('ia-chave-recusada', cid, e.status || 'rede');
+    return send(res, 400, { error: msg });
+  }
+  await fsp.mkdir(AI_KEYS_DIR, { recursive: true, mode: 0o700 });
+  await fsp.writeFile(file, JSON.stringify({ provider: 'gemini', key, model, at: Date.now(), by: auth.uid }), { mode: 0o600 });
+  log('ia-chave-salva', cid, auth.uid);
+  send(res, 200, { ok: true, source: vetta ? 'vetta' : 'empresa', last4: key.slice(-4), model });
 }
 
 function log(...a) {
@@ -804,6 +890,9 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/ai\/([^/]+)\/texto$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAi(req, res, m[1]);
+
+    m = /^\/v1\/ai\/([^/]+)\/chave$/.exec(pathname);
+    if (m) return await handleAiKey(req, res, m[1]);
 
     m = /^\/v1\/ai\/([^/]+)\/agente$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAgent(req, res, m[1]);

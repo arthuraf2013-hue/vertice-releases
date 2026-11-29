@@ -8,6 +8,7 @@ import { api } from '../data/api.js';
 import { Card, Button, Toggle, Input, Select, Table, Modal, EmptyState, Loading, IconButton, useToast, useConfirm } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { VeraAvatar } from '../ui/Assistant.jsx';
+import { AiKeyCard } from '../ui/AiKeyCard.jsx';
 
 const sha256 = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const randomSecret = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -77,6 +78,8 @@ export function AssistantSettings() {
           <div><Button variant="primary" loading={busy} onClick={() => save()}>Salvar</Button></div>
         </div>
       </Card>
+
+      <AiKeyCard scope={companyId} help={`A ${AGENT_PERSONA.name} e os textos com IA usam o Gemini, do Google, que tem uma camada gratuita. Com uma chave só desta empresa, o limite grátis não é dividido com ninguém.`} />
 
       <VeraWhatsappCard s={s} setS={setS} save={save} />
 

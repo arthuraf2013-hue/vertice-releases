@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatBytes, formatDateTime, formatDuration, gifAnimationSeconds, gifAutoSeconds } from '@vertice/shared';
+import { formatBytes, formatDateTime, formatDuration, gifAnimationSeconds, gifAutoSeconds, folderCounts, inFolder, folderName, suggestedFolders, FOLDER_COLORS, companyProfile } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
 import { rebuildManifests } from '../data/manifests.js';
 import { syncQrLink } from '@vertice/shared';
-import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Segmented, Modal } from '../ui/kit.jsx';
+import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Segmented, Modal, Input, Select } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { MediaSettings } from './MediaSettings.jsx';
 import { MediaWhere } from './MediaWhere.jsx';
@@ -58,6 +58,10 @@ export function Media() {
   // Aplicativos também são "mídias" (entram nas playlists), mas moram em Aplicativos e Price.
   const media = useMemo(() => allMedia && allMedia.filter((m) => m.type !== 'app'), [allMedia]);
   const playlists = useCol(`${base}/playlists`);
+  const foldersRaw = useCol(`${base}/mediaFolders`);
+  const folders = useMemo(() => (foldersRaw || []).slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name)), [foldersRaw]);
+  const [folderEdit, setFolderEdit] = useState(null); // { id?, name, color }
+  const [dropOn, setDropOn] = useState(null);
   const schedules = useCol(`${base}/schedules`);
   const screensAll = useCol(`${base}/screens`);
   const [where, setWhere] = useState(null); // ids das mídias em "Onde passa"
@@ -113,7 +117,59 @@ export function Media() {
   const quota = (company.storageQuotaMB || 0) * 1024 * 1024;
   const used = company.storageUsedBytes || 0;
   const pct = quota ? Math.round((used / quota) * 100) : 0;
-  const shown = media.filter((m) => (type === 'all' || m.type === type) && m.name.toLowerCase().includes(q.toLowerCase()) && (!semTela || !reach.get(m.id)));
+  // Pasta aberta (?pasta=id, none = sem pasta). Busca vale para todas as pastas.
+  const folder = params.get('pasta') || 'all';
+  const setFolder = (f) => { const n = new URLSearchParams(params); if (f === 'all') n.delete('pasta'); else n.set('pasta', f); setParams(n, { replace: true }); setSelected(new Set()); };
+  const counts = folderCounts(media, folders);
+  const current = folders.find((f) => f.id === folder);
+  const shown = inFolder(media, q ? 'all' : folder, folders).filter((m) => (type === 'all' || m.type === type) && m.name.toLowerCase().includes(q.toLowerCase()) && (!semTela || !reach.get(m.id)));
+  const intoFolder = current ? { folderId: current.id } : {};
+
+  /** Move mídias para uma pasta (null = sem pasta). */
+  const moveTo = async (ids, folderId) => {
+    const list = [...ids];
+    if (!list.length) return;
+    await api.batch(list.map((id) => ({ op: 'update', path: `${base}/media/${id}`, data: { folderId: folderId || null } })));
+    const name = folderId ? folders.find((f) => f.id === folderId)?.name : 'Sem pasta';
+    toast(`${list.length} ${list.length === 1 ? 'mídia movida' : 'mídias movidas'} para "${name}".`);
+    setSelected(new Set());
+  };
+  const saveFolder = async () => {
+    const f = folderEdit;
+    const name = f.id ? f.name.trim().slice(0, 40) : folderName(f.name, folders);
+    if (!name) return;
+    if (f.id) await api.update(`${base}/mediaFolders/${f.id}`, { name, color: f.color });
+    else {
+      const id = await api.add(`${base}/mediaFolders`, { name, color: f.color, order: folders.length, createdAt: api.NOW });
+      if (f.move?.length) await moveTo(f.move, id);
+      setFolder(id);
+    }
+    setFolderEdit(null);
+  };
+  const removeFolder = async (f) => {
+    const n = counts[f.id] || 0;
+    if (!(await confirm({ title: `Apagar a pasta "${f.name}"?`, message: n ? `As ${n} mídias dela não são apagadas: vão para "Sem pasta".` : 'A pasta está vazia.', confirmLabel: 'Apagar pasta', danger: true }))) return;
+    const ops = media.filter((m) => m.folderId === f.id).map((m) => ({ op: 'update', path: `${base}/media/${m.id}`, data: { folderId: null } }));
+    await api.batch([...ops, { op: 'delete', path: `${base}/mediaFolders/${f.id}` }]);
+    if (folder === f.id) setFolder('all');
+    toast('Pasta apagada.');
+  };
+  const createSuggested = async () => {
+    const list = suggestedFolders(companyProfile(company));
+    await api.batch(list.map((x, i) => ({ op: 'set', path: `${base}/mediaFolders/${api.newId(`${base}/mediaFolders`)}`, data: { ...x, order: i, createdAt: api.NOW } })));
+    toast(`${list.length} pastas criadas. Arraste as mídias para elas ou selecione e use "Mover".`);
+  };
+  const dragIds = (id) => (selected.has(id) ? [...selected] : [id]);
+  const folderDrop = (fid) => ({
+    onDragOver: (e) => { if (canEdit && e.dataTransfer.types.includes('text/vx-media')) { e.preventDefault(); e.stopPropagation(); setDropOn(fid); } },
+    onDragLeave: () => setDropOn((x) => (x === fid ? null : x)),
+    onDrop: (e) => {
+      const raw = e.dataTransfer.getData('text/vx-media');
+      if (!raw) return;
+      e.preventDefault(); e.stopPropagation(); setDropOn(null);
+      moveTo(JSON.parse(raw), fid === 'none' ? null : fid);
+    },
+  });
 
   const handleFiles = async (files) => {
     if (!can('editor')) return;
@@ -130,7 +186,7 @@ export function Media() {
       try {
         const problem = mediaProblem(file, quota ? budget : null);
         if (problem) throw new Error(problem);
-        const up = await uploadMedia({ base, file, actor: member?.name || user?.email, onProgress: (p) => patch({ progress: p }) });
+        const up = await uploadMedia({ base, file, actor: member?.name || user?.email, onProgress: (p) => patch({ progress: p }), extra: intoFolder });
         if (up?.id) novas.push(up.id);
         budget -= file.size;
         setUploads((u) => u.filter((x) => x.id !== row.id));
@@ -161,7 +217,7 @@ export function Media() {
         const { url } = await api.upload(storagePath, new File([blob], `${id}.jpg`, { type: 'image/jpeg' }), (p) => patch({ progress: (n - 1 + p) / total }));
         await api.set(`${base}/media/${id}`, {
           name: `${title} · pág. ${n}`, type: 'image', url, thumbUrl: url, ext: 'jpg', sizeBytes: blob.size, storagePath, thumbPath: null,
-          width, height, durationSec: null, defaultDurationSec: 10, sourcePdf: file.name, createdAt: api.NOW, createdBy: member?.name || user?.email,
+          width, height, durationSec: null, defaultDurationSec: 10, sourcePdf: file.name, createdAt: api.NOW, createdBy: member?.name || user?.email, ...intoFolder,
         });
         bytes += blob.size;
         items.push({ mediaId: id });
@@ -231,10 +287,10 @@ export function Media() {
   };
 
   return (
-    <div className="vx-page" onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={(e) => e.currentTarget === e.target && setDrag(false)}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); handleFiles(e.dataTransfer.files); }}>
+    <div className="vx-page" onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); setDrag(true); }} onDragLeave={(e) => e.currentTarget === e.target && setDrag(false)}
+      onDrop={(e) => { if (!e.dataTransfer.files?.length) return; e.preventDefault(); setDrag(false); handleFiles(e.dataTransfer.files); }}>
       <PageHeader overline="CONTEÚDO" title="Mídias" subtitle="Imagens, vídeos e PDF (cada página vira uma imagem). As TVs baixam só o que está na programação delas."
-        actions={can('editor') && <Button variant="primary" icon="upload" data-guide="media-upload" onClick={() => inputRef.current?.click()}>Enviar mídias</Button>} />
+        actions={can('editor') && <Button variant="primary" icon="upload" data-guide="media-upload" onClick={() => inputRef.current?.click()}>{current ? `Enviar para "${current.name}"` : 'Enviar mídias'}</Button>} />
       <input ref={inputRef} type="file" multiple accept={PICK} hidden onChange={(e) => { handleFiles(e.target.files); e.target.value = ''; }} />
 
       <Card className="vx-storage">
@@ -266,6 +322,43 @@ export function Media() {
         </Card>
       )}
 
+      <div className="vx-media-layout">
+      <nav className="vx-folders" aria-label="Pastas">
+        <div className="vx-folders-head"><span>Pastas</span>{can('editor') && <IconButton icon="plus" label="Nova pasta" variant="ghost" onClick={() => setFolderEdit({ name: '', color: FOLDER_COLORS[folders.length % FOLDER_COLORS.length] })} />}</div>
+        <button type="button" className={`vx-folder ${folder === 'all' ? 'is-on' : ''}`} onClick={() => setFolder('all')}>
+          <Icon name="layers" /><span>Todas as mídias</span><span className="vx-num">{counts.all}</span>
+        </button>
+        {folders.map((f) => (
+          <div key={f.id} className={`vx-folder-row ${dropOn === f.id ? 'is-drop' : ''}`} {...folderDrop(f.id)}>
+            <button type="button" className={`vx-folder ${folder === f.id ? 'is-on' : ''}`} onClick={() => setFolder(f.id)} style={{ '--folder': f.color || '#64748b' }}>
+              <Icon name="folder" /><span>{f.name}</span><span className="vx-num">{counts[f.id] || 0}</span>
+            </button>
+            {can('editor') && (
+              <span className="vx-folder-act">
+                <IconButton icon="edit" label={`Renomear ${f.name}`} variant="ghost" onClick={() => setFolderEdit({ id: f.id, name: f.name, color: f.color || FOLDER_COLORS[0] })} />
+                <IconButton icon="trash" label={`Apagar ${f.name}`} variant="ghost" onClick={() => removeFolder(f)} />
+              </span>
+            )}
+          </div>
+        ))}
+        {folders.length > 0 && (
+          <div className={`vx-folder-row ${dropOn === 'none' ? 'is-drop' : ''}`} {...folderDrop('none')}>
+            <button type="button" className={`vx-folder is-none ${folder === 'none' ? 'is-on' : ''}`} onClick={() => setFolder('none')}>
+              <Icon name="image" /><span>Sem pasta</span><span className="vx-num">{counts.none}</span>
+            </button>
+          </div>
+        )}
+        {can('editor') && !folders.length && (
+          <div className="vx-folders-empty">
+            <p className="vx-help">Organize a biblioteca em pastas: promoções, cardápio, avisos…</p>
+            <Button size="sm" icon="sparkles" onClick={createSuggested}>Criar pastas sugeridas</Button>
+            <Button size="sm" variant="ghost" icon="plus" onClick={() => setFolderEdit({ name: '', color: FOLDER_COLORS[0] })}>Pasta em branco</Button>
+          </div>
+        )}
+        {can('editor') && folders.length > 0 && <p className="vx-help vx-folders-tip">Arraste as mídias para uma pasta, ou selecione e use "Mover".</p>}
+      </nav>
+      <div className="vx-media-main">
+      {current && !q && <div className="vx-folder-title" style={{ '--folder': current.color || '#64748b' }}><Icon name="folder" /><b>{current.name}</b><span className="vx-faint">{counts[current.id] || 0} mídias · o que você enviar agora entra nesta pasta</span></div>}
       <div className="vx-toolbar">
         <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar mídia" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar mídia" /></div>
         <Segmented value={type} onChange={setType} options={[{ value: 'all', label: 'Todas' }, { value: 'image', label: 'Imagens', icon: 'image' }, { value: 'video', label: 'Vídeos', icon: 'video' }]} />
@@ -281,6 +374,14 @@ export function Media() {
           <b>{selected.size} {selected.size === 1 ? 'selecionada' : 'selecionadas'}</b>
           <button type="button" className="vx-link-btn" onClick={() => setSelected(new Set(shown.map((m) => m.id)))}>Selecionar as {shown.length} visíveis</button>
           <span className="vx-mr-auto" />
+          {can('editor') && (
+            <Select aria-label="Mover para a pasta" value="" onChange={(e) => {
+              const v = e.target.value;
+              if (v === '__nova') setFolderEdit({ name: '', color: FOLDER_COLORS[folders.length % FOLDER_COLORS.length], move: [...selected] });
+              else if (v) moveTo([...selected], v === '__sem' ? null : v);
+            }}
+              options={[{ value: '', label: 'Mover para…' }, ...folders.map((f) => ({ value: f.id, label: f.name })), ...(folders.length ? [{ value: '__sem', label: 'Sem pasta' }] : []), { value: '__nova', label: '+ Pasta nova' }]} />
+          )}
           {can('editor') && <Button size="sm" icon="monitor" onClick={() => setWhere([...selected])}>Onde passa</Button>}
           <Button size="sm" variant="primary" icon="edit" onClick={() => setSettings([...selected])}>Ajustar</Button>
           {can('editor') && <Button size="sm" variant="destructive" icon="trash" onClick={() => removeMany(media.filter((m) => selected.has(m.id)))}>Excluir</Button>}
@@ -295,7 +396,8 @@ export function Media() {
           {shown.map((m) => {
             const lists = [...(usage.get(m.id) || [])];
             return (
-              <article key={m.id} className={`vx-card vx-media-card ${selected.has(m.id) ? 'is-selected' : ''} ${selecting ? 'is-selecting' : ''}`}>
+              <article key={m.id} className={`vx-card vx-media-card ${selected.has(m.id) ? 'is-selected' : ''} ${selecting ? 'is-selecting' : ''}`}
+                draggable={canEdit} onDragStart={(e) => { e.dataTransfer.setData('text/vx-media', JSON.stringify(dragIds(m.id))); e.dataTransfer.effectAllowed = 'move'; }}>
                 <label className="vx-media-check" title="Selecionar">
                   <input type="checkbox" checked={selected.has(m.id)} onChange={() => toggleSel(m.id)} aria-label={`Selecionar ${m.name}`} />
                   <span aria-hidden><Icon name="check" /></span>
@@ -306,6 +408,9 @@ export function Media() {
                 </button>
                 <div className="vx-media-body">
                   <div className="vx-media-name" title={m.name}>{m.name}</div>
+                  {(folder === 'all' || q) && m.folderId && folders.find((f) => f.id === m.folderId) && (
+                    <div className="vx-media-folder" style={{ '--folder': folders.find((f) => f.id === m.folderId).color || '#64748b' }}><Icon name="folder" />{folders.find((f) => f.id === m.folderId).name}</div>
+                  )}
                   <div className="vx-faint vx-media-meta">
                     {m.type === 'video' ? formatDuration(m.durationSec) : `${m.width}×${m.height}`} · {formatBytes(m.sizeBytes)}
                     {m.type === 'image' && m.defaultDurationSec ? ` · ${m.defaultDurationSec} s` : ''}
@@ -328,9 +433,26 @@ export function Media() {
         <Card>
           <EmptyState icon="image" title={media.length ? 'Nada encontrado' : 'Sua biblioteca está vazia'}
             action={can('editor') && !media.length && <Button variant="primary" icon="upload" data-guide="media-upload" onClick={() => inputRef.current?.click()}>Enviar mídias</Button>}>
-            {media.length ? 'Tente outro nome ou filtro.' : 'Arraste imagens e vídeos para cá. Recomendado: 1920×1080 (horizontal) ou 1080×1920 (vertical), MP4 H.264.'}
+            {media.length ? (current ? 'Pasta vazia. Arraste mídias para ela ou envie direto aqui.' : 'Tente outro nome ou filtro.') : 'Arraste imagens e vídeos para cá. Recomendado: 1920×1080 (horizontal) ou 1080×1920 (vertical), MP4 H.264.'}
           </EmptyState>
         </Card>
+      )}
+      </div>
+      </div>
+
+      {folderEdit && (
+        <Modal open onClose={() => setFolderEdit(null)} title={folderEdit.id ? 'Renomear pasta' : 'Nova pasta'} icon="folder" width={440}
+          footer={<><Button onClick={() => setFolderEdit(null)}>Cancelar</Button><Button variant="primary" disabled={!folderEdit.name.trim()} onClick={saveFolder}>{folderEdit.id ? 'Salvar' : folderEdit.move?.length ? `Criar e mover ${folderEdit.move.length}` : 'Criar pasta'}</Button></>}>
+          <div className="vx-form">
+            <Input label="Nome" value={folderEdit.name} maxLength={40} autoFocus onChange={(e) => setFolderEdit({ ...folderEdit, name: e.target.value })}
+              onKeyDown={(e) => { if (e.key === 'Enter' && folderEdit.name.trim()) saveFolder(); }} placeholder="Ex.: Promoções de dezembro" />
+            <div className="vx-field"><span className="vx-label">Cor</span>
+              <div className="vx-folder-colors">
+                {FOLDER_COLORS.map((c) => <button key={c} type="button" aria-label={`Cor ${c}`} className={folderEdit.color === c ? 'is-on' : ''} style={{ background: c }} onClick={() => setFolderEdit({ ...folderEdit, color: c })} />)}
+              </div>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {where && <MediaWhere mediaIds={where} onClose={() => setWhere(null)} title={where.length === 1 ? `Onde "${media.find((m) => m.id === where[0])?.name || 'a mídia'}" passa` : undefined} />}

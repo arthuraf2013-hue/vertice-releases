@@ -1718,3 +1718,45 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-model-thumb { display: block; position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; pointer-events: none; }
 .vx-model-thumb .vxa-stage { position: absolute; inset: 0; }
 .vx-color { width: 100%; height: 44px; border: 1px solid var(--line); border-radius: var(--radius-sm, 8px); background: transparent; padding: 4px; }
+
+/* Chave da IA criada no painel. */
+.vx-aikey-status { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: color-mix(in srgb, var(--status-warn, #d97706) 12%, transparent); }
+.vx-aikey-status.is-on { background: color-mix(in srgb, var(--status-online, #16a34a) 12%, transparent); }
+.vx-aikey-status > svg { width: 20px; height: 20px; flex: none; color: var(--status-warn, #d97706); }
+.vx-aikey-status.is-on > svg { color: var(--status-online, #16a34a); }
+.vx-aikey-status > div { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.vx-aikey-steps { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--line-soft); border-radius: var(--radius-md); }
+.vx-aikey-step { display: flex; gap: var(--space-3); }
+.vx-aikey-step > div { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.vx-aikey-step p { margin: 0; }
+.vx-aikey-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--accent); color: #fff; }
+
+/* Mídias: pastas. */
+.vx-media-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.vx-media-main { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.vx-folders { position: sticky; top: 90px; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: var(--surface); }
+.vx-folders-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
+.vx-folder-row { position: relative; border-radius: 8px; }
+.vx-folder-row.is-drop { outline: 2px dashed var(--accent); background: var(--bg-selected); }
+.vx-folder { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.vx-folder > svg { width: 18px; height: 18px; flex: none; color: var(--folder, var(--ink-faint)); }
+.vx-folder > span:nth-of-type(1) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vx-folder .vx-num { font-size: 12px; color: var(--ink-faint); }
+.vx-folder:hover { background: var(--bg-hover, color-mix(in srgb, var(--ink) 6%, transparent)); }
+.vx-folder.is-on { background: var(--bg-selected); font-weight: 700; box-shadow: inset 3px 0 0 var(--folder, var(--accent)); }
+.vx-folder-act { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: none; gap: 0; background: var(--surface); border-radius: 6px; }
+.vx-folder-row:hover .vx-folder-act { display: inline-flex; }
+.vx-folder-row:hover .vx-folder .vx-num { visibility: hidden; }
+.vx-aikey-step .vx-btn { align-self: flex-start; }
+.vx-folders-empty { display: flex; flex-direction: column; gap: 8px; padding: 10px 6px 4px; }
+.vx-folders-empty p, .vx-folders-tip { margin: 8px 6px 0; }
+.vx-folder-title { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.vx-folder-title svg { width: 22px; height: 22px; color: var(--folder); }
+.vx-folder-title .vx-faint { font-size: 13px; }
+.vx-media-folder { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-muted); }
+.vx-media-folder svg { width: 13px; height: 13px; color: var(--folder); }
+.vx-media-card[draggable="true"] { cursor: grab; }
+.vx-folder-colors { display: flex; gap: 10px; flex-wrap: wrap; }
+.vx-folder-colors button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
+.vx-folder-colors button.is-on { border-color: var(--ink); }
+@media (max-width: 900px) { .vx-media-layout { grid-template-columns: 1fr; } .vx-folders { position: static; } }

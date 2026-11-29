@@ -223,6 +223,9 @@ fi
 # Assistente pelo ChatGPT/Claude: o MCP precisa do endereço público (link do QR) e das leituras do QR.
 grep -q '^MEDIA_PUBLIC_URL=' /etc/vertice/alertas.env || echo "MEDIA_PUBLIC_URL=https://$DOMINIO" >> /etc/vertice/alertas.env
 grep -q '^QR_STATS_DIR=' /etc/vertice/alertas.env || echo "QR_STATS_DIR=/var/lib/vertice/midias/.qr" >> /etc/vertice/alertas.env
+# Chaves de IA criadas no painel (o servidor de mídias grava, a Vera no WhatsApp lê; mesmo grupo vertice).
+grep -q '^AI_KEYS_DIR=' /etc/vertice/midias.env || echo "AI_KEYS_DIR=/var/lib/vertice/midias/.ia" >> /etc/vertice/midias.env
+grep -q '^AI_KEYS_DIR=' /etc/vertice/alertas.env || echo "AI_KEYS_DIR=/var/lib/vertice/midias/.ia" >> /etc/vertice/alertas.env
 grep -q '^MCP_PORT=' /etc/vertice/alertas.env || echo "MCP_PORT=8789" >> /etc/vertice/alertas.env
 # Vera no WhatsApp: segredo do envio interno de mídias (igual nos dois serviços), endereço secreto do
 # webhook e a chave da IA (a mesma do servidor de mídias).

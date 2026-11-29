@@ -240,6 +240,19 @@ export function createDemoBackend() {
     mediaServerUrl: 'https://midias.vettasistemas.com.br',
     /** Assistente na demonstração: entende alguns pedidos por palavras-chave (sem chave de IA). */
     aiAgent: (cid, payload) => demoAgent(payload),
+    /** Chave da IA na demonstração: guarda só o final, sem testar de verdade. */
+    async aiKey(cid, method = 'GET', body = null) {
+      await new Promise((r) => setTimeout(r, 700));
+      const k = `demo-ia-${cid}`;
+      if (method === 'PUT') {
+        if (!/^[A-Za-z0-9_-]{30,80}$/.test(body?.key || '')) throw new Error('Essa não parece uma chave do Gemini. Copie a chave inteira (começa com AIza).');
+        sessionStorage.setItem(k, body.key.slice(-4));
+        return { ok: true, source: cid === '_vetta' ? 'vetta' : 'empresa', last4: body.key.slice(-4) };
+      }
+      if (method === 'DELETE') { sessionStorage.removeItem(k); return { ok: true, source: 'vetta' }; }
+      const own = sessionStorage.getItem(k);
+      return own ? { source: cid === '_vetta' ? 'vetta' : 'empresa', last4: own, provider: 'gemini' } : { source: cid === '_vetta' ? null : 'vetta', last4: '', provider: 'gemini' };
+    },
     async qrStats() { await new Promise((r) => setTimeout(r, 300)); return demoQrStats(); },
     async audienceEstimate(cid, input) { await new Promise((r) => setTimeout(r, 900)); return demoAudience(input); },
     /** IA na demonstração: três sugestões fixas, montadas com o que foi digitado. */

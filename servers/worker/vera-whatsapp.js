@@ -13,6 +13,8 @@
 // GEMINI_API_KEY (ou ANTHROPIC_API_KEY; veja llm.js), AGENT_DAILY_LIMIT, MEDIA_INTERNAL_URL (http://127.0.0.1:8787),
 // INTERNAL_TOKEN (o mesmo do servidor de mídias), PANEL_URL e as do provedor (whatsapp.js).
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   agentToolsFor, toolSpec, agentTool, isAgentAction, agentDenied, normalizeAgentSettings, runAgentRead, planAgentAction,
@@ -87,9 +89,21 @@ export async function veraTurn({ messages, system, tools, ctx, settings, callMod
   return { replies, messages: h, pending: null };
 }
 
+/**
+ * Variáveis de IA da empresa: a chave criada no painel (da empresa ou da Vetta, guardada pelo servidor
+ * de mídias em AI_KEYS_DIR) vale por cima do .env.
+ */
+export function aiEnvFor(env, cid) {
+  const dir = env.AI_KEYS_DIR;
+  const read = (n) => { try { return dir ? JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), 'utf8')) : null; } catch { return null; } };
+  const k = (cid && read(cid)?.key && read(cid)) || (read('_vetta')?.key && read('_vetta'));
+  if (!k) return env;
+  return { ...env, AI_PROVIDER: 'gemini', GEMINI_API_KEY: k.key, ...(k.model ? { GEMINI_MODEL: k.model, GEMINI_FAST_MODEL: k.model } : {}) };
+}
+
 /** Chamada à IA configurada (Gemini gratuito ou Anthropic; veja llm.js). */
 function llm(env, doFetch = fetch) {
-  return ({ system, tools, messages, fast = false, max = 1200 }) => callLLM({ env, doFetch, system, tools, messages, fast, max });
+  return ({ system, tools, messages, fast = false, max = 1200, cid = null }) => callLLM({ env: aiEnvFor(env, cid), doFetch, system, tools, messages, fast, max });
 }
 
 /** Nome curto da mídia (a IA olha a imagem e a legenda). */
@@ -115,8 +129,8 @@ export function startVeraWhatsapp({ db, FieldValue, log = console.log, env = pro
   const TZ = env.TZ_LOJAS || 'America/Recife';
   const DAILY = Number(env.AGENT_DAILY_LIMIT || 300);
   const panel = String(env.PANEL_URL || '').replace(/\/$/, '');
-  if (!SECRET || !env.WHATSAPP_PROVIDER || !llmConfig(env)) {
-    log(`Vera no WhatsApp: desligada (falta ${[!SECRET && 'VERA_WA_SECRET', !env.WHATSAPP_PROVIDER && 'WHATSAPP_PROVIDER', !llmConfig(env) && 'GEMINI_API_KEY'].filter(Boolean).join(', ')}).`);
+  if (!SECRET || !env.WHATSAPP_PROVIDER) {
+    log(`Vera no WhatsApp: desligada (falta ${[!SECRET && 'VERA_WA_SECRET', !env.WHATSAPP_PROVIDER && 'WHATSAPP_PROVIDER'].filter(Boolean).join(', ')}).`);
     return null;
   }
   const store = adminStore(db);
@@ -176,11 +190,15 @@ export function startVeraWhatsapp({ db, FieldValue, log = console.log, env = pro
     const dims = kind === 'image' ? imageSize(got.buf) : { width: null, height: null };
     const b64 = kind === 'image' && got.buf.length <= VISION_MAX && mime !== 'image/gif' ? got.buf.toString('base64') : null;
     const when = new Date().toLocaleString('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    const name = await nameMedia(callModel, env, { kind, b64, mime, caption, when });
+    const name = await nameMedia((a) => callModel({ ...a, cid }), env, { kind, b64, mime, caption, when });
+    // Tudo o que chega pelo WhatsApp fica na pasta "Recebidas pelo WhatsApp" (cria na primeira vez).
+    const WA_FOLDER = 'Recebidas pelo WhatsApp';
+    let folderId = (await store.getCol(`companies/${cid}/mediaFolders`)).find((f) => f.name === WA_FOLDER)?.id || null;
+    if (!folderId) folderId = await store.add(`companies/${cid}/mediaFolders`, { name: WA_FOLDER, color: '#22c55e', order: 99, createdAt: FieldValue.serverTimestamp() }).catch(() => null);
     await store.batch([
       { op: 'set', path: `companies/${cid}/media/${id}`, data: {
         name, type: kind, url, thumbUrl: kind === 'image' ? url : null, ext, sizeBytes: got.buf.length, storagePath, thumbPath: null,
-        width: dims.width, height: dims.height, durationSec: null, source: 'whatsapp', createdAt: FieldValue.serverTimestamp(), createdBy: actor,
+        width: dims.width, height: dims.height, durationSec: null, source: 'whatsapp', ...(folderId ? { folderId } : {}), createdAt: FieldValue.serverTimestamp(), createdBy: actor,
       } },
       { op: 'update', path: `companies/${cid}`, data: { storageUsedBytes: FieldValue.increment(got.buf.length) } },
     ]);
@@ -290,7 +308,8 @@ export function startVeraWhatsapp({ db, FieldValue, log = console.log, env = pro
     const tools = agentToolsFor(role, settings).filter((t) => !OFF_TOOLS.has(t.name)).map(toolSpec);
     let r;
     try {
-      r = await veraTurn({ messages: history, system, tools, ctx, settings, callModel });
+      if (!llmConfig(aiEnvFor(env, cid))) return reply(phone, 'A Vera precisa de uma chave de IA. Um administrador cria a chave grátis em Empresa › Assistente de IA, no painel.');
+      r = await veraTurn({ messages: history, system, tools, ctx, settings, callModel: (a) => callModel({ ...a, cid }) });
     } catch (e) {
       log('vera-wa-erro', cid, e.message);
       await save({ cid, pending: null, messages: trimSession(history) });
