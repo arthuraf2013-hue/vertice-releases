@@ -1,6 +1,6 @@
 {
   "name": "@vertice/installer",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "private": true,
   "description": "Vértice Servidor: instala e atualiza o servidor do Vértice em VPS Linux (SSH) e Windows Server",
   "main": "dist-electron/main.cjs",
