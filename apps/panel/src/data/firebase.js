@@ -379,6 +379,21 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return res.json();
     },
 
+    /**
+     * Chave da IA criada no painel (Gemini grátis): get = de onde vem e o final; put testa e guarda;
+     * del apaga. companyId "_vetta" = chave geral da Vetta (só o master).
+     */
+    async aiKey(companyId, method = 'GET', body = null) {
+      if (!mediaBase) throw new Error('A chave da IA fica no servidor do Vértice, que ainda não está configurado neste painel.');
+      const res = await mfetch(`${mediaBase}/v1/ai/${companyId}/chave`, {
+        method,
+        headers: { Authorization: `Bearer ${await idToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+
     /** Textos de peça com IA (servidor de mídias; a chave fica lá). */
     async aiText(companyId, input) {
       if (!mediaBase) throw new Error('A IA precisa do servidor de mídias configurado.');

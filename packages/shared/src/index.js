@@ -36,3 +36,4 @@ export * from './studioPerfil.js';
 export * from './planos.js';
 export * from './veraWhatsapp.js';
 export * from './llm.js';
+export * from './pastas.js';

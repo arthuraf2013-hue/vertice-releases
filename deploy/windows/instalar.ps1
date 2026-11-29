@@ -233,6 +233,9 @@ $chave = ($CFG + '\conta-de-servico.json').Replace('\', '/')
 DefinirEnv $alertasEnv 'GOOGLE_APPLICATION_CREDENTIALS' $chave
 DefinirEnv $alertasEnv 'MEDIA_PUBLIC_URL' "https://$Dominio" -SoSeFaltar
 DefinirEnv $alertasEnv 'QR_STATS_DIR' "$dados/.qr" -SoSeFaltar
+# Chaves de IA criadas no painel (o servidor de mídias grava, a Vera no WhatsApp lê).
+DefinirEnv $midiasEnv 'AI_KEYS_DIR' "$dados/.ia" -SoSeFaltar
+DefinirEnv $alertasEnv 'AI_KEYS_DIR' "$dados/.ia" -SoSeFaltar
 DefinirEnv $alertasEnv 'MCP_PORT' '8789' -SoSeFaltar
 # Vera no WhatsApp: segredo do envio interno de mídias (igual nos dois serviços), endereço secreto do
 # webhook e a chave da IA (a mesma do servidor de mídias).

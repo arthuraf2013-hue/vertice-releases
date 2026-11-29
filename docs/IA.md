@@ -23,3 +23,20 @@ No Vértice Servidor (.exe), a chave vai em Configuração › IA › Chave do G
 ## Cuidados da camada gratuita
 - O limite por minuto e por dia é por projeto do Google. Muitos clientes usando a Vera ao mesmo tempo podem bater nele; aí basta ligar o faturamento no AI Studio, que a mesma chave passa para os limites pagos.
 - Na camada gratuita o Google pode usar o que é enviado para melhorar os produtos dele. Na camada paga, não.
+
+## Chave criada no painel (como no GerenciaAI)
+- **Empresa › Assistente de IA › Chave da IA (Gemini, grátis)**, para administradores:
+  - "Abrir o Google AI Studio" leva à página oficial (aistudio.google.com/apikey), onde a pessoa cria a chave;
+  - ela cola a chave no painel e clica em "Testar e salvar";
+  - o servidor de mídias testa a chave no Gemini antes de guardar.
+- **Console da Vetta › Configurações › Chave geral da IA**, só para o master: vale para as empresas que não criaram a própria chave.
+- Onde a chave fica:
+  - num arquivo do servidor por empresa, em `AI_KEYS_DIR` (padrão: pasta das mídias + `/.ia`, com permissão só do serviço);
+  - nunca no Firestore nem no painel;
+  - a Vera no WhatsApp lê do mesmo lugar.
+- Rotas do servidor de mídias:
+  - `GET /v1/ai/{empresa}/chave` diz de onde vem a chave (empresa, Vetta ou servidor) e mostra os 4 últimos caracteres;
+  - `PUT` testa a chave e guarda;
+  - `DELETE` apaga a chave;
+  - `{empresa}` = `_vetta` é a chave geral.
+- Ordem de uso: chave da empresa > chave da Vetta > `.env` do servidor.

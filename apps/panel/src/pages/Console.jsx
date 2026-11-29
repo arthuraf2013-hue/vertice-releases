@@ -26,6 +26,7 @@ import { ConsoleServers } from './ConsoleServers.jsx';
 import { ConsoleAudience } from './ConsoleAudience.jsx';
 import { ConsoleSalesKit } from './ConsoleSalesKit.jsx';
 import { ConsoleTeam, ConsolePlans } from './ConsoleTeam.jsx';
+import { AiKeyCard } from '../ui/AiKeyCard.jsx';
 import { ConsoleResellers, ResellerConsole } from './ConsoleReseller.jsx';
 import { phoneLabel } from '@vertice/shared';
 import { PlanPicker, planFormFrom, planFormPatch } from '../ui/PlanPicker.jsx';
@@ -368,7 +369,7 @@ function SettingsModal({ settings, onClose }) {
     } catch (e) { toast(e.message, 'offline'); setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Configurações da plataforma" icon="edit" width={560}
+    <Modal open onClose={onClose} title="Configurações da plataforma" icon="edit" width={720}
       footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} onClick={save}>Salvar</Button></>}>
       <div className="vx-form">
         <Toggle label="Cadastro aberto com teste grátis" help="Desligado, só entra quem a Vetta cadastrar (ou quem for convidado por um cliente)." checked={f.signupOpen} onChange={(v) => setF({ ...f, signupOpen: v })} />
@@ -385,6 +386,7 @@ function SettingsModal({ settings, onClose }) {
           <Input label="WhatsApp comercial" value={f.supportWhatsApp} onChange={(e) => setF({ ...f, supportWhatsApp: e.target.value })} placeholder="5581999990000" help="Com DDI. Aparece no painel dos clientes." />
           <Input label="E-mail de contato" value={f.supportEmail} onChange={(e) => setF({ ...f, supportEmail: e.target.value })} />
         </div>
+        <AiKeyCard scope="_vetta" title="Chave geral da IA (Gemini, grátis)" help="Vale para as empresas que não criaram a própria chave. Cada empresa pode criar a dela em Empresa › Assistente de IA." />
         <Input label="WhatsApp da Vera" value={f.veraWhatsApp} onChange={(e) => setF({ ...f, veraWhatsApp: e.target.value })} placeholder="5581999990000"
           help="O número conectado ao provedor (Evolution, Z-API ou uazapi). Os clientes mandam mensagem para ele e ligam o próprio WhatsApp em Meu perfil." />
         <div className="vx-callout">
