@@ -7,7 +7,7 @@ import {
   formatMoney as fmtMoney, ROLE_LABEL, VETTA_ROLES, DEFAULT_CANCEL_AFTER_DAYS, DEFAULT_INVOICE_DAYS_BEFORE, INVOICE_KIND_LABEL,
 } from '@vertice/shared';
 import { useSession } from '../session.jsx';
-import { useCol } from '../data/hooks.js';
+import { useCol, useDoc } from '../data/hooks.js';
 import { api } from '../data/api.js';
 import {
   PageHeader, Button, Table, Input, Select, Loading, Modal, useToast, useConfirm, Toggle, Tabs, Segmented,
@@ -26,6 +26,8 @@ import { ConsoleServers } from './ConsoleServers.jsx';
 import { ConsoleAudience } from './ConsoleAudience.jsx';
 import { ConsoleSalesKit } from './ConsoleSalesKit.jsx';
 import { ConsoleTeam, ConsolePlans } from './ConsoleTeam.jsx';
+import { ConsoleResellers, ResellerConsole } from './ConsoleReseller.jsx';
+import { phoneLabel } from '@vertice/shared';
 import { PlanPicker, planFormFrom, planFormPatch } from '../ui/PlanPicker.jsx';
 
 const DAY = 86400000;
@@ -43,6 +45,7 @@ const TABS = [
   { id: 'clientes', need: 'clients', label: 'Clientes', title: 'Clientes', subtitle: 'Planos, mensalidades, vencimentos e situação de cada empresa.' },
   { id: 'equipe', need: 'staff', label: 'Equipe', title: 'Equipe da Vetta', subtitle: 'Quem acessa o console, o papel de cada um e quanto cada um vendeu.' },
   { id: 'planos', need: 'catalog', label: 'Planos', title: 'Planos', subtitle: 'O catálogo que o comercial usa ao cadastrar e mudar clientes.' },
+  { id: 'revendas', need: 'resellers', label: 'Revendas', title: 'Revendas', subtitle: 'Parceiros que revendem o Vértice: licenças, clientes de cada um e o acesso de revenda.' },
   { id: 'licencas', need: 'sales', label: 'Licenças', title: 'Licenças', subtitle: 'Telas contratadas, em uso e livres em cada cliente.' },
   { id: 'mrr', need: 'finance', label: 'MRR e movimentações', title: 'MRR e movimentações', subtitle: 'Como a receita recorrente mudou, dia a dia, e por quê.' },
   { id: 'venda', need: 'sales', label: 'Kit de venda', title: 'Kit de venda', subtitle: 'Argumentos, perguntas e demonstração por ramo, com o que já vem pronto no painel do cliente.' },
@@ -51,7 +54,13 @@ const TABS = [
   { id: 'loja', need: 'store', label: 'Loja', title: 'Loja', subtitle: 'Itens à venda no painel dos clientes e os pedidos.' },
 ];
 
+/** A revenda tem o próprio console (só os clientes dela); a equipe da Vetta, o completo. */
 export function Console() {
+  const { vettaRole } = useSession();
+  return vettaRole === 'revenda' ? <ResellerConsole /> : <VettaConsole />;
+}
+
+function VettaConsole() {
   const { settings, vettaCan, vettaRole } = useSession();
   const { tab: param } = useParams();
   const nav = useNavigate();
@@ -88,6 +97,7 @@ export function Console() {
       {tab.id === 'venda' && <ConsoleSalesKit />}
       {tab.id === 'equipe' && <ConsoleTeam d={d} />}
       {tab.id === 'planos' && <ConsolePlans d={d} />}
+      {tab.id === 'revendas' && <ConsoleResellers d={d} />}
       {openRow && <ClientModal company={openRow} d={d} onClose={() => setOpen(null)} settings={settings} onInvoice={() => setInvoicing(openRow.id)} />}
       {payRow && <PaymentModal company={payRow} onClose={() => setPaying(null)} onDone={() => setPaying(null)} />}
       {invoicing && d && <NewInvoiceModal d={d} cid={invoicing} onClose={() => setInvoicing(null)} />}
@@ -276,7 +286,7 @@ function PaymentModal({ company: c, onClose, onDone }) {
   );
 }
 
-function NewClientModal({ onClose, onCreated, settings }) {
+export function NewClientModal({ onClose, onCreated, settings, reseller = null }) {
   const toast = useToast();
   const { user, vettaDoc } = useSession();
   const trialDays = settings.trialDays || DEFAULT_TRIAL_DAYS;
@@ -285,7 +295,10 @@ function NewClientModal({ onClose, onCreated, settings }) {
   const [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const email = f.ownerEmail.trim().toLowerCase();
-  const ok = f.name.trim().length > 1 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+  const screensWanted = planFormPatch(pf).screenLimit;
+  const overLicenses = reseller && reseller.free != null && screensWanted > reseller.free;
+  const ok = f.name.trim().length > 1 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !overLicenses;
+  const by = reseller ? reseller.name : (vettaDoc?.name ? `${vettaDoc.name}, Vetta Sistemas` : 'Vetta Sistemas');
   const save = async () => {
     setBusy(true);
     try {
@@ -297,17 +310,17 @@ function NewClientModal({ onClose, onCreated, settings }) {
         { op: 'set', path: `companies/${id}`, data: {
           name: f.name.trim(), city: f.city.trim(), phone: f.phone.trim(), ownerUid: null, ownerEmail: email,
           ...planFormPatch(pf), storageUsedBytes: 0, screenSeq: 0, screenCount: 0,
-          soldBy: { uid: user.uid, name: vettaDoc?.name || user.email },
-          graceDays: settings.graceDays ?? DEFAULT_GRACE_DAYS, source: 'vetta', createdAt: api.NOW, ...lic,
+          soldBy: { uid: user.uid, name: vettaDoc?.name || user.email }, ...(reseller ? { resellerId: user.uid } : {}),
+          graceDays: settings.graceDays ?? DEFAULT_GRACE_DAYS, source: reseller ? 'revenda' : 'vetta', createdAt: api.NOW, ...lic,
         } },
-        { op: 'set', path: `invites/${email}`, data: { companyId: id, companyName: f.name.trim(), role: 'owner', invitedAt: api.NOW, invitedBy: vettaDoc?.name ? `${vettaDoc.name}, Vetta Sistemas` : 'Vetta Sistemas' } },
+        { op: 'set', path: `invites/${email}`, data: { companyId: id, companyName: f.name.trim(), role: 'owner', invitedAt: api.NOW, invitedBy: by } },
       ]);
       toast('Cliente criado. O dono entra criando a conta com o e-mail informado.');
       onCreated(id);
     } catch (e) { toast(e.message, 'offline'); setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Novo cliente" subtitle="Cria a empresa ligada à Vetta (e a você, como vendedor) e convida o dono. Ele entra no painel criando a conta com este e-mail." icon="plus" width={760}
+    <Modal open onClose={onClose} title="Novo cliente" subtitle={reseller ? 'Cria a empresa ligada à sua revenda e convida o dono. Ele entra no painel criando a conta com este e-mail.' : 'Cria a empresa ligada à Vetta (e a você, como vendedor) e convida o dono. Ele entra no painel criando a conta com este e-mail.'} icon="plus" width={760}
       footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!ok} onClick={save}>Criar cliente</Button></>}>
       <div className="vx-form">
         <div className="vx-form-row">
@@ -321,6 +334,7 @@ function NewClientModal({ onClose, onCreated, settings }) {
         <Field2 label="Plano">
           <PlanPicker value={pf} onChange={setPf} settings={settings} />
         </Field2>
+        {reseller && <p className={`vx-help ${overLicenses ? 'vx-text-danger' : ''}`}>{overLicenses ? `Faltam licenças: este plano usa ${screensWanted} telas e sua revenda tem ${reseller.free} livres. Peça mais licenças à Vetta.` : `Usa ${screensWanted} das ${reseller.free} licenças livres da revenda.`}</p>}
         <Segmented label="Começa" value={f.start} onChange={(v) => set({ start: v })} options={[{ value: 'trial', label: `Teste de ${trialDays} dias` }, { value: 'active', label: 'Já contratado' }]} />
         {f.start === 'active' && <Input label="Pago até" type="date" value={f.paidUntil} onChange={(e) => set({ paidUntil: e.target.value })} />}
       </div>
@@ -335,7 +349,9 @@ function SettingsModal({ settings, onClose }) {
     supportWhatsApp: settings.supportWhatsApp || '', supportEmail: settings.supportEmail || '',
     autoInvoice: settings.autoInvoice !== false, invoiceDaysBefore: String(settings.invoiceDaysBefore ?? DEFAULT_INVOICE_DAYS_BEFORE),
     cancelAfterDays: String(settings.cancelAfterDays ?? DEFAULT_CANCEL_AFTER_DAYS),
+    veraWhatsApp: settings.veraWhatsApp || '',
   });
+  const wa = useDoc('platformConfig/veraWhatsapp');
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
@@ -345,6 +361,7 @@ function SettingsModal({ settings, onClose }) {
         supportWhatsApp: f.supportWhatsApp.replace(/\D/g, ''), supportEmail: f.supportEmail.trim(),
         autoInvoice: f.autoInvoice, invoiceDaysBefore: Math.max(1, Math.min(30, Number(f.invoiceDaysBefore) || DEFAULT_INVOICE_DAYS_BEFORE)),
         cancelAfterDays: Math.max(0, Math.min(365, Number(f.cancelAfterDays) || 0)),
+        veraWhatsApp: f.veraWhatsApp.replace(/\D/g, ''),
       }, true);
       toast('Configurações salvas.');
       onClose();
@@ -367,6 +384,18 @@ function SettingsModal({ settings, onClose }) {
         <div className="vx-form-row">
           <Input label="WhatsApp comercial" value={f.supportWhatsApp} onChange={(e) => setF({ ...f, supportWhatsApp: e.target.value })} placeholder="5581999990000" help="Com DDI. Aparece no painel dos clientes." />
           <Input label="E-mail de contato" value={f.supportEmail} onChange={(e) => setF({ ...f, supportEmail: e.target.value })} />
+        </div>
+        <Input label="WhatsApp da Vera" value={f.veraWhatsApp} onChange={(e) => setF({ ...f, veraWhatsApp: e.target.value })} placeholder="5581999990000"
+          help="O número conectado ao provedor (Evolution, Z-API ou uazapi). Os clientes mandam mensagem para ele e ligam o próprio WhatsApp em Meu perfil." />
+        <div className="vx-callout">
+          <Icon name="info" />
+          <div>
+            <b>Webhook do provedor</b>
+            {wa?.webhookPath
+              ? <p>Cadastre no provedor, evento de mensagens recebidas: <code>https://{'{domínio do servidor}'}{wa.webhookPath}</code>{wa.provider ? ` (provedor: ${wa.provider})` : ''}.{wa.lastInboundAt ? ' Já recebeu mensagens.' : ' Ainda não recebeu nenhuma mensagem.'}</p>
+              : <p>O servidor ainda não ligou a Vera no WhatsApp. Ela liga quando o alertas.env tem WHATSAPP_PROVIDER, ANTHROPIC_API_KEY e VERA_WA_SECRET (o instalador gera o segredo).</p>}
+            {f.veraWhatsApp && <p>Número para os clientes: {phoneLabel(f.veraWhatsApp)}</p>}
+          </div>
         </div>
       </div>
     </Modal>

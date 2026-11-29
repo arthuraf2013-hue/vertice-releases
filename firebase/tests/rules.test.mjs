@@ -354,6 +354,65 @@ test('equipe da Vetta: adm convida, comercial define plano mas não mexe na plat
   await assertSucceeds(deleteDoc(doc(adm, 'platformAdmins/ana')));
 });
 
+test('master, adm e revenda: o adm não é master e a revenda só vê os clientes dela', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore();
+    await setDoc(doc(d, 'platformAdmins/vetta'), { name: 'Arthur' });
+    await setDoc(doc(d, 'platformAdmins/bia'), { name: 'Bia', role: 'adm' });
+    await setDoc(doc(d, 'platformAdmins/rev'), { name: 'Revenda Norte', role: 'revenda', licenses: 100 });
+    await setDoc(doc(d, 'platformAdmins/rev2'), { name: 'Revenda Sul', role: 'revenda' });
+    await setDoc(doc(d, 'companies/cr1'), { name: 'Cliente da revenda', resellerId: 'rev', plan: 'start', screenLimit: 3 });
+  });
+  const master = as('vetta', { email: 'arthur@vetta.com' });
+  const bia = as('bia', { email: 'bia@vetta.com' });
+  const rev = as('rev', { email: 'rev@x.com' });
+  // Adm: catálogo de planos sim; configurações, servidores e outros adm não.
+  await assertSucceeds(setDoc(doc(bia, 'platform/settings'), { plans: { start: { price: 79 } } }, { merge: true }));
+  await assertFails(setDoc(doc(bia, 'platform/settings'), { trialDays: 30 }, { merge: true }));
+  await assertFails(getDocs(collection(bia, 'platformServers')));
+  await assertFails(setDoc(doc(bia, 'platformInvites/x@vetta.com'), { role: 'adm', name: 'X' }));
+  await assertSucceeds(setDoc(doc(bia, 'platformInvites/r@x.com'), { role: 'revenda', name: 'Revenda Leste', licenses: 50 }));
+  await assertFails(updateDoc(doc(bia, 'platformAdmins/vetta'), { role: 'comercial' }));
+  await assertSucceeds(updateDoc(doc(bia, 'platformAdmins/rev2'), { licenses: 40 }));
+  // Master: configurações e promove a adm; ninguém vira master.
+  await assertSucceeds(setDoc(doc(master, 'platform/settings'), { trialDays: 30 }, { merge: true }));
+  await assertSucceeds(updateDoc(doc(master, 'platformAdmins/rev2'), { role: 'adm' }));
+  await assertFails(updateDoc(doc(master, 'platformAdmins/bia'), { role: 'master' }));
+  // Revenda: só os clientes dela, com o plano; nada da Vetta.
+  await assertSucceeds(getDoc(doc(rev, 'companies/cr1')));
+  await assertFails(getDoc(doc(rev, 'companies', CID)));
+  await assertSucceeds(getDocs(query(collection(rev, 'companies'), where('resellerId', '==', 'rev'))));
+  await assertFails(getDocs(collection(rev, 'companies')));
+  await assertSucceeds(updateDoc(doc(rev, 'companies/cr1'), { plan: 'pro', screenLimit: 15, monthlyPrice: 199 }));
+  await assertFails(updateDoc(doc(rev, 'companies/cr1'), { resellerId: 'rev2' }));
+  await assertFails(updateDoc(doc(rev, 'companies', CID), { plan: 'pro' }));
+  const b = writeBatch(rev);
+  b.set(doc(rev, 'companies/cr2'), { name: 'Novo', resellerId: 'rev', soldBy: { uid: 'rev', name: 'Revenda Norte' }, plan: 'start' });
+  b.set(doc(rev, 'invites/dono@cr2.com'), { companyId: 'cr2', companyName: 'Novo', role: 'owner' });
+  await assertSucceeds(b.commit());
+  await assertFails(setDoc(doc(rev, 'companies/cr3'), { name: 'Sem revenda', plan: 'start' }));
+  await assertFails(setDoc(doc(rev, 'invites/dono@x.com'), { companyId: CID, companyName: 'X', role: 'owner' }));
+  await assertFails(getDocs(collection(rev, 'platformAdmins')));
+  await assertFails(setDoc(doc(rev, 'platform/settings'), { plans: {} }, { merge: true }));
+});
+
+test('Vera no WhatsApp: código para ligar o número e liga/desliga pela própria pessoa', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'companies', CID, 'members', 'editor'), { whatsapp: { phone: '5581999990000', enabled: true, linkedAt: 1 } }));
+  const ed = as('editor');
+  const exp = Timestamp.fromMillis(Date.now() + 15 * 60_000);
+  await assertSucceeds(setDoc(doc(ed, 'veraLinkCodes/123456'), { uid: 'editor', cid: CID, name: 'Ed', createdAt: serverTimestamp(), expiresAt: exp }));
+  await assertFails(setDoc(doc(ed, 'veraLinkCodes/654321'), { uid: 'owner', cid: CID, name: 'Ed', createdAt: serverTimestamp(), expiresAt: exp }));
+  await assertFails(setDoc(doc(ed, 'veraLinkCodes/111111'), { uid: 'editor', cid: CID, name: 'Ed', createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 3 * 3600_000) }));
+  await assertFails(getDoc(doc(as('owner'), 'veraLinkCodes/123456')));
+  await assertSucceeds(getDoc(doc(ed, 'veraLinkCodes/123456')));
+  await assertFails(getDoc(doc(ed, 'veraPhones/5581999990000')));
+  await assertSucceeds(updateDoc(doc(ed, 'companies', CID, 'members', 'editor'), { whatsapp: { phone: '5581999990000', enabled: false, linkedAt: 1 } }));
+  await assertFails(updateDoc(doc(ed, 'companies', CID, 'members', 'editor'), { whatsapp: { phone: '5581000000000', enabled: true, linkedAt: 1 } }));
+  await assertFails(updateDoc(doc(ed, 'companies', CID, 'members', 'editor'), { role: 'admin' }));
+});
+
 test('console da Vetta: vê e administra clientes; cliente não se promove', async () => {
   await seedCompany();
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'platformAdmins/vetta'), { name: 'Arthur' }));

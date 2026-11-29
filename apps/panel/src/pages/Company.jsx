@@ -242,7 +242,7 @@ function Integrations() {
 }
 
 function Plan() {
-  const { company, base, license, settings, can, vettaCan } = useSession();
+  const { company, base, license, settings, can, vettaCan, vettaRole, user } = useSession();
   const payments = useCol(can('admin') ? `${base}/payments` : null, { orderBy: ['paidAt', 'desc'], limit: 12 });
   const plan = findPlan(settings, company.plan);
   const quota = (company.storageQuotaMB || plan.storageMB) * 1024 * 1024;
@@ -281,7 +281,7 @@ function Plan() {
           ]} />
         )}
       </Card>
-      {vettaCan('setPlan') && <PlanAdmin key={company.id} />}
+      {(vettaCan('clients') || (vettaRole === 'revenda' && company.resellerId === user?.uid)) && <PlanAdmin key={company.id} />}
       <Card title="Planos" icon="building" iconTone="neutral">
         <div className="vx-plans">
           {platformPlans(settings).filter((p) => p.active || p.id === company.plan).map((p) => (

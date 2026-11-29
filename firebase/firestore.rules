@@ -24,13 +24,20 @@ service cloud.firestore {
     function changesOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     // ---------- Vetta Sistemas (console interno) ----------
-    // Quem tem platformAdmins/{uid} é da Vetta. role 'adm' (ou sem role, documentos antigos) faz tudo;
-    // role 'comercial' cria clientes e define o plano de cada um. O primeiro adm é criado à mão no console
-    // do Firebase; os outros entram por convite (platformInvites/{email}).
-    function isVetta() { return signedIn() && exists(/databases/$(database)/documents/platformAdmins/$(uid())); }
-    function isVettaAdm() {
-      return isVetta() && get(/databases/$(database)/documents/platformAdmins/$(uid())).data.get('role', 'adm') == 'adm';
-    }
+    // Quem tem platformAdmins/{uid} é da Vetta. Papéis (role):
+    //  - master (ou sem role: o documento do Arthur, criado à mão): tudo, inclusive configurações da
+    //    plataforma, servidores e os outros administradores;
+    //  - adm: clientes, planos, catálogo, financeiro e revendas; convida comercial e revenda;
+    //  - comercial: cria clientes e define o plano de cada um;
+    //  - revenda: só os clientes dela (companies.resellerId == uid), como um adm deles.
+    // Os outros entram por convite (platformInvites/{email}).
+    function vettaDocPath() { return /databases/$(database)/documents/platformAdmins/$(uid()); }
+    function isVettaAny() { return signedIn() && exists(vettaDocPath()); }
+    function vettaRole() { return get(vettaDocPath()).data.get('role', 'master'); }
+    function isVetta() { return isVettaAny() && vettaRole() != 'revenda'; }
+    function isVettaAdm() { return isVettaAny() && vettaRole() in ['master', 'adm']; }
+    function isVettaMaster() { return isVettaAny() && vettaRole() == 'master'; }
+    function isReseller() { return isVettaAny() && vettaRole() == 'revenda'; }
     function settingsPath() { return /databases/$(database)/documents/platform/settings; }
 
     // ---------- Licença (mesma conta de packages/shared/src/license.js) ----------
@@ -49,41 +56,67 @@ service cloud.firestore {
     // Configurações gerais (cadastro aberto, dias de teste, contato). Leitura pública: a tela de cadastro usa.
     match /platform/{docId} {
       allow get: if true;
-      allow write: if isVettaAdm();
+      // Configurações só o master; o adm mexe só no catálogo de planos.
+      allow write: if isVettaMaster()
+        || (isVettaAdm() && docId == 'settings' && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['plans']));
     }
     // Servidores do Vértice (VPS e Windows Server): cada agente de atualização se apresenta aqui pelo
     // Admin SDK; a Vetta vê todos e manda comandos ("Atualizar agora", "Reiniciar").
     match /platformServers/{sid} {
-      allow read: if isVettaAdm();
-      allow update: if isVettaAdm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['command'])
+      allow read: if isVettaMaster();
+      allow update: if isVettaMaster() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['command'])
         && request.resource.data.command is map && request.resource.data.command.type in ['update', 'check', 'restart', 'config'];
-      allow delete: if isVettaAdm();
+      allow delete: if isVettaMaster();
       allow create: if false;
     }
     // Regras de atualização dos servidores (janela, pausa, versão fixa, ajustes sem segredo). Só a Vetta.
     match /platformConfig/{docId} {
-      allow read, write: if isVettaAdm();
+      allow read, write: if isVettaMaster();
     }
     match /platformAdmins/{adminUid} {
       allow get: if signedIn() && (uid() == adminUid || isVetta());
       allow list: if isVetta();
+      // Papel de outra pessoa da equipe (revenda nunca é master; adm só cuida de comercial e revenda).
       // Quem foi convidado cria o próprio acesso com o papel do convite.
       allow create: if signedIn() && uid() == adminUid
         && exists(/databases/$(database)/documents/platformInvites/$(authEmail()))
-        && request.resource.data.keys().hasOnly(['role', 'name', 'email', 'invitedBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['role', 'name', 'email', 'invitedBy', 'createdAt', 'licenses'])
+        && request.resource.data.get('licenses', 0) == get(/databases/$(database)/documents/platformInvites/$(authEmail())).data.get('licenses', 0)
         && request.resource.data.role == get(/databases/$(database)/documents/platformInvites/$(authEmail())).data.role
         && request.resource.data.email == authEmail();
-      // O adm muda o papel ou tira o acesso dos outros (nunca o próprio, para não ficar sem adm).
-      allow update: if isVettaAdm() && adminUid != uid() && changesOnly(['role', 'name'])
-        && request.resource.data.role in ['adm', 'comercial'];
-      allow delete: if isVettaAdm() && adminUid != uid();
+      // O master muda o papel ou tira o acesso de qualquer outro; o adm só de comercial e revenda.
+      // Ninguém mexe no próprio acesso nem vira master por aqui.
+      allow update: if adminUid != uid() && changesOnly(['role', 'name', 'licenses'])
+        && request.resource.data.get('licenses', 0) is int
+        && ((isVettaMaster() && resource.data.get('role', 'master') != 'master' && request.resource.data.role in ['adm', 'comercial', 'revenda'])
+          || (isVettaAdm() && resource.data.get('role', 'master') in ['comercial', 'revenda'] && request.resource.data.role in ['comercial', 'revenda']));
+      allow delete: if adminUid != uid()
+        && ((isVettaMaster() && resource.data.get('role', 'master') != 'master')
+          || (isVettaAdm() && resource.data.get('role', 'master') in ['comercial', 'revenda']));
     }
+    // Vera no WhatsApp: código de 15 minutos para ligar o número. Quem pede é membro da empresa e só
+    // vê o próprio código; o servidor (conta de serviço) confere e apaga.
+    match /veraLinkCodes/{code} {
+      allow get, delete: if signedIn() && resource.data.uid == uid();
+      allow create: if signedIn() && code.matches('^[0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['uid', 'cid', 'name', 'createdAt', 'expiresAt'])
+        && request.resource.data.uid == uid()
+        && isMember(request.resource.data.cid)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(16, 'm');
+    }
+    // Índice número → pessoas e conversas da Vera no WhatsApp: só o servidor.
+    match /veraPhones/{phone} { allow read, write: if false; }
+    match /veraWhatsapp/{phone} { allow read, write: if false; }
+
     match /platformInvites/{email} {
       allow get: if isVetta() || (signedIn() && authEmail() == email);
       allow list: if isVetta();
-      allow create, update: if isVettaAdm() && email == email.lower()
-        && request.resource.data.keys().hasOnly(['role', 'name', 'invitedBy', 'invitedAt'])
-        && request.resource.data.role in ['adm', 'comercial'];
+      allow create, update: if email == email.lower()
+        && request.resource.data.keys().hasOnly(['role', 'name', 'invitedBy', 'invitedAt', 'licenses'])
+        && ((isVettaMaster() && request.resource.data.role in ['adm', 'comercial', 'revenda'])
+          || (isVettaAdm() && request.resource.data.role in ['comercial', 'revenda']));
       allow delete: if isVettaAdm() || (signedIn() && authEmail() == email);
     }
 
@@ -103,7 +136,10 @@ service cloud.firestore {
       allow create, update: if (hasRole(request.resource.data.companyId, 'admin')
           && request.resource.data.role in ['viewer', 'editor', 'admin'])
         // A Vetta cria a empresa do cliente e convida o dono.
-        || (isVetta() && request.resource.data.role in ['viewer', 'editor', 'admin', 'owner']);
+        || (isVetta() && request.resource.data.role in ['viewer', 'editor', 'admin', 'owner'])
+        // A revenda convida o dono de um cliente dela.
+        || (isReseller() && request.resource.data.role == 'owner'
+          && getAfter(/databases/$(database)/documents/companies/$(request.resource.data.companyId)).data.get('resellerId', '') == uid());
       allow delete: if signedIn() && (authEmail() == email || hasRole(resource.data.companyId, 'admin') || isVetta());
     }
 
@@ -143,8 +179,13 @@ service cloud.firestore {
 
     // ---------- Empresa ----------
     match /companies/{cid} {
-      allow get: if isMember(cid) || isVetta();
-      allow list: if isVetta();
+      allow get: if isMember(cid) || isVetta() || (isReseller() && resource.data.get('resellerId', '') == uid());
+      allow list: if isVetta() || (isReseller() && resource.data.get('resellerId', '') == uid());
+      // Revenda: cria e cuida só dos clientes dela (plano, limites, situação e contato).
+      allow create: if isReseller() && request.resource.data.resellerId == uid() && request.resource.data.soldBy.uid == uid();
+      allow update: if isReseller() && resource.data.get('resellerId', '') == uid() && request.resource.data.resellerId == uid()
+        && changesOnly(['name', 'city', 'phone', 'ownerEmail', 'notes', 'plan', 'screenLimit', 'storageQuotaMB', 'monthlyPrice',
+             'status', 'trialEndsAt', 'paidUntil', 'graceDays']);
       // Cadastro aberto: conta nova cria a própria empresa no plano Start, em teste grátis.
       // Plano, limites, vencimento e situação só mudam pela Vetta (console interno ou Admin SDK).
       allow create: if isVetta() || (signedIn()
@@ -236,6 +277,13 @@ service cloud.firestore {
         allow update: if hasRole(cid, 'owner') && memberUid != uid()
           && request.resource.data.role in ['viewer', 'editor', 'admin'] && changesOnly(['role']);
         allow delete: if hasRole(cid, 'owner') && memberUid != uid();
+        // Vera no WhatsApp: a própria pessoa liga e desliga (o número só o servidor grava, depois do código).
+        allow update: if signedIn() && memberUid == uid() && changesOnly(['whatsapp'])
+          && resource.data.get('whatsapp', null) != null
+          && request.resource.data.whatsapp.keys().hasOnly(['phone', 'enabled', 'linkedAt'])
+          && request.resource.data.whatsapp.phone == resource.data.whatsapp.phone
+          && request.resource.data.whatsapp.linkedAt == resource.data.whatsapp.linkedAt
+          && request.resource.data.whatsapp.enabled is bool;
       }
 
       match /units/{id} {

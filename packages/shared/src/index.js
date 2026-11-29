@@ -34,3 +34,4 @@ export * from './tours.js';
 export * from './ativacao.js';
 export * from './studioPerfil.js';
 export * from './planos.js';
+export * from './veraWhatsapp.js';

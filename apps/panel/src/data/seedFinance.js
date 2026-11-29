@@ -63,6 +63,8 @@ export function seedFinance({ set, now }) {
       ...(doc ? { cpfCnpj: doc, asaasCustomerId: `cus_${n}` } : {}),
       // Quem vendeu: parte pelo comercial da demonstração, parte direto.
       ...(n % 3 === 0 ? { soldBy: { uid: 'demo-comercial', name: 'Ana Souza' } } : n % 5 === 0 ? { soldBy: { uid: 'demo-owner', name: 'Arthur' } } : {}),
+      // Clientes das revendas (na demonstração ?vetta=revenda, a revenda Norte é quem está logado).
+      ...(n % 7 === 1 ? { resellerId: new URLSearchParams(location.search).get('vetta') === 'revenda' ? 'demo-owner' : 'demo-revenda' } : n % 11 === 2 ? { resellerId: 'demo-revenda2' } : {}),
     };
 
     // Telas pareadas.

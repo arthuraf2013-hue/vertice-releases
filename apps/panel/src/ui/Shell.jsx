@@ -6,6 +6,7 @@ import { ROLE_LABEL, companyProfile, navEssentials, businessProfile } from '@ver
 import { useSession } from '../session.jsx';
 import { api, isDemo, desktopConfigFile } from '../data/api.js';
 import { Icon } from './Icon.jsx';
+import { MyProfile } from './MyProfile.jsx';
 import { Logo } from './kit.jsx';
 import { AppUpdate } from './AppUpdate.jsx';
 import { rebuildManifests } from '../data/manifests.js';
@@ -29,7 +30,7 @@ const VETTA_NAV = ['VETTA SISTEMAS', [['/vetta', 'wallet', 'Financeiro']]];
 
 export function Shell() {
   const loc = useLocation();
-  const { isVetta, company, companyId, base, user, member } = useSession();
+  const { isVetta, vettaRole, company, companyId, base, user, member } = useSession();
   useEffect(() => setAuditActor({ uid: user?.uid || null, name: member?.name || user?.name || user?.email || '', companyId }), [user?.uid, member?.name, companyId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Atalhos de operação (senha, cronômetro) só para quem tem o aplicativo.
   const liveApps = useCol(base ? `${base}/media` : null, { where: [['app.kind', 'in', ['queue', 'timer']]] });
@@ -46,7 +47,8 @@ export function Shell() {
   const keep = navEssentials(segment, [...(kinds.has('queue') ? ['/senhas'] : []), ...(kinds.has('timer') ? ['/cronometro'] : []), loc.pathname.replace(/\/$/, '') || '/']);
   const NAV_SHOWN = essential ? NAV_ON.map(([g, items]) => [g, items.filter(([to]) => keep.has(to))]).filter(([, items]) => items.length) : NAV_ON;
   const hiddenCount = NAV_ON.reduce((n, [, items]) => n + items.length, 0) - NAV_SHOWN.reduce((n, [, items]) => n + items.length, 0);
-  const nav = company ? (isVetta ? [...NAV_SHOWN, VETTA_NAV] : NAV_SHOWN) : [VETTA_NAV];
+  const vettaNav = vettaRole === 'revenda' ? ['REVENDA', [['/vetta', 'building', 'Meus clientes']]] : VETTA_NAV;
+  const nav = company ? (isVetta ? [...NAV_SHOWN, vettaNav] : NAV_SHOWN) : [vettaNav];
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => setNavOpen(false), [loc.pathname]);
   return (
@@ -220,7 +222,9 @@ function UnitPicker({ company, units, value, onChange }) {
 }
 
 function UserMenu({ name = '', email, role }) {
+  const { company } = useSession();
   const [open, setOpen] = useState(false);
+  const [profile, setProfile] = useState(false);
   const ref = useOutside(() => setOpen(false));
   const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return (
@@ -229,9 +233,11 @@ function UserMenu({ name = '', email, role }) {
       {open && (
         <div className="vx-pop vx-user-pop">
           <div className="vx-pop-head"><b>{name}</b><span>{email}</span><span className="vx-faint">{role}</span></div>
+          {company && <button type="button" className="vx-pop-item" onClick={() => { setOpen(false); setProfile(true); }}><Icon name="user" />Meu perfil e WhatsApp</button>}
           <button type="button" className="vx-pop-item" onClick={() => api.auth.signOut()}><Icon name="logout" />Sair</button>
         </div>
       )}
+      {profile && <MyProfile onClose={() => setProfile(false)} />}
     </div>
   );
 }

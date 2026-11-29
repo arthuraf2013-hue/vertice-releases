@@ -86,7 +86,7 @@ export function shouldUpdate({ installed, manifest, central, hhmm, force = false
  */
 export const ENV_PERMITIDAS = {
   midias: ['AI_MODEL', 'AI_DAILY_LIMIT', 'AGENT_MODEL', 'AGENT_DAILY_LIMIT', 'MAX_UPLOAD_MB', 'PUBLIC_MAX_MB', 'ALLOWED_ORIGINS', 'TZ_LOJAS'],
-  alertas: ['TZ_LOJAS', 'PANEL_URL', 'VETTA_EMAIL', 'MAIL_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'WHATSAPP_PROVIDER', 'EVOLUTION_URL', 'EVOLUTION_INSTANCE', 'ZAPI_INSTANCE', 'ASAAS_ENV'],
+  alertas: ['TZ_LOJAS', 'PANEL_URL', 'VETTA_EMAIL', 'MAIL_FROM', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'WHATSAPP_PROVIDER', 'EVOLUTION_URL', 'EVOLUTION_INSTANCE', 'ZAPI_INSTANCE', 'UAZAPI_URL', 'AGENT_MODEL', 'AI_MODEL', 'AGENT_DAILY_LIMIT', 'ASAAS_ENV'],
 };
 
 /** Só as chaves permitidas, com valor de uma linha. */

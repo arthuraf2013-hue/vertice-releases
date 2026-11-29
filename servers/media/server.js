@@ -13,6 +13,7 @@
 //   POST   /v1/ai/{empresa}/agente                          assistente de IA do painel (qualquer pessoa da empresa)
 //   GET    /q/{empresa}/{mídia}?t={tela}                    QR na tela: conta a leitura e leva ao destino
 //   GET    /v1/qr/{empresa}                                 leituras do QR (qualquer pessoa da empresa)
+//   PUT    /v1/internal/files/companies/{empresa}/media/{arquivo}  envio do próprio servidor (Vera no WhatsApp; INTERNAL_TOKEN, só de 127.0.0.1)
 //   GET    /health                                         verificação rápida
 //
 // Configuração por variáveis de ambiente (ou arquivo .env ao lado deste):
@@ -30,6 +31,7 @@
 //   AI_DAILY_LIMIT        pedidos de IA por empresa por dia (padrão 60)
 //   AGENT_MODEL           modelo do assistente (padrão claude-sonnet-5-5)
 //   AGENT_DAILY_LIMIT     mensagens do assistente por empresa por dia (padrão 300)
+//   INTERNAL_TOKEN        segredo do serviço de alertas para gravar mídias recebidas pelo WhatsApp (vazio = desligado)
 //   FIREBASE_AUTH_EMULATOR_HOST / FIRESTORE_EMULATOR_HOST  só para testes locais
 import http from 'node:http';
 import fs from 'node:fs';
@@ -53,6 +55,7 @@ const MAX_BYTES = Number(process.env.MAX_UPLOAD_MB || 500) * 1024 * 1024;
 const PUBLIC_URL = (process.env.PUBLIC_URL || `http://${lanAddress()}:${PORT}`).replace(/\/$/, '');
 const ORIGINS = (process.env.ALLOWED_ORIGINS || '*').split(',').map((s) => s.trim()).filter(Boolean);
 const AUTH_EMU = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+const INTERNAL_TOKEN = process.env.INTERNAL_TOKEN || '';
 const FS_EMU = process.env.FIRESTORE_EMULATOR_HOST;
 
 if (!PROJECT) {
@@ -248,6 +251,46 @@ async function handleUpload(req, res, cid, name) {
     throw e;
   }
   log('upload', cid, name, received, auth.uid);
+  send(res, 201, { url: `${PUBLIC_URL}/m/${cid}/${name}`, sizeBytes: received });
+}
+
+/**
+ * Envio do próprio servidor (o serviço de alertas, com a Vera no WhatsApp). Ele já conferiu a pessoa,
+ * a assinatura e o espaço do plano; aqui só o segredo, a origem local, o tipo e o tamanho.
+ */
+async function handleInternalUpload(req, res, cid, name) {
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1] || '';
+  // Local de verdade: nem Caddy nem túnel na frente (eles mandam X-Forwarded-For / Cf-Connecting-Ip).
+  const local = /^(::1|127\.0\.0\.1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress || '')
+    && !req.headers['x-forwarded-for'] && !req.headers['cf-connecting-ip'] && !req.headers['x-real-ip'];
+  const good = INTERNAL_TOKEN && token.length === INTERNAL_TOKEN.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(INTERNAL_TOKEN));
+  if (!good || !local) return send(res, 403, { error: 'Sem permissão.' });
+  const dest = filePath(cid, name);
+  if (!dest || !ID.test(cid)) return send(res, 400, { error: 'Nome de arquivo inválido.' });
+  const ext = name.split('.').pop().toLowerCase();
+  const type = (req.headers['content-type'] || '').split(';')[0];
+  if (type !== MIME[ext] && !(ext === 'jpg' && type === 'image/jpeg')) return send(res, 415, { error: 'Tipo de arquivo não confere com a extensão.' });
+  await fsp.mkdir(path.dirname(dest), { recursive: true });
+  const part = `${dest}.${crypto.randomBytes(4).toString('hex')}.part`;
+  let received = 0;
+  try {
+    await pipeline(req, async function* limit(src) {
+      for await (const chunk of src) {
+        received += chunk.length;
+        if (received > MAX_BYTES) throw Object.assign(new Error('grande demais'), { code: 'TOO_BIG' });
+        yield chunk;
+      }
+    }, fs.createWriteStream(part));
+    if (!received) throw Object.assign(new Error('vazio'), { code: 'EMPTY' });
+    await fsp.rename(part, dest);
+    usageCache.delete(cid);
+  } catch (e) {
+    await fsp.rm(part, { force: true });
+    if (e.code === 'TOO_BIG') return send(res, 413, { error: 'Arquivo grande demais.' });
+    if (e.code === 'EMPTY') return send(res, 400, { error: 'Arquivo vazio.' });
+    throw e;
+  }
+  log('upload-interno', cid, name, received);
   send(res, 201, { url: `${PUBLIC_URL}/m/${cid}/${name}`, sizeBytes: received });
 }
 
@@ -783,6 +826,9 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/qr\/([^/]+)$/.exec(pathname);
     if (m && req.method === 'GET') return await handleQrStats(req, res, m[1]);
+
+    m = /^\/v1\/internal\/files\/companies\/([^/]+)\/media\/([^/]+)$/.exec(pathname);
+    if (m && req.method === 'PUT') return await handleInternalUpload(req, res, m[1], m[2]);
 
     m = /^\/v1\/files\/companies\/([^/]+)\/media\/([^/]+)$/.exec(pathname);
     if (m && req.method === 'PUT') return await handleUpload(req, res, m[1], m[2]);

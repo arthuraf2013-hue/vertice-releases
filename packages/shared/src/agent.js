@@ -22,6 +22,7 @@ import { ALERT_PRESETS, ALERT_THEMES, alertReach } from './signage.js';
 import { STUDIO_TEMPLATES, studioFields } from './studio.js';
 import { APP_THEMES, parsePrice, formatMoney } from './apps.js';
 import { normalizeDaypart, daypartLabel, normalizeMediaQr, QR_POSITIONS, QR_SIZES, mediaSeconds } from './manifest.js';
+import { blocksForScreens } from './ativacao.js';
 
 export const ROLE_RANK = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 const rankOf = (r) => ROLE_RANK[r] ?? -1;
@@ -44,7 +45,7 @@ export function normalizeAgentSettings(a) {
   const x = a || {};
   const groups = {};
   for (const k of Object.keys(AGENT_GROUPS)) groups[k] = x.groups?.[k] !== false;
-  return { enabled: x.enabled !== false, groups, mcp: !!x.mcp };
+  return { enabled: x.enabled !== false, groups, mcp: !!x.mcp, whatsapp: { enabled: x.whatsapp?.enabled === true, media: x.whatsapp?.media !== false } };
 }
 
 const DAYS = { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, description: 'Dias da semana: 0=domingo, 1=segunda … 6=sábado. Ex.: segunda a sexta = [1,2,3,4,5].' };
@@ -164,6 +165,19 @@ export const AGENT_TOOLS = [
     input_schema: { type: 'object', properties: {
       midia: { type: 'string' }, dias: DAYS, inicio: TIME('Início, HH:MM.'), fim: TIME('Fim, HH:MM (24:00 = fim do dia).'),
       sempre: { type: 'boolean', description: 'true = volta a passar a qualquer hora.' },
+    }, required: ['midia'] },
+  },
+  {
+    name: 'midia_nas_telas', title: 'Mídia nas telas', group: 'conteudo', minRole: 'editor',
+    description: 'Põe uma mídia para passar em telas pela programação que elas já seguem: a mídia entra no bloco (playlist) que essas telas passam. Ex.: "adicione essa mídia às telas Parrilha Grill e Parrilha Grill 2". Se as telas passam mais de um bloco, a ferramenta devolve a lista numerada: pergunte em qual bloco entra e chame de novo com "bloco". Se as telas ainda não têm grade, ela avisa; aí ofereça programar_midia.',
+    input_schema: { type: 'object', properties: {
+      midia: { type: 'string', description: 'Nome da mídia ou [id:...] de um anexo.' },
+      telas: { type: 'array', items: { type: 'string' }, description: 'Telas (nome ou código).' },
+      unidade: { type: 'string', description: 'Todas as telas desta unidade.' },
+      grupo: { type: 'string', description: 'Todas as telas deste grupo.' },
+      todas: { type: 'boolean', description: 'Todas as telas da empresa.' },
+      bloco: { type: 'string', description: 'Nome do bloco (ou o número da lista que a ferramenta devolveu).' },
+      segundos: { type: 'integer', minimum: 3, maximum: 600, description: 'Tempo na tela (imagem). Vazio = o padrão da mídia.' },
     }, required: ['midia'] },
   },
   {
@@ -316,7 +330,7 @@ async function load(ctx, ...what) {
 function screensMatching(all, names, units) {
   const out = [];
   for (const n of names || []) {
-    const s = one(all, n, 'a tela', scrLabel, (x) => [x.code, units?.find((u) => u.id === x.unitId) ? `${x.name} ${units.find((u) => u.id === x.unitId).name}` : '']);
+    const s = one(all, n, 'a tela', scrLabel, (x) => [x.name, x.code, units?.find((u) => u.id === x.unitId) ? `${x.name} ${units.find((u) => u.id === x.unitId).name}` : '']);
     if (!out.includes(s)) out.push(s);
   }
   return out;
@@ -699,9 +713,45 @@ const PLANNERS = {
     };
   },
 
+  async midia_nas_telas(input, ctx) {
+    const { media, screens, units, groups, playlists, schedules } = await load(ctx, 'media', 'screens', 'units', 'groups', 'playlists', 'schedules');
+    const m = mediaRef(media, input.midia);
+    const t = scheduleTargets(input, { screens, units, groups });
+    if (!t) fail('Em quais telas? Diga as telas, a unidade, o grupo ou "todas".');
+    const target = t.groupIds.length ? { groupIds: t.groupIds } : { screenIds: t.screenIds };
+    const r = blocksForScreens(target, { screens, schedules, playlists });
+    if (!r.screens.length) fail(`Não há telas em ${t.where}.`);
+    if (!r.blocks.length) fail(`${t.where} ainda não ${r.screens.length === 1 ? 'tem' : 'têm'} grade publicada, então nenhum bloco passa ali. Posso programar a mídia direto nessas telas (programar_midia, por exemplo todos os dias das 00:00 às 24:00).`);
+    let block;
+    if (input.bloco) {
+      const n = /^\s*(\d{1,2})\s*$/.exec(String(input.bloco));
+      block = n ? r.blocks[Number(n[1]) - 1] : null;
+      if (!block) block = one(playlists, input.bloco, 'o bloco');
+    } else if (r.blocks.length === 1) {
+      [block] = r.blocks;
+    } else {
+      fail(`As telas passam ${r.blocks.length} blocos. Em qual a mídia entra?\n${r.blocks.map((b, i) => `${i + 1}. ${b.name} (${b.reach} de ${r.screens.length} ${r.screens.length === 1 ? 'tela' : 'telas'})`).join('\n')}\nPergunte à pessoa (ela pode responder com o número) e chame de novo com "bloco".`);
+    }
+    const pl = playlists.find((p) => p.id === block.id);
+    if ((pl.items || []).some((i) => i.mediaId === m.id)) fail(`"${m.name}" já está no bloco "${pl.name}".`);
+    const reach = r.blocks.find((b) => b.id === pl.id)?.reach || 0;
+    const secs = input.segundos && m.type !== 'video' ? Math.round(input.segundos) : null;
+    const missing = r.screens.length - reach;
+    return {
+      summary: `Colocar "${m.name}" no bloco "${pl.name}"`,
+      details: [
+        `Passa em ${reach} de ${r.screens.length} ${r.screens.length === 1 ? 'tela' : 'telas'}: ${r.screens.map(scrLabel).join(', ')}.`,
+        ...(missing > 0 ? [`${missing} ${missing === 1 ? 'tela não passa' : 'telas não passam'} esse bloco${r.noGrade.length ? ` (${r.noGrade.length} sem grade)` : ''}.`] : []),
+        ...(secs ? [`${secs} s na tela.`] : []),
+        'Entra no fim do bloco. As telas recebem em segundos.',
+      ],
+      plan: { mediaId: m.id, name: m.name, playlistId: pl.id, block: pl.name, seconds: secs, reach, where: t.where },
+    };
+  },
+
   async programar_midia(input, ctx) {
     const { media, screens, units, groups } = await load(ctx, 'media', 'screens', 'units', 'groups');
-    const m = one(media, input.midia, 'a mídia');
+    const m = mediaRef(media, input.midia);
     let targets = [];
     let where = '';
     if (input.unidade) {
@@ -911,6 +961,15 @@ const EXEC = {
     await ctx.store.update(`companies/${ctx.cid}/media/${p.mediaId}`, { daypart: p.daypart, updatedAt: ctx.NOW });
     await ctx.rebuild(null);
     return p.daypart ? `Pronto: "${p.name}" só passa ${daypartLabel(p.daypart)}. As telas já receberam.` : `Pronto: "${p.name}" volta a passar a qualquer hora.`;
+  },
+  async midia_nas_telas(p, ctx) {
+    const path = `companies/${ctx.cid}/playlists/${p.playlistId}`;
+    const pl = await ctx.store.getDoc(path);
+    if (!pl) return `O bloco "${p.block}" não existe mais. Nada foi mudado.`;
+    if ((pl.items || []).some((i) => i.mediaId === p.mediaId)) return `"${p.name}" já estava no bloco "${p.block}".`;
+    await ctx.store.update(path, { items: [...(pl.items || []), { mediaId: p.mediaId, durationSec: p.seconds || null, validFrom: null, validTo: null }], updatedAt: ctx.NOW });
+    await ctx.rebuild(null);
+    return `Pronto: "${p.name}" entrou no bloco "${p.block}" e já vai para ${p.reach} ${p.reach === 1 ? 'tela' : 'telas'}.`;
   },
   async programar_midia(p, ctx) {
     const base = `companies/${ctx.cid}`;

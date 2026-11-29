@@ -6,6 +6,7 @@
 //   - a cada 2 minutos: tela parada (tela preta, imagem parada, outro app por cima), só no horário de
 //     funcionamento e sem repetir o mesmo aviso antes de 6 h
 //   - servidor MCP do assistente de IA (mcp.js, porta 8789): o cliente usa o Vértice pelo ChatGPT ou Claude
+//   - Vera no WhatsApp (vera-whatsapp.js, porta 8790): pedidos e mídias pelo WhatsApp
 //   - a cada hora: avisos de fim do teste grátis e de vencimento da mensalidade (uma vez cada),
 //     e correção do contador de telas de cada empresa
 //   - todo dia às 8h: resumo para a Vetta (bloqueados, vencidos, testes acabando)
@@ -26,6 +27,8 @@ import { startFinance } from './finance.js';
 import nodemailer from 'nodemailer';
 import { inQuiet, screenTransitions, offlineMessage, billingNotices, zonedDate, healthDecisions } from './rules.js';
 import { startMcp } from './mcp.js';
+import { sendWhatsApp as sendWhatsAppTo } from './whatsapp.js';
+import { startVeraWhatsapp } from './vera-whatsapp.js';
 import { healthIssue, healthText, hoursFor, isOpen, normalizeHealthSettings, HEALTH_KINDS, isAway } from '@vertice/shared';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -68,31 +71,8 @@ ${text.split('\n').map((l) => `<p style="font-size:15px;line-height:1.5;margin:0
   return 'enviado';
 }
 
-/** WhatsApp por Z-API, Evolution API ou um webhook próprio (WHATSAPP_PROVIDER). */
-async function sendWhatsApp(numbers, text) {
-  const provider = process.env.WHATSAPP_PROVIDER;
-  if (!numbers.length) return 'sem destinatário';
-  if (!provider) return 'WhatsApp não configurado no servidor';
-  for (const phone of numbers) {
-    let url; let headers = { 'Content-Type': 'application/json' }; let body;
-    if (provider === 'zapi') {
-      url = `https://api.z-api.io/instances/${process.env.ZAPI_INSTANCE}/token/${process.env.ZAPI_TOKEN}/send-text`;
-      if (process.env.ZAPI_CLIENT_TOKEN) headers['Client-Token'] = process.env.ZAPI_CLIENT_TOKEN;
-      body = { phone, message: text };
-    } else if (provider === 'evolution') {
-      url = `${process.env.EVOLUTION_URL.replace(/\/$/, '')}/message/sendText/${process.env.EVOLUTION_INSTANCE}`;
-      headers.apikey = process.env.EVOLUTION_APIKEY;
-      body = { number: phone, text };
-    } else {
-      url = process.env.WHATSAPP_WEBHOOK_URL;
-      if (process.env.WHATSAPP_WEBHOOK_TOKEN) headers.Authorization = `Bearer ${process.env.WHATSAPP_WEBHOOK_TOKEN}`;
-      body = { to: phone, text };
-    }
-    const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
-    if (!res.ok) throw new Error(`WhatsApp (${provider}) respondeu ${res.status}`);
-  }
-  return 'enviado';
-}
+/** WhatsApp pelo provedor configurado (whatsapp.js). */
+const sendWhatsApp = (numbers, text) => sendWhatsAppTo(numbers, text, process.env);
 
 /** Manda pelos canais da empresa e registra em alertLog (aparece em Empresa › Alertas). */
 async function notifyCompany(cid, company, { subject, text, kind }) {
@@ -283,6 +263,8 @@ if (ONCE) {
   safe('financeiro-escuta', () => finance.watch());
   // Assistente de IA pelo ChatGPT/Claude (o Caddy repassa /v1/mcp).
   if (process.env.MCP_DISABLED !== '1') startMcp({ db, FieldValue, log });
+  // Vera no WhatsApp (o Caddy repassa /v1/whatsapp): liga quando há provedor e chave da IA.
+  if (process.env.VERA_WA_DISABLED !== '1') startVeraWhatsapp({ db, FieldValue, log });
   log(`Serviço de alertas no ar. Fuso ${TZ}. E-mail: ${mailer ? 'ligado' : 'desligado'}. WhatsApp: ${process.env.WHATSAPP_PROVIDER || 'desligado'}.`);
   for (const j of jobs) {
     safe(j.name, j.run);

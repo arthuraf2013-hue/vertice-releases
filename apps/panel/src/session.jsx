@@ -24,7 +24,7 @@ export function SessionProvider({ children }) {
     const email = user.email.toLowerCase();
     api.getDoc(`platformInvites/${email}`).then(async (inv) => {
       if (!inv) return;
-      await api.set(`platformAdmins/${user.uid}`, { role: inv.role, name: inv.name || user.displayName || email, email, invitedBy: inv.invitedBy || '', createdAt: api.NOW });
+      await api.set(`platformAdmins/${user.uid}`, { role: inv.role, name: inv.name || user.displayName || email, email, invitedBy: inv.invitedBy || '', createdAt: api.NOW, ...(inv.licenses != null ? { licenses: inv.licenses } : {}) });
       await api.remove(`platformInvites/${email}`).catch(() => {});
     }).catch(() => {});
   }, [user, vettaDoc]);

@@ -221,6 +221,22 @@ fi
 grep -q '^MEDIA_PUBLIC_URL=' /etc/vertice/alertas.env || echo "MEDIA_PUBLIC_URL=https://$DOMINIO" >> /etc/vertice/alertas.env
 grep -q '^QR_STATS_DIR=' /etc/vertice/alertas.env || echo "QR_STATS_DIR=/var/lib/vertice/midias/.qr" >> /etc/vertice/alertas.env
 grep -q '^MCP_PORT=' /etc/vertice/alertas.env || echo "MCP_PORT=8789" >> /etc/vertice/alertas.env
+# Vera no WhatsApp: segredo do envio interno de mídias (igual nos dois serviços), endereço secreto do
+# webhook e a chave da IA (a mesma do servidor de mídias).
+ler_env() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2- ; }
+INTERNO="$(ler_env /etc/vertice/midias.env INTERNAL_TOKEN)"
+[[ -n "$INTERNO" ]] || INTERNO="$(ler_env /etc/vertice/alertas.env INTERNAL_TOKEN)"
+[[ -n "$INTERNO" ]] || INTERNO="$(head -c 20 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+for f in /etc/vertice/midias.env /etc/vertice/alertas.env; do
+  if grep -q '^INTERNAL_TOKEN=' "$f"; then sed -i "s#^INTERNAL_TOKEN=.*#INTERNAL_TOKEN=$INTERNO#" "$f"; else echo "INTERNAL_TOKEN=$INTERNO" >> "$f"; fi
+done
+grep -q '^MEDIA_INTERNAL_URL=' /etc/vertice/alertas.env || echo "MEDIA_INTERNAL_URL=http://127.0.0.1:8787" >> /etc/vertice/alertas.env
+grep -q '^VERA_WA_PORT=' /etc/vertice/alertas.env || echo "VERA_WA_PORT=8790" >> /etc/vertice/alertas.env
+[[ -n "$(ler_env /etc/vertice/alertas.env VERA_WA_SECRET)" ]] || echo "VERA_WA_SECRET=$(head -c 20 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> /etc/vertice/alertas.env
+CHAVE_IA="$(ler_env /etc/vertice/midias.env ANTHROPIC_API_KEY)"
+if [[ -n "$CHAVE_IA" && -z "$(ler_env /etc/vertice/alertas.env ANTHROPIC_API_KEY)" ]]; then
+  sed -i '/^ANTHROPIC_API_KEY=/d' /etc/vertice/alertas.env; echo "ANTHROPIC_API_KEY=$CHAVE_IA" >> /etc/vertice/alertas.env
+fi
 
 # Identidade desta instalação (o agente se apresenta ao console da Vetta com ela).
 SERVER_ID="${SERVER_ID:-}"

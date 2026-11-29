@@ -1695,3 +1695,16 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 @media (max-width: 900px) { .vx-plan-edit-row, .vx-role-pick { grid-template-columns: 1fr; } .vx-plan-edit-side { padding-top: 0; } }
 .vx-plans { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .vx-plan-admin { border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
+.vx-text-danger { color: var(--danger, #c0392b); }
+
+/* Meu perfil: Vera no WhatsApp. */
+.vx-profile-head { display: flex; align-items: center; gap: var(--space-3); }
+.vx-wa-box { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line-soft); border-radius: var(--radius-md); }
+.vx-wa-title { display: flex; align-items: center; gap: var(--space-3); }
+.vx-wa-title > div { display: flex; flex-direction: column; gap: 2px; }
+.vx-wa-linked { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.vx-wa-linked svg { width: 16px; height: 16px; color: var(--online, #16a34a); }
+.vx-wa-code { display: flex; flex-direction: column; gap: var(--space-3); }
+.vx-wa-code p { margin: 0; }
+.vx-wa-code-box { padding: var(--space-4); border-radius: var(--radius-md); background: var(--bg-selected); text-align: center; }
+.vx-wa-code-box code { font: 700 26px/1.2 var(--font-display); letter-spacing: .08em; color: var(--ink); background: none; }

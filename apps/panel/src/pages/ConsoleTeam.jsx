@@ -1,7 +1,7 @@
 // Console da Vetta: equipe (adm e comercial, convite por e-mail) e catálogo de planos.
 import { useState } from 'react';
 import {
-  VETTA_ROLES, VETTA_ROLE_OPTIONS, platformPlans, newPlanId, normalizePlansInput, formatBytes, formatMoney,
+  VETTA_ROLES, assignableVettaRoles, platformPlans, newPlanId, normalizePlansInput, formatBytes, formatMoney,
 } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
@@ -19,7 +19,8 @@ function salesBy(companies, uid) {
 }
 
 export function ConsoleTeam({ d }) {
-  const { user, vettaDoc } = useSession();
+  const { user, vettaDoc, vettaRole: myRole } = useSession();
+  const canGive = assignableVettaRoles(myRole);
   const staff = useCol('platformAdmins');
   const invites = useCol('platformInvites');
   const toast = useToast();
@@ -38,23 +39,25 @@ export function ConsoleTeam({ d }) {
     try { await api.remove(`platformInvites/${i.id}`); toast('Convite cancelado.'); } catch (e) { toast(e.message, 'offline'); }
   };
 
+  // Revendas ficam na aba Revendas.
   const rows = [
-    ...staff.map((m) => ({ ...m, kind: 'member', role: m.role || 'adm' })),
+    ...staff.map((m) => ({ ...m, kind: 'member', role: m.role || 'master' })),
     ...invites.map((i) => ({ ...i, email: i.id, kind: 'invite' })),
-  ];
+  ].filter((m) => m.role !== 'revenda');
+  const manageable = (m) => m.id !== user?.uid && canGive.includes(m.role);
   return (
     <div className="vx-stack">
       <Card title="Equipe da Vetta" icon="users"
         actions={<Button variant="primary" icon="plus" onClick={() => setInviting(true)}>Convidar pessoa</Button>}>
         <p className="vx-help" style={{ marginTop: 0 }}>
-          <b>Administrador</b>: {VETTA_ROLES.adm.desc} <b>Comercial</b>: {VETTA_ROLES.comercial.desc}
+          <b>Master</b>: {VETTA_ROLES.master.desc} <b>Administrador</b>: {VETTA_ROLES.adm.desc} <b>Comercial</b>: {VETTA_ROLES.comercial.desc}
         </p>
         <Table rows={rows} empty={<EmptyState icon="users" title="Só você por enquanto">Convide o comercial pelo e-mail.</EmptyState>} columns={[
           { key: 'name', label: 'Pessoa', render: (m) => (
             <div className="vx-two"><b>{m.name || m.email || m.id}{m.id === user?.uid ? ' (você)' : ''}</b><span className="vx-faint">{m.email || ''}</span></div>
           ) },
-          { key: 'role', label: 'Papel', render: (m) => (m.kind === 'member' && m.id !== user?.uid
-            ? <Select aria-label="Papel" value={m.role} options={VETTA_ROLE_OPTIONS} onChange={(e) => setRole(m, e.target.value)} />
+          { key: 'role', label: 'Papel', render: (m) => (m.kind === 'member' && manageable(m)
+            ? <Select aria-label="Papel" value={m.role} options={canGive.filter((r) => r !== 'revenda').map((r) => ({ value: r, label: VETTA_ROLES[r].label }))} onChange={(e) => setRole(m, e.target.value)} />
             : <span className={`vx-staff-role is-${m.role}`}>{VETTA_ROLES[m.role]?.label || m.role}</span>) },
           { key: 'sales', label: 'Clientes vendidos', align: 'right', render: (m) => {
             if (m.kind === 'invite') return <span className="vx-faint">convite enviado</span>;
@@ -63,18 +66,19 @@ export function ConsoleTeam({ d }) {
           } },
           { key: 'act', label: '', align: 'right', render: (m) => (m.kind === 'invite'
             ? <Button size="sm" variant="ghost" icon="x" onClick={() => cancelInvite(m)}>Cancelar convite</Button>
-            : m.id !== user?.uid && <Button size="sm" variant="ghost" icon="trash" onClick={() => remove(m)}>Tirar acesso</Button>) },
+            : manageable(m) && <Button size="sm" variant="ghost" icon="trash" onClick={() => remove(m)}>Tirar acesso</Button>) },
         ]} />
       </Card>
-      {inviting && <InviteModal by={vettaDoc?.name || user?.email || 'Vetta'} taken={new Set(rows.map((r) => (r.email || '').toLowerCase()))} onClose={() => setInviting(false)} />}
+      {inviting && <InviteModal by={vettaDoc?.name || user?.email || 'Vetta'} roles={canGive.filter((r) => r !== 'revenda')} taken={new Set([...staff.map((r) => (r.email || '').toLowerCase()), ...invites.map((i) => i.id)])} onClose={() => setInviting(false)} />}
       {confirmDialog}
     </div>
   );
 }
 
-function InviteModal({ by, taken, onClose }) {
+export function InviteModal({ by, taken, onClose, role = null, roles = ['comercial'] }) {
   const toast = useToast();
-  const [f, setF] = useState({ name: '', email: '', role: 'comercial' });
+  const [f, setF] = useState({ name: '', email: '', role: role || roles.find((r) => r === 'comercial') || roles[0], licenses: '100' });
+  const reseller = f.role === 'revenda';
   const [busy, setBusy] = useState(false);
   const email = f.email.trim().toLowerCase();
   const dup = taken.has(email);
@@ -82,28 +86,29 @@ function InviteModal({ by, taken, onClose }) {
   const save = async () => {
     setBusy(true);
     try {
-      await api.set(`platformInvites/${email}`, { role: f.role, name: f.name.trim(), invitedBy: by, invitedAt: api.NOW });
+      await api.set(`platformInvites/${email}`, { role: f.role, name: f.name.trim(), invitedBy: by, invitedAt: api.NOW, ...(reseller ? { licenses: Math.max(0, Math.round(Number(f.licenses) || 0)) } : {}) });
       toast(`Convite criado. ${f.name.trim()} entra no painel com ${email} (criando a conta, se ainda não tiver) e o console aparece na hora.`);
       onClose();
     } catch (e) { toast(e.message, 'offline'); setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Convidar para a equipe da Vetta" icon="users" width={560}
-      subtitle="A conta fica ligada à Vetta: a pessoa vê o console com o que o papel dela permite."
+    <Modal open onClose={onClose} title={reseller ? 'Nova revenda' : 'Convidar para a equipe da Vetta'} icon={reseller ? 'building' : 'users'} width={560}
+      subtitle={reseller ? 'A revenda entra com este e-mail e vê só os clientes dela, como um administrador desses clientes. Não vê o resto da Vetta.' : 'A conta fica ligada à Vetta: a pessoa vê o console com o que o papel dela permite.'}
       footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!ok} onClick={save}>Convidar</Button></>}>
       <div className="vx-form">
         <div className="vx-form-row">
-          <Input label="Nome" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ana Souza" />
+          <Input label={reseller ? 'Nome da revenda' : 'Nome'} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={reseller ? 'Revenda Norte Digital' : 'Ana Souza'} />
           <Input label="E-mail" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} error={dup ? 'Esse e-mail já está na equipe.' : ''} />
         </div>
-        <div className="vx-role-pick">
-          {VETTA_ROLE_OPTIONS.map((o) => (
+        {reseller && <Input label="Licenças contratadas (telas)" type="number" min={0} value={f.licenses} onChange={(e) => setF({ ...f, licenses: e.target.value })} help="Dá para mudar depois na aba Revendas." />}
+        {!role && roles.length > 1 && <div className="vx-role-pick">
+          {roles.map((r) => ({ value: r, label: VETTA_ROLES[r].label })).map((o) => (
             <button key={o.value} type="button" className={`vx-planpick-card ${f.role === o.value ? 'is-on' : ''}`} onClick={() => setF({ ...f, role: o.value })}>
               <span className="vx-planpick-top"><b>{o.label}</b>{f.role === o.value && <Icon name="check" />}</span>
               <span>{VETTA_ROLES[o.value].desc}</span>
             </button>
           ))}
-        </div>
+        </div>}
       </div>
     </Modal>
   );

@@ -234,6 +234,20 @@ DefinirEnv $alertasEnv 'GOOGLE_APPLICATION_CREDENTIALS' $chave
 DefinirEnv $alertasEnv 'MEDIA_PUBLIC_URL' "https://$Dominio" -SoSeFaltar
 DefinirEnv $alertasEnv 'QR_STATS_DIR' "$dados/.qr" -SoSeFaltar
 DefinirEnv $alertasEnv 'MCP_PORT' '8789' -SoSeFaltar
+# Vera no WhatsApp: segredo do envio interno de mídias (igual nos dois serviços), endereço secreto do
+# webhook e a chave da IA (a mesma do servidor de mídias).
+function LerEnv($arq, $k) { foreach ($x in Ler $arq) { if ($x -like "$k=*") { return $x.Substring($k.Length + 1) } }; return '' }
+$novoSegredo = { -join ((1..40) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
+$interno = LerEnv $midiasEnv 'INTERNAL_TOKEN'
+if (-not $interno) { $interno = LerEnv $alertasEnv 'INTERNAL_TOKEN' }
+if (-not $interno) { $interno = & $novoSegredo }
+DefinirEnv $midiasEnv 'INTERNAL_TOKEN' $interno
+DefinirEnv $alertasEnv 'INTERNAL_TOKEN' $interno
+DefinirEnv $alertasEnv 'MEDIA_INTERNAL_URL' 'http://127.0.0.1:8787' -SoSeFaltar
+DefinirEnv $alertasEnv 'VERA_WA_PORT' '8790' -SoSeFaltar
+if (-not (LerEnv $alertasEnv 'VERA_WA_SECRET')) { DefinirEnv $alertasEnv 'VERA_WA_SECRET' (& $novoSegredo) }
+$chaveIa = LerEnv $midiasEnv 'ANTHROPIC_API_KEY'
+if ($chaveIa -and -not (LerEnv $alertasEnv 'ANTHROPIC_API_KEY')) { DefinirEnv $alertasEnv 'ANTHROPIC_API_KEY' $chaveIa }
 
 $serverId = if ($conf['SERVER_ID']) { $conf['SERVER_ID'] } else { 'srv-' + -join ((1..12) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
 Escrever $confArq @("DOMINIO=$Dominio", "PROJETO=$Projeto", "ACESSO=$Acesso", "NOME_SALVO=`"$($Nome -replace '["$`]', '')`"", "SERVER_ID=$serverId")

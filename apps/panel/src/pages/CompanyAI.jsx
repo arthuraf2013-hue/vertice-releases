@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  AGENT_GROUPS, AGENT_PERSONA, AGENT_TOOLS, normalizeAgentSettings, normalizeHealthSettings, HEALTH_KINDS, ROLE_LABEL, formatDateTime,
+  AGENT_GROUPS, AGENT_PERSONA, AGENT_TOOLS, normalizeAgentSettings, normalizeHealthSettings, HEALTH_KINDS, ROLE_LABEL, formatDateTime, phoneLabel,
 } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
@@ -77,6 +77,8 @@ export function AssistantSettings() {
           <div><Button variant="primary" loading={busy} onClick={() => save()}>Salvar</Button></div>
         </div>
       </Card>
+
+      <VeraWhatsappCard s={s} setS={setS} save={save} />
 
       <Card title="Usar o Vértice pelo ChatGPT ou pelo Claude" icon="plug" iconTone="neutral">
         <div className="vx-form">
@@ -160,6 +162,46 @@ export function HealthAlertSettings() {
         )}
         <div><Button variant="primary" loading={busy} onClick={save}>Salvar</Button></div>
         <p className="vx-help">Funciona em telas Android, Windows e TV box com o player 0.3.9 ou mais novo. No Android a foto da tela não pega vídeo: para vídeos, a TV confere se o tempo do vídeo anda.</p>
+      </div>
+    </Card>
+  );
+}
+
+/** Empresa › Assistente de IA: a Vera no WhatsApp (quem pode falar com ela e se recebe mídias). */
+function VeraWhatsappCard({ s, setS, save }) {
+  const { base, settings } = useSession();
+  const members = useCol(`${base}/members`);
+  const number = settings?.veraWhatsApp || '';
+  const set = (patch) => { const next = { ...s, whatsapp: { ...s.whatsapp, ...patch } }; setS(next); save(next); };
+  const linked = (members || []).filter((m) => m.whatsapp?.phone);
+  return (
+    <Card title={`${AGENT_PERSONA.name} no WhatsApp`} icon="message">
+      <div className="vx-form">
+        <p className="vx-help" style={{ marginTop: 0 }}>
+          A equipe conversa com a {AGENT_PERSONA.name} pelo WhatsApp: manda foto ou vídeo ("põe nas telas do salão"), pergunta o que está no ar e pede mudanças.
+          Ela usa o papel de cada pessoa no painel e confirma as ações antes ("responda 1 para confirmar").
+        </p>
+        {!number && <div className="vx-alert vx-alert-sync"><Icon name="alert" />O número da {AGENT_PERSONA.name} ainda não foi cadastrado pela Vetta. Pode ligar aqui; ela começa a responder assim que o número estiver pronto.</div>}
+        <Toggle label={`${AGENT_PERSONA.name} no WhatsApp ligada`} help="Cada pessoa liga o próprio número em Meu perfil (no seu nome, no canto de cima). Desligado, ela não responde ninguém desta empresa."
+          checked={s.whatsapp.enabled} onChange={(v) => set({ enabled: v })} />
+        {s.whatsapp.enabled && (
+          <Toggle label="Receber fotos e vídeos" help={`O que chegar vai para Conteúdo › Mídias com um nome claro, e a ${AGENT_PERSONA.name} pergunta onde passa. Só para editores e administradores, e só com a permissão Conteúdo ligada acima.`}
+            checked={s.whatsapp.media} onChange={(v) => set({ media: v })} />
+        )}
+        {number && <p className="vx-help">Número da {AGENT_PERSONA.name}: <b>{phoneLabel(number)}</b></p>}
+        {s.whatsapp.enabled && (
+          <>
+            <span className="vx-label">Quem já ligou o WhatsApp</span>
+            {!members ? <Loading /> : !linked.length ? <p className="vx-help">Ninguém ainda. Peça para a equipe abrir Meu perfil › {AGENT_PERSONA.name} no WhatsApp.</p> : (
+              <Table rows={linked} columns={[
+                { key: 'name', label: 'Pessoa', render: (m) => <b>{m.name || m.email || m.id}</b> },
+                { key: 'role', label: 'Papel', render: (m) => ROLE_LABEL[m.role] || m.role },
+                { key: 'phone', label: 'WhatsApp', render: (m) => phoneLabel(m.whatsapp.phone) },
+                { key: 'on', label: '', align: 'right', render: (m) => (m.whatsapp.enabled === false ? <span className="vx-faint">pausado pela pessoa</span> : <span className="vx-chip">ligado</span>) },
+              ]} />
+            )}
+          </>
+        )}
       </div>
     </Card>
   );

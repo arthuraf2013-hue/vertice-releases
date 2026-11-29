@@ -44,17 +44,24 @@ export function seedDemo({ set: put }) {
     catalog: { enabled: true, title: 'Anuncie nas TVs da Boa Massa', intro: 'Seu anúncio nas TVs das nossas padarias, visto por quem já está comprando.', whatsapp: '5581999990000',
       packages: [{ name: 'Básico', seconds: 15, insertionsPerDay: 60, days: 30, price: 290 }, { name: 'Destaque', seconds: 15, insertionsPerDay: 120, days: 30, price: 490 }] },
     alerts: { enabled: true, emails: ['cristina@boamassa.com.br'], whatsapps: ['5581999990000'], offlineMinutes: 15, quietStart: '22:00', quietEnd: '06:00', health: { enabled: true, black: 5, frozen: 5, covered: 10, repeatHours: 6 } },
-    assistant: { enabled: true, groups: { telas: true, conteudo: true, alerta: true, precos: true }, mcp: true },
+    assistant: { enabled: true, groups: { telas: true, conteudo: true, alerta: true, precos: true }, mcp: true, whatsapp: { enabled: true, media: true } },
     energy: { tariff: 0.94, watts: 110, co2: 0.04 },
   });
   set(`${c}/payments/p1`, { amount: 189.9, paidAt: now - 18 * DAY, method: 'Pix', months: 1, paidUntil: now + 12 * DAY, by: 'Vetta Sistemas' });
   set(`${c}/payments/p2`, { amount: 189.9, paidAt: now - 48 * DAY, method: 'Pix', months: 1, paidUntil: now - 18 * DAY, by: 'Vetta Sistemas' });
-  set('platform/settings', { signupOpen: true, trialDays: 14, graceDays: 5, supportWhatsApp: '5581999990000', supportEmail: 'contato@vettasistemas.com.br' });
+  set('platform/settings', { signupOpen: true, trialDays: 14, graceDays: 5, supportWhatsApp: '5581999990000', supportEmail: 'contato@vettasistemas.com.br', veraWhatsApp: '5581988887777' });
+  set('platformConfig/veraWhatsapp', { webhookPath: '/v1/whatsapp/3f9c…', provider: 'evolution', lastInboundAt: now - 5 * MIN });
   // Console da Vetta na demonstração: abra com ?vetta na URL.
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('vetta')) {
     // ?vetta=comercial abre como alguém do comercial; ?vetta sozinho, como administrador.
-    const vettaAs = new URLSearchParams(location.search).get('vetta') === 'comercial' ? 'comercial' : 'adm';
-    set('platformAdmins/demo-owner', { name: 'Arthur', email: 'cristina@boamassa.com.br', role: vettaAs });
+    // ?vetta=adm, ?vetta=comercial ou ?vetta=revenda; ?vetta sozinho abre como master.
+    const vettaAs = ['adm', 'comercial', 'revenda'].includes(new URLSearchParams(location.search).get('vetta')) ? new URLSearchParams(location.search).get('vetta') : null;
+    set('platformAdmins/demo-owner', vettaAs === 'revenda'
+      ? { name: 'Revenda Norte Digital', email: 'cristina@boamassa.com.br', role: 'revenda', licenses: 150 }
+      : { name: 'Arthur', email: 'cristina@boamassa.com.br', ...(vettaAs ? { role: vettaAs } : {}) });
+    set('platformAdmins/demo-adm', { name: 'Bia Torres', email: 'bia@vettati.com.br', role: 'adm' });
+    set('platformAdmins/demo-revenda', { name: 'Revenda Norte Digital', email: 'contato@revendanorte.com.br', role: 'revenda', licenses: 150 });
+    set('platformAdmins/demo-revenda2', { name: 'Sertão Mídia', email: 'oi@sertaomidia.com.br', role: 'revenda', licenses: 60 });
     set('platformAdmins/demo-comercial', { name: 'Ana Souza', email: 'ana@vettati.com.br', role: 'comercial' });
     set('platformInvites/bruno@vettati.com.br', { name: 'Bruno Lima', role: 'comercial', invitedBy: 'Arthur', invitedAt: now - DAY });
     // Base fictícia com 14 meses de história (MRR, faturas, recebimentos, telas): data/seedFinance.js.
@@ -62,7 +69,7 @@ export function seedDemo({ set: put }) {
     set('mrrEvents/e-demo', { cid: 'demo', name: 'Padaria Boa Massa', type: 'new', from: 0, to: 189.9, delta: 189.9, at: now - 48 * DAY, plan: 'pro' });
   }
   set(`${c}/members/demo-owner`, { role: 'owner', name: 'Cristina Albuquerque', email: 'cristina@boamassa.com.br', joinedAt: now - 40 * 1440 * MIN });
-  set(`${c}/members/u-lucas`, { role: 'editor', name: 'Lucas Ferraz', email: 'lucas@boamassa.com.br', joinedAt: now - 12 * 1440 * MIN });
+  set(`${c}/members/u-lucas`, { role: 'editor', name: 'Lucas Ferraz', email: 'lucas@boamassa.com.br', joinedAt: now - 12 * 1440 * MIN, whatsapp: { phone: '5581991234567', enabled: true, linkedAt: now - 2 * 1440 * MIN } });
   set(`${c}/members/u-joana`, { role: 'viewer', name: 'Joana Prado', email: 'joana@boamassa.com.br', joinedAt: now - 3 * 1440 * MIN });
   set('invites/caixa.cf@boamassa.com.br', { companyId: 'demo', companyName: 'Padaria Boa Massa', role: 'viewer', invitedAt: now - 2 * 60 * MIN, invitedBy: 'Cristina Albuquerque' });
 

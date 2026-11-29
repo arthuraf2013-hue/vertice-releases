@@ -5,39 +5,62 @@
  * armazenamento, preço sugerido, se ainda é vendido) e planos novos criados no console.
  *
  * Equipe: quem tem platformAdmins/{uid} é da Vetta. O campo role diz o que pode:
- *  - adm: tudo (equipe, catálogo de planos, configurações, servidores e financeiro);
- *  - comercial: cria clientes, define o plano de cada um (telas, armazenamento, mensalidade, teste) e
- *    acompanha os próprios clientes. Documento antigo sem role conta como adm.
+ *  - master: o usuário master (o Arthur; documento sem role conta como master). Tudo, inclusive
+ *    configurações da plataforma, servidores, Vera no WhatsApp e os outros administradores;
+ *  - adm: clientes, planos, catálogo, financeiro, loja e revendas; convida comercial e revenda;
+ *  - comercial: cria clientes, define o plano de cada um e acompanha os próprios clientes;
+ *  - revenda: um painel de revenda só com os clientes dela (cria, define plano, acompanha), como um
+ *    adm desses clientes, sem ver o resto da Vetta.
  * Convite por e-mail em platformInvites/{email}; a pessoa entra com aquele e-mail e o acesso é criado.
  */
 import { PLANS } from './constants.js';
 
 export const VETTA_ROLES = {
-  adm: { label: 'Administrador', desc: 'Tudo: equipe, catálogo de planos, configurações, servidores e financeiro.' },
+  master: { label: 'Master', desc: 'O dono da plataforma: tudo, inclusive configurações, servidores e os outros administradores.' },
+  adm: { label: 'Administrador', desc: 'Clientes, planos, catálogo, financeiro e revendas. Convida comercial e revenda.' },
   comercial: { label: 'Comercial', desc: 'Cria clientes, define o plano de cada um e acompanha os clientes que vendeu.' },
+  revenda: { label: 'Revenda', desc: 'Painel próprio com os clientes da revenda: cria, define plano e acompanha, sem ver o resto da Vetta.' },
 };
-export const VETTA_ROLE_OPTIONS = Object.entries(VETTA_ROLES).map(([value, r]) => ({ value, label: r.label }));
+/** Papéis que dá para dar a alguém (master não se dá; existe um só). */
+export const VETTA_ROLE_OPTIONS = ['adm', 'comercial', 'revenda'].map((value) => ({ value, label: VETTA_ROLES[value].label }));
 
-/** Papel na Vetta a partir do documento platformAdmins (null = não é da Vetta). */
+/** Papel na Vetta a partir do documento platformAdmins (null = não é da Vetta; sem role = master). */
 export function vettaRole(doc) {
   if (!doc) return null;
-  return VETTA_ROLES[doc.role] ? doc.role : 'adm';
+  return VETTA_ROLES[doc.role] ? doc.role : 'master';
+}
+
+/** Papéis que este papel pode dar ou tirar. */
+export function assignableVettaRoles(role) {
+  if (role === 'master') return ['adm', 'comercial', 'revenda'];
+  if (role === 'adm') return ['comercial', 'revenda'];
+  return [];
 }
 
 const ACTIONS = {
-  clients: ['adm', 'comercial'], // ver e criar clientes
-  setPlan: ['adm', 'comercial'], // definir plano, telas, armazenamento, mensalidade e teste de um cliente
-  sales: ['adm', 'comercial'], // kit de venda, audiência da rede, licenças
-  finance: ['adm'], // recebimentos, faturas, cobrança, MRR, pagamentos
-  catalog: ['adm'], // catálogo de planos
-  staff: ['adm'], // equipe da Vetta
-  settings: ['adm'], // configurações da plataforma
-  servers: ['adm'], // servidores
-  store: ['adm'], // loja
+  clients: ['master', 'adm', 'comercial'], // todos os clientes da Vetta
+  resellerClients: ['revenda'], // só os clientes da própria revenda
+  setPlan: ['master', 'adm', 'comercial', 'revenda'], // definir plano, telas, armazenamento, mensalidade e teste
+  sales: ['master', 'adm', 'comercial'], // kit de venda, audiência da rede, licenças
+  finance: ['master', 'adm'], // recebimentos, faturas, cobrança, MRR, pagamentos
+  catalog: ['master', 'adm'], // catálogo de planos
+  staff: ['master', 'adm'], // equipe da Vetta (o adm só cuida de comercial e revenda)
+  resellers: ['master', 'adm'], // aba Revendas
+  store: ['master', 'adm'], // loja
+  settings: ['master'], // configurações da plataforma (e o número da Vera no WhatsApp)
+  servers: ['master'], // servidores
 };
 /** O papel pode fazer a ação? */
 export function vettaCan(role, action) {
   return !!role && (ACTIONS[action] || []).includes(role);
+}
+
+/** Clientes de uma revenda e o uso das licenças. */
+export function resellerUsage(companies = [], uid, licenses = 0) {
+  const mine = companies.filter((c) => c.resellerId === uid && c.status !== 'canceled');
+  const used = mine.reduce((a, c) => a + (Number(c.screenLimit) || 0), 0);
+  const mrr = mine.reduce((a, c) => a + (Number(c.monthlyPrice) || 0), 0);
+  return { clients: mine.length, used, licenses: Number(licenses) || 0, free: Math.max(0, (Number(licenses) || 0) - used), over: licenses ? used > licenses : false, mrr };
 }
 
 const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
