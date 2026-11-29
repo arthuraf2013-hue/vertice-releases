@@ -1,7 +1,7 @@
 // Vértice Servidor: instalador e central das instalações (Windows).
 // Instala o servidor do Vértice numa VPS Linux (por SSH) ou neste Windows Server, transmite a mesma
 // configuração para todos os servidores e mostra o que cada agente de atualização reporta.
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, screen } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -42,16 +42,38 @@ function payloadInfo() {
   }
 }
 
+/*
+ * Notebook antigo ou driver de vídeo ruim: o Chromium não abre a janela com aceleração de vídeo.
+ * O instalador não precisa dela. E tudo o que acontece na abertura vai para um registro ao lado
+ * do .exe (Vertice-Servidor-registro.txt), para descobrir o motivo quando a janela não aparece.
+ */
+app.disableHardwareAcceleration();
+const START_LOG = path.join(process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath), 'Vertice-Servidor-registro.txt');
+function startLog(...a) {
+  try { fs.appendFileSync(START_LOG, `${new Date().toISOString()} ${a.join(' ')}\r\n`); } catch { /* pasta sem escrita */ }
+}
+startLog('abrindo', `versão ${app.getVersion()}`, `Windows ${require('node:os').release()}`, process.arch, `memória ${Math.round(require('node:os').totalmem() / 1048576)} MB`);
+process.on('uncaughtException', (e) => {
+  startLog('ERRO', e.stack || e.message);
+  try { dialog.showErrorBox('Vértice Servidor', `Não consegui abrir: ${e.message}\n\nO detalhe ficou em ${START_LOG}`); } catch { /* sem janela */ }
+});
+app.on('child-process-gone', (_e, d) => startLog('processo filho caiu', d.type, d.reason, d.exitCode));
+app.on('render-process-gone', (_e, _w, d) => startLog('tela caiu', d.reason, d.exitCode));
+
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
 
 function createWindow() {
+  // Tela pequena (notebook 1366×768): a janela cabe na área útil.
+  const area = screen.getPrimaryDisplay().workAreaSize;
   win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 980, minHeight: 640, title: 'Vértice Servidor',
+    width: Math.min(1280, area.width), height: Math.min(820, area.height), minWidth: Math.min(980, area.width), minHeight: Math.min(640, area.height), title: 'Vértice Servidor',
     backgroundColor: '#f4f6f9', autoHideMenuBar: true,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false },
   });
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  win.webContents.once('did-finish-load', () => startLog('janela aberta'));
+  win.webContents.on('did-fail-load', (_e, code, desc) => startLog('tela não carregou', code, desc));
   // Links externos abrem no navegador.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
