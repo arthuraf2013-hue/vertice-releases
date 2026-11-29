@@ -142,7 +142,7 @@ service cloud.firestore {
         && request.resource.data.trialEndsAt <= request.time + duration.value(
              (exists(settingsPath()) ? get(settingsPath()).data.get('trialDays', 14) : 14) + 1, 'd'));
       allow update: if isVetta()
-        || (hasRole(cid, 'admin') && changesOnly(['name', 'cnpj', 'phone', 'city', 'screenSeq', 'alerts', 'hours', 'catalog', 'energy', 'assistant', 'adPricing']))
+        || (hasRole(cid, 'admin') && changesOnly(['name', 'cnpj', 'phone', 'city', 'screenSeq', 'alerts', 'hours', 'catalog', 'energy', 'assistant', 'adPricing', 'profile']))
         // Alerta urgente: quem edita conteúdo também pode mandar e encerrar.
         || (hasRole(cid, 'editor') && changesOnly(['alert']) && request.resource.data.alert is map)
         || (hasRole(cid, 'editor') && changesOnly(['storageUsedBytes']))

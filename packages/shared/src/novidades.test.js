@@ -197,7 +197,7 @@ const ctxFor = (store, role = 'admin', rebuilt = []) => ({
 describe('assistente: permissões', () => {
   it('cada papel vê só o que pode', () => {
     const names = (r, s) => agentToolsFor(r, s).map((t) => t.name);
-    expect(names('viewer')).toEqual(['listar_telas', 'ver_tela', 'listar_midias', 'listar_unidades', 'leituras_qr', 'situacao_cadastro', 'listar_blocos', 'listar_grades']);
+    expect(names('viewer')).toEqual(['listar_telas', 'ver_tela', 'listar_midias', 'listar_unidades', 'leituras_qr', 'situacao_cadastro', 'mostrar_na_tela', 'listar_blocos', 'listar_grades']);
     expect(names('editor')).not.toContain('reiniciar_tela');
     expect(names('editor')).toContain('alerta_urgente');
     expect(names('admin')).toContain('reiniciar_tela');

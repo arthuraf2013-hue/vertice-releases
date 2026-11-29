@@ -29,3 +29,5 @@ export * from './launcher.js';
 export * from './audience.js';
 export * from './clone.js';
 export * from './coach.js';
+export * from './perfil.js';
+export * from './tours.js';

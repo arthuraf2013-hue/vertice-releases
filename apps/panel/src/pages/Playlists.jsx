@@ -39,6 +39,7 @@ export function Playlists() {
       {playlists.length ? (
         <div className="vx-grid-playlists">
           {playlists.map((p) => {
+            const tourTarget = p.id === (playlists.find((x) => !(x.items || []).length) || playlists[0])?.id;
             const items = expandPlaylist(p, mediaById);
             const used = usedBy(p.id);
             return (
@@ -50,6 +51,7 @@ export function Playlists() {
                 <div className="vx-playlist-body">
                   <h3 className="vx-card-title">{p.name}</h3>
                   <div className="vx-faint">{items.length} {items.length === 1 ? 'mídia' : 'mídias'} · {formatDuration(totalDuration(items))} por volta</div>
+                  {!items.length && p.notes && <div className="vx-pl-notes"><Icon name="sparkles" />O que colocar: {p.notes}</div>}
                   <div className="vx-row vx-row-tight">
                     {used.length ? used.map((s) => <Chip key={s.id} tone={s.status === 'published' ? 'online' : undefined}>{s.name}</Chip>) : <span className="vx-faint">Fora das grades</span>}
                   </div>
@@ -58,7 +60,7 @@ export function Playlists() {
                     {can('editor') && (
                       <div className="vx-row vx-row-tight">
                         <IconButton icon="trash" label="Excluir" variant="danger" onClick={() => remove(p)} />
-                        <Button size="sm" icon="edit" onClick={() => setEditing(p)}>Editar</Button>
+                        <Button size="sm" icon="edit" data-guide={tourTarget ? 'playlist-edit' : undefined} onClick={() => setEditing(p)}>Editar</Button>
                       </div>
                     )}
                   </div>
@@ -126,6 +128,7 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
       footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" data-guide="playlist-save" onClick={save} loading={busy} disabled={!items.length}>Salvar playlist</Button></>}>
       <div className="vx-form">
         <Input label="Nome" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Café da manhã" />
+        {playlist?.notes && <p className="vx-pl-notes"><Icon name="sparkles" />O que colocar neste bloco: {playlist.notes}</p>}
         <div className={`vx-pl-editor ${picker ? 'with-picker' : ''}`}>
           <div>
             <div className="vx-section-head">

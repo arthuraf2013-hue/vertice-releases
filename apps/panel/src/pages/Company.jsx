@@ -16,6 +16,7 @@ import {
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { CompanyHours, Activity } from './CompanyExtra.jsx';
+import { BusinessProfile } from './BusinessProfile.jsx';
 
 export function Company() {
   const [params, setParams] = useSearchParams();
@@ -25,12 +26,13 @@ export function Company() {
     <div className="vx-page">
       <PageHeader overline="GESTÃO" title="Empresa" subtitle="Dados da empresa, quem acessa o painel, alertas, integrações e o seu plano." />
       <Tabs value={tab} onChange={(aba) => setParams({ aba }, { replace: true })} tabs={[
-        { id: 'dados', label: 'Dados' }, { id: 'horario', label: 'Horário' }, { id: 'usuarios', label: 'Usuários' }, { id: 'alertas', label: 'Alertas' }, { id: 'assistente', label: 'Assistente de IA' }, { id: 'integracoes', label: 'Integrações' },
+        { id: 'dados', label: 'Dados' }, { id: 'perfil', label: 'Perfil do negócio' }, { id: 'horario', label: 'Horário' }, { id: 'usuarios', label: 'Usuários' }, { id: 'alertas', label: 'Alertas' }, { id: 'assistente', label: 'Assistente de IA' }, { id: 'integracoes', label: 'Integrações' },
         ...(can('admin') ? [{ id: 'atividade', label: 'Atividade' }] : []), { id: 'licenca', label: 'Plano' },
       ]} />
       {tab === 'horario' && <CompanyHours />}
       {tab === 'atividade' && can('admin') && <Activity />}
       {tab === 'dados' && <CompanyData />}
+      {tab === 'perfil' && <BusinessProfile />}
       {tab === 'usuarios' && <Users />}
       {tab === 'alertas' && <Alerts />}
       {tab === 'assistente' && <AssistantSettings />}

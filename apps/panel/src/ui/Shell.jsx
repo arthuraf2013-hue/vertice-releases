@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
 import { SetupGuideProvider } from './SetupGuide.jsx';
+import { TourProvider } from './Tour.jsx';
 import { ROLE_LABEL } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { api, isDemo, desktopConfigFile } from '../data/api.js';
@@ -40,6 +41,7 @@ export function Shell() {
   useEffect(() => setNavOpen(false), [loc.pathname]);
   return (
     <SetupGuideProvider>
+      <TourProvider>
     <div className="vx-app">
       <nav className={`vx-nav ${navOpen ? 'is-open' : ''}`} aria-label="Principal">
         <div className="vx-nav-brand"><Logo size={36} /></div>
@@ -86,6 +88,7 @@ export function Shell() {
         {company && <Assistant />}
       </div>
     </div>
+      </TourProvider>
     </SetupGuideProvider>
   );
 }

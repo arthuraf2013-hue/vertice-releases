@@ -24,6 +24,7 @@ import { Licenses } from './finance/Licenses.jsx';
 import { Mrr } from './finance/Mrr.jsx';
 import { ConsoleServers } from './ConsoleServers.jsx';
 import { ConsoleAudience } from './ConsoleAudience.jsx';
+import { ConsoleSalesKit } from './ConsoleSalesKit.jsx';
 
 const DAY = 86400000;
 const money = (n) => (n ? `R$ ${fmtMoney(n)}` : '—');
@@ -41,6 +42,7 @@ const TABS = [
   { id: 'clientes', label: 'Clientes', title: 'Clientes', subtitle: 'Planos, mensalidades, vencimentos e situação de cada empresa.' },
   { id: 'licencas', label: 'Licenças', title: 'Licenças', subtitle: 'Telas contratadas, em uso e livres em cada cliente.' },
   { id: 'mrr', label: 'MRR e movimentações', title: 'MRR e movimentações', subtitle: 'Como a receita recorrente mudou, dia a dia, e por quê.' },
+  { id: 'venda', label: 'Kit de venda', title: 'Kit de venda', subtitle: 'Argumentos, perguntas e demonstração por ramo, com o que já vem pronto no painel do cliente.' },
   { id: 'audiencia', label: 'Audiência da rede', title: 'Audiência da rede', subtitle: 'Espectadores, perfil do público e valor de cada tela dos clientes, para vender mídia em várias telas de uma vez.' },
   { id: 'servidores', label: 'Servidores', title: 'Servidores', subtitle: 'Cada instalação do servidor do Vértice (VPS e Windows Server), a versão e as regras de atualização.' },
   { id: 'loja', label: 'Loja', title: 'Loja', subtitle: 'Itens à venda no painel dos clientes e os pedidos.' },
@@ -79,6 +81,7 @@ export function Console() {
       {tab.id === 'loja' && <StoreAdmin />}
       {tab.id === 'servidores' && <ConsoleServers />}
       {tab.id === 'audiencia' && <ConsoleAudience d={d} />}
+      {tab.id === 'venda' && <ConsoleSalesKit />}
       {openRow && <ClientModal company={openRow} d={d} onClose={() => setOpen(null)} settings={settings} onInvoice={() => setInvoicing(openRow.id)} />}
       {payRow && <PaymentModal company={payRow} onClose={() => setPaying(null)} onDone={() => setPaying(null)} />}
       {invoicing && d && <NewInvoiceModal d={d} cid={invoicing} onClose={() => setInvoicing(null)} />}

@@ -4,6 +4,7 @@ import {
   agentToolsFor, toolSpec, isAgentAction, agentTool, runAgentRead, planAgentAction, execAgentAction,
   agentSystemPrompt, normalizeAgentSettings, AGENT_SUGGESTIONS, AGENT_PERSONA, AGENT_ROLE_INTRO, ROLE_LABEL,
   coachSteps, coachActive, countLogin, normalizeCoach, coachGreeting, coachNext, VERA_COACH_LOGINS, formatBytes, formatDuration,
+  companyProfile, businessProfile, TOUR_TITLES,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -13,6 +14,7 @@ import { rebuildManifests } from '../data/manifests.js';
 import { MEDIA_ACCEPT, mediaProblem, uploadMedia, visionThumb } from '../data/mediaUpload.js';
 import { Icon } from './Icon.jsx';
 import { useGuide } from './SetupGuide.jsx';
+import { useTour } from './Tour.jsx';
 
 const MAX_STEPS = 10;
 const MAX_FILES = 10;
@@ -41,6 +43,7 @@ const helloKey = (uid, cid) => `vx-vera-ola:${uid}:${cid}`;
 export function Assistant() {
   const { company, companyId, member, user, role, profile, base, can } = useSession();
   const guide = useGuide();
+  const tourApi = useTour();
   const navigate = useNavigate();
   const settings = normalizeAgentSettings(company?.assistant);
   const [open, setOpen] = useState(false);
@@ -63,7 +66,19 @@ export function Assistant() {
   const cSchedules = useCol(coachOn ? `${base}/schedules` : null);
   const cScreens = useCol(coachOn ? `${base}/screens` : null);
   const loaded = !!(cMedia && cPlaylists && cSchedules && cScreens && profile);
-  const steps = useMemo(() => coachSteps({ media: cMedia || [], playlists: cPlaylists || [], schedules: cSchedules || [], screens: cScreens || [] }), [cMedia, cPlaylists, cSchedules, cScreens]);
+  const steps = useMemo(() => coachSteps({ media: cMedia || [], playlists: cPlaylists || [], schedules: cSchedules || [], screens: cScreens || [], company: company || {} }), [cMedia, cPlaylists, cSchedules, cScreens, company?.profile?.segment]); // eslint-disable-line react-hooks/exhaustive-deps
+  const segment = companyProfile(company);
+  // Tutorial na tela (um plano acima do painel): a Vera fecha o chat, mostra onde clicar e volta no fim.
+  const startTour = (id) => {
+    const has = { media: (cMedia || []).length, playlists: (cPlaylists || []).length, schedules: (cSchedules || []).length };
+    setOpen(false);
+    setHello(false);
+    tourApi.start(id, { segment, has }, (finished) => {
+      if (!finished) return;
+      setView((v) => [...v, { k: `tour-${Date.now()}`, who: 'bot', text: `Pronto, terminamos "${TOUR_TITLES[id]}". Quando quiser, eu mostro o próximo passo na tela ou faço junto com você aqui.` }]);
+      setOpen(true);
+    });
+  };
   const coach = normalizeCoach(profile?.vera?.[companyId]);
   const coaching = loaded && coachActive(coach, steps);
   const [coachHidden, setCoachHidden] = useState(() => (user?.uid && companyId ? sessionFlag(pauseKey(user.uid, companyId)) : false));
@@ -75,7 +90,10 @@ export function Assistant() {
   const ctx = useMemo(() => ({
     store: api, cid: companyId, role, actor, now: () => Date.now(), NOW: api.NOW, mediaServerUrl: api.mediaServerUrl || '',
     rebuild: (ids) => rebuildManifests(companyId, ids), qrStats: api.qrStats ? () => api.qrStats(companyId) : null,
+    showTour: (id) => setTimeout(() => startTourRef.current?.(id), 600),
   }), [companyId, role, actor]);
+  const startTourRef = useRef(null);
+  startTourRef.current = startTour;
 
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [view, pending, busy]);
 
@@ -133,8 +151,11 @@ export function Assistant() {
       autoOpened.current = true;
       if (handOff) guide.stop();
       setHello(false);
-      setOpen(true);
       setView((v) => (v.length ? v : [{ k: 'coach-hi', who: 'bot', text: coachGreeting({ first: (actor || '').split(' ')[0], login: entry.logins, steps }) }]));
+      // Nos primeiros acessos a Vera ensina por cima da tela: abre o tutorial do próximo passo.
+      const nx = coachNext(steps);
+      if (nx && can('editor')) startTour(nx.id);
+      else setOpen(true);
     }, 1200);
     return () => clearTimeout(t); // eslint-disable-line consistent-return
   }, [entry, guideOn, handOff]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -157,6 +178,7 @@ export function Assistant() {
     companyName: company.name, userName: actor, role, timezone: 'America/Recife', whatsapp: company.phone || '',
     today: new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }),
     coaching: coaching && !coachHidden ? { login: coach.logins, max: VERA_COACH_LOGINS, steps } : null,
+    business: segment ? businessProfile(segment) : null,
   });
 
   /** Espera a pessoa confirmar ou cancelar o cartão da ação. */
@@ -310,7 +332,7 @@ export function Assistant() {
           </header>
           {showCoach && (
             <CoachCard steps={steps} next={next} done={doneCount} login={coach.logins} small={coachSmall} onToggle={() => setCoachSmall((v) => !v)}
-              onDo={(st) => send(st.prompt)} onShow={(st) => navigate(st.path)} onAttach={canAttach ? () => fileRef.current?.click() : null}
+              onDo={(st) => send(st.prompt)} onShow={(st) => startTour(st.id)} onAttach={canAttach ? () => fileRef.current?.click() : null}
               onPause={pauseCoach} onStop={stopCoach} busy={busy} />
           )}
           <div className="vx-va-list" ref={listRef}>
@@ -423,7 +445,7 @@ function CoachCard({ steps, next, done, login, small, onToggle, onDo, onShow, on
                       <div className="vx-va-step-actions">
                         {st.id === 'midias' && onAttach && <button type="button" className="vx-btn vx-btn-sm vx-btn-primary" onClick={onAttach} disabled={busy}><Icon name="upload" />Anexar arquivos</button>}
                         <button type="button" className={`vx-btn vx-btn-sm ${st.id === 'midias' && onAttach ? '' : 'vx-btn-primary'}`} onClick={() => onDo(st)} disabled={busy}><Icon name="sparkles" />Fazer com a Vera</button>
-                        <button type="button" className="vx-btn vx-btn-sm" onClick={() => onShow(st)}>Onde fica: {st.page}</button>
+                        <button type="button" className="vx-btn vx-btn-sm" onClick={() => onShow(st)}><Icon name="eye" />Me mostre na tela</button>
                       </div>
                     </>
                   )}

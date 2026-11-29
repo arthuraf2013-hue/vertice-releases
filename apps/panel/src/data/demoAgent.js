@@ -44,6 +44,7 @@ export async function demoAgent({ messages }) {
     if (r.is_error) { queue = []; return text(body); }
     if (queue.length) { const [name, input] = queue.shift(); return call(name, input); }
     if (/^Bloco ".+" (criado|atualizado)/.test(body)) return text(`${body}\n\nPróximo passo: pôr o bloco na grade, para as TVs passarem nos horários certos. Quer que eu inclua na \"Grade da semana\", de segunda a sábado das 6h às 11h?`);
+    if (/^Tutorial "/.test(body)) return text('Abri o passo a passo na tela: é só seguir o destaque dourado. Quando terminar, eu continuo aqui com você.');
     if (/^Cadastro:/.test(body)) return text(`${body}\n\nQuer começar pelo que falta? Me diga o horário de cada bloco e eu monto a grade.`);
     if (/^\d+ de \d+ telas com problema/.test(body)) {
       return text(`${body}\n\nPara as que estão sem contato, confira se a TV está ligada e com internet. Se a imagem estiver parada, posso reiniciar o player pelo painel: é só pedir.`);
@@ -78,6 +79,11 @@ export async function demoAgent({ messages }) {
     attached = [];
     const [name, input] = queue.shift();
     return call(name, input, 'Perfeito. Vou cadastrar uma por uma e depois pôr no bloco; confirme cada cartão.');
+  }
+  // "Como faço / onde fica / me mostra": abre o tutorial na tela.
+  if (/como (eu )?(faco|cadastro|monto|crio|publico|envio)|onde fica|me mostr|mostra na tela|perfil do (meu )?negocio/.test(t)) {
+    const tut = /perfil|negocio/.test(t) ? 'perfil' : /grade|program|horario|public/.test(t) ? 'grades' : /bloco|playlist/.test(t) ? 'blocos' : /confer|ver como/.test(t) ? 'conferir' : 'midias';
+    return call('mostrar_na_tela', { tutorial: tut });
   }
   if (/cadastrar as minhas midias|ensina como funciona/.test(t)) {
     return text('Mídia é cada imagem ou vídeo que passa na TV. O jeito mais rápido: clique no clipe aqui embaixo (ou arraste os arquivos para este chat). Eu envio para Mídias, pergunto para que serve cada uma, em qual bloco entra, o tempo na tela, a validade e as observações, e cadastro. Depois tudo fica em Conteúdo › Mídias, onde você também pode enviar direto.');

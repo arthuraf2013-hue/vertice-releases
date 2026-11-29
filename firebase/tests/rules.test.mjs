@@ -792,6 +792,8 @@ test('sobreposição, tarefas agendadas e audiência: quem grava cada parte', as
   await assertSucceeds(updateDoc(doc(as('owner'), scr), { audienceSetup: { placement: 'caixa' }, hoursMode: 'own', audience: { viewersDay: 200 } }));
   await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}`), { adPricing: { cpm: 20 } }));
   await assertFails(updateDoc(doc(as('editor'), `companies/${CID}`), { adPricing: { cpm: 1 } }));
+  await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}`), { profile: { segment: 'padaria', appliedAt: 1 } }));
+  await assertFails(updateDoc(doc(as('editor'), `companies/${CID}`), { profile: { segment: 'clinica' } }));
 });
 
 test('Vera: cada pessoa grava o próprio progresso do acompanhamento; observações da mídia pelo editor', async () => {

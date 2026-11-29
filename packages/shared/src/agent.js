@@ -91,6 +91,11 @@ export const AGENT_TOOLS = [
     input_schema: { type: 'object', properties: {} },
   },
   {
+    name: 'mostrar_na_tela', title: 'Mostrar na tela', group: null, minRole: 'viewer',
+    description: 'Abre o tutorial na tela, um plano acima do painel: escurece o resto, destaca onde clicar e explica passo a passo. Use quando a pessoa perguntar "como faço", "onde fica" ou preferir fazer sozinha: perfil (tipo do negócio e kit), midias (enviar e ajustar), blocos (montar playlists), grades (horários e publicar) ou conferir (ver como na tela).',
+    input_schema: { type: 'object', properties: { tutorial: { type: 'string', enum: ['perfil', 'midias', 'blocos', 'grades', 'conferir'] } }, required: ['tutorial'] },
+  },
+  {
     name: 'listar_blocos', title: 'Ver blocos', group: null, minRole: 'viewer',
     description: 'Lista os blocos (playlists): as mídias de cada um, na ordem, o tempo total da volta e em quais grades ele entra.',
     input_schema: { type: 'object', properties: { busca: { type: 'string', description: 'Parte do nome do bloco (vazio = todos).' } } },
@@ -399,6 +404,14 @@ const READERS = {
       text: lines.join('\n'),
       data: { media: content.length, blocks: playlists.length, grids: schedules.length, published: published.length, screens: screens.length, loose: loose.length, missing: missing.length },
     };
+  },
+
+  async mostrar_na_tela(input, ctx) {
+    const id = ['perfil', 'midias', 'blocos', 'grades', 'conferir'].includes(input.tutorial) ? input.tutorial : null;
+    if (!id) fail('Tutorial desconhecido. Use perfil, midias, blocos, grades ou conferir.');
+    if (!ctx.showTour) return { text: 'Este painel não abre tutoriais na tela. Explique o caminho em texto.' };
+    ctx.showTour(id);
+    return { text: `Tutorial "${id}" aberto na tela. Diga em uma frase que é só seguir o destaque dourado e que você continua aqui depois.` };
   },
 
   async listar_blocos(input, ctx) {
@@ -995,7 +1008,7 @@ export const AGENT_PERSONA = {
 };
 
 /** Instruções do assistente (o painel e o MCP usam as mesmas). */
-export function agentSystemPrompt({ companyName = '', userName = '', role = 'viewer', today = '', timezone = 'America/Recife', whatsapp = '', coaching = null } = {}) {
+export function agentSystemPrompt({ companyName = '', userName = '', role = 'viewer', today = '', timezone = 'America/Recife', whatsapp = '', coaching = null, business = null } = {}) {
   return [
     `Você é a ${AGENT_PERSONA.name}, ${AGENT_PERSONA.role.toLowerCase()}, um sistema de digital signage (TVs com propaganda, preços e avisos) da Vetta Sistemas.`,
     `Empresa: ${companyName || 'não informada'}. Pessoa: ${userName || 'não informada'} (papel: ${role}). Hoje: ${today}. Fuso: ${timezone}.${whatsapp ? ` WhatsApp da empresa: ${whatsapp}.` : ''}`,
@@ -1011,6 +1024,10 @@ export function agentSystemPrompt({ companyName = '', userName = '', role = 'vie
     'Vocabulário: mídia = cada imagem, vídeo ou peça que passa na TV; bloco = playlist, a sequência de mídias que a TV repete; grade = programação, que diz qual bloco passa em cada dia e horário e em quais telas. No painel, blocos ficam em Conteúdo › Playlists e grades em Conteúdo › Programação.',
     'Anexos: quando a pessoa anexar arquivos no chat, eles já foram enviados para Mídias e chegam como [id:...] com nome, tipo e tamanho; das imagens você recebe uma miniatura. Olhe as miniaturas para sugerir um nome claro. Antes de cadastrar, pergunte em uma mensagem só o que faltar: para que serve, em qual bloco entra (ou se é um bloco novo), quanto tempo fica na tela (imagem), se tem validade ou horário e alguma observação. Depois use cadastrar_midia (uma por mídia), montar_bloco e, se faltar, montar_grade. Use as palavras da pessoa nas observações. Não invente preço, data ou validade.',
     'Para saber o que falta (mídias fora de bloco, blocos fora de grade, telas sem grade), use situacao_cadastro e pergunte à pessoa os blocos e grades que faltam, um assunto por vez.',
+    'Quando a pessoa perguntar como fazer ou onde fica algo, ofereça mostrar na tela (mostrar_na_tela): é um tutorial por cima do painel que destaca onde clicar. Para quem prefere aprender fazendo, ele é melhor que texto.',
+    ...(business ? [`Tipo do negócio: ${business.label}. Blocos sugeridos para o ramo: ${business.blocks.map((b) => `${b.name} (${b.notes})`).join('; ')}. Use exemplos do ramo ao explicar e ao sugerir nomes, horários e observações.`] : [
+      'O tipo do negócio ainda não foi informado: no começo do acompanhamento, pergunte (padaria, clínica, academia...) e ofereça o tutorial "perfil", que monta os blocos e a grade do ramo.',
+    ]),
     ...(coaching ? [
       `MODO ACOMPANHAMENTO: esta pessoa está nos primeiros acessos (entrada ${coaching.login} de ${coaching.max}). Você é a professora dela: ensine o Vértice fazendo junto, passo a passo, até as telas passarem a programação.`,
       `Passos e situação agora: ${coaching.steps.map((x) => `${x.title} (${x.done ? 'feito' : 'falta'})`).join('; ')}.`,

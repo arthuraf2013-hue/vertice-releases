@@ -103,6 +103,40 @@ Consultas novas: `situacao_cadastro` (o que falta: mídias fora de bloco, blocos
 4. Preencher `ANTHROPIC_API_KEY` em `/etc/vertice/midias.env`, se ainda não estiver, e reiniciar `vertice-midias`.
 5. Commit `release:` (player 0.3.9: tela parada, QR por cima da mídia, minutos ligada).
 
+## Tutorial na tela (um plano acima do painel)
+
+A Vera ensina por cima do próprio painel: escurece o resto, deixa aceso só o botão do passo (e ele continua clicável) e explica ao lado. Quando a pessoa clica no destaque, o tutorial avança sozinho; "Já fiz", "Voltar" e "Sair do tutorial" também valem. Esc fecha.
+
+**Tutoriais** (`packages/shared/src/tours.js`):
+
+| Tutorial | Passos |
+|---|---|
+| perfil | escolher o tipo do negócio, ver o kit, clicar em "Montar o kit" |
+| midias | enviar mídias; com mídias, ajustar tempo, validade e observações |
+| blocos | abrir um bloco (ou criar), adicionar mídias, escolher, salvar |
+| grades | abrir a grade (ou criar), faixas de horário, telas, publicar |
+| conferir | ver como na tela e a lista de telas |
+
+**Quando abre:**
+- **Sozinho**, nos 10 primeiros acessos (uma vez por sessão): o tutorial do próximo passo que falta. Para quem só vê (papel leitor), abre o chat como antes.
+- **"Me mostre na tela"** no cartão de primeiros passos da Vera (no lugar do antigo "Onde fica").
+- **Pela Vera (IA)**: a ferramenta `mostrar_na_tela` abre o tutorial quando a pessoa pergunta "como faço" ou "onde fica".
+- No fim, a Vera volta no chat com o próximo passo.
+
+Os textos usam exemplos do ramo (perfil do negócio). Os alvos são `data-guide="..."` no painel: `profile-pick`, `profile-preview`, `profile-apply`, `media-upload`, `media-grid`, `playlist-edit`, `playlist-new`, `playlist-add`, `playlist-pick`, `playlist-save`, `schedule-edit`, `schedule-new`, `schedule-slots`, `schedule-targets`, `schedule-publish`, `schedule-preview`, `screens-list`. Se um alvo não aparece em 4 s, o balão vai para o centro e avisa.
+
+## Perfil do negócio (Empresa › Perfil do negócio)
+
+O tipo do negócio vira um kit (`packages/shared/src/perfil.js`), para 17 ramos (os mesmos da audiência):
+- **blocos** já nomeados, com "o que colocar" em cada um (aparece no card e no editor da playlist enquanto o bloco está vazio);
+- **grade em rascunho** com os horários típicos do ramo, ajustada ao expediente da empresa, para todas as telas, com bloco reserva;
+- **letreiro sugerido** em Sobreposição, desligado;
+- **aplicativos que combinam** (sugestão).
+
+"Montar o kit" não duplica: reaproveita blocos com o mesmo nome e não recria grade nem letreiro. Nada vai para as TVs até a pessoa colocar as mídias e publicar a grade. O perfil fica em `companies/{id}.profile` (só admin muda) e entra no prompt da Vera, que passa a dar exemplos do ramo. Com a empresa informada, "Contar qual é o seu negócio" é o primeiro dos 5 passos do acompanhamento.
+
+**Kit de venda** (console da Vetta › Kit de venda): por ramo, o que falar, as perguntas para o cliente, o que mostrar na demonstração e o que já vem pronto, com "Copiar roteiro para o WhatsApp".
+
 ## Testes
 
 - `npm test`:
@@ -112,6 +146,7 @@ Consultas novas: `situacao_cadastro` (o que falta: mídias fora de bloco, blocos
 - Cadastro com a Vera:
   - `vera-cadastro.test.js` (8): passos e janela das 10 entradas, modo acompanhamento nas instruções, situação do cadastro, cadastro da mídia anexada pelo id (observações, anunciante, validade), bloco novo e existente, grade nas telas da unidade com aviso de faixas cruzadas, permissão do visualizador;
   - regras: progresso do acompanhamento no próprio `users/{uid}` e observações da mídia pelo editor.
+- Tutorial e perfil: `perfil.test.js` (8): todo ramo tem kit coerente, faixas ajustadas ao expediente, kit sem duplicar, tutoriais com alvo e texto do ramo, perfil como primeiro passo, `mostrar_na_tela` e o prompt com o ramo; regras: só admin muda `profile`. No navegador (demonstração), o tutorial foi percorrido de ponta a ponta: perfil e kit, blocos (abrir, adicionar, escolher, salvar) e grade (abrir, faixas, telas, publicar).
 
 ## O que não foi testado de verdade
 

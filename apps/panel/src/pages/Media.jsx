@@ -265,7 +265,7 @@ export function Media() {
       {drag && can('editor') && <div className="vx-dropzone is-active"><Icon name="upload" />Solte os arquivos para enviar</div>}
 
       {shown.length ? (
-        <div className="vx-grid-media">
+        <div className="vx-grid-media" data-guide="media-grid">
           {shown.map((m) => {
             const lists = [...(usage.get(m.id) || [])];
             return (

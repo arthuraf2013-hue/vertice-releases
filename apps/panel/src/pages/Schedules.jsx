@@ -51,7 +51,7 @@ export function Schedules() {
   return (
     <div className="vx-page">
       <PageHeader overline="CONTEÚDO" title="Programação" subtitle="Grades por dia e horário, publicadas para grupos de telas. Fora dos horários, a tela toca a playlist padrão."
-        actions={<><Button icon="eye" onClick={() => setSim(true)}>Ver como na tela</Button>{can('editor') && <Button variant="primary" icon="plus" data-guide="schedule-new" onClick={() => setEditing({ name: '', priority: 0, groupIds: [], screenIds: [], slots: [{ days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00', playlistId: playlists[0]?.id || '' }] })}>Nova grade</Button>}</>} />
+        actions={<><Button icon="eye" data-guide="schedule-preview" onClick={() => setSim(true)}>Ver como na tela</Button>{can('editor') && <Button variant="primary" icon="plus" data-guide="schedule-new" onClick={() => setEditing({ name: '', priority: 0, groupIds: [], screenIds: [], slots: [{ days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00', playlistId: playlists[0]?.id || '' }] })}>Nova grade</Button>}</>} />
       {sim && <ScreenSim onClose={() => setSim(false)} />}
       <Card pad={false}>
         <Table rows={schedules} onRowClick={can('editor') ? setEditing : undefined}
@@ -69,11 +69,12 @@ export function Schedules() {
             { key: 'slots', label: 'Faixas', width: 70, render: (s) => <span className="vx-num">{(s.slots || []).length}</span> },
             { key: 'prio', label: 'Prioridade', render: (s) => PRIORITIES.find((p) => p.value === (s.priority || 0))?.label },
             { key: 'upd', label: 'Atualizada', render: (s) => <span className="vx-faint">{formatDateTime(s.updatedAt)}</span> },
-            { key: 'a', label: '', align: 'right', width: 150, render: (s) => can('editor') && (
+            { key: 'a', label: '', align: 'right', width: 230, render: (s) => can('editor') && (
               <div className="vx-row vx-row-tight vx-row-end" onClick={(e) => e.stopPropagation()}>
                 {s.status === 'published'
                   ? <Button size="sm" onClick={() => setStatus(s, 'draft')}>Despublicar</Button>
                   : <Button size="sm" icon="send" data-guide="schedule-row-publish" onClick={() => setStatus(s, 'published')}>Publicar</Button>}
+                <Button size="sm" icon="edit" data-guide={s.id === (schedules.find((x) => x.status !== 'published') || schedules[0])?.id ? 'schedule-edit' : undefined} onClick={() => setEditing(s)}>Editar</Button>
                 <IconButton icon="trash" label="Excluir" variant="danger" onClick={() => remove(s)} />
               </div>
             ) },
@@ -138,7 +139,7 @@ function ScheduleEditor({ schedule, playlists, groups, screens, onClose, onSaved
         </div>
 
         <Field label="Faixas de horário">
-          <div className="vx-slots">
+          <div className="vx-slots" data-guide="schedule-slots">
             {f.slots.map((s, i) => (
               <div key={s._k} className="vx-slot">
                 <span className="vx-slot-swatch" style={{ background: plById.get(s.playlistId)?.color || 'var(--line-strong)' }} />

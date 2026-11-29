@@ -72,7 +72,7 @@ export function Screens() {
             <MetricCard icon="xCircle" label="Offline" value={summary.offline} dot="offline" note="Sem contato há mais de 60 min" />
           </div>
           {screens.length ? (
-            <div className="vx-grid-devices">
+            <div className="vx-grid-devices" data-guide="screens-list">
               {screens.map((s) => (
                 <DeviceCard key={s.id} screen={s} now={now} media={mediaById.get(s.nowPlaying?.mediaId)} unitName={unitById.get(s.unitId)?.name} onClick={() => setParam('tela', s.id)} />
               ))}
