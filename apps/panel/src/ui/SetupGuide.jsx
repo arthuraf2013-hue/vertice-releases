@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { setupSteps, shouldAutoOpenSetup, pickHint, onStepPage } from '@vertice/shared';
+import { setupSteps, shouldAutoOpenSetup, pickHint, onStepPage, normalizeCoach, VERA_COACH_LOGINS } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { Button, Card, IconButton } from './kit.jsx';
@@ -304,7 +304,12 @@ function GuideDock() {
 /** Cartão no início enquanto a configuração não termina. */
 export function SetupCard() {
   const guide = useGuide();
+  const { profile, companyId } = useSession();
   if (!guide?.enabled || !guide.progress || guide.progress.complete || guide.state.hidden) return null;
+  // Do cadastro de conteúdo em diante quem conduz é o acompanhamento da Vera (um guia só na tela):
+  // o cartão volta só se a pessoa dispensou a Vera ou passou das primeiras entradas.
+  const coach = normalizeCoach(profile?.vera?.[companyId]);
+  if (['media', 'playlist', 'publish'].includes(guide.progress.next?.id) && !coach.dismissed && !coach.doneAt && coach.logins <= VERA_COACH_LOGINS) return null;
   const { progress, state, start, hide } = guide;
   const running = state.active;
   return (

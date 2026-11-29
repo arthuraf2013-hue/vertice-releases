@@ -136,6 +136,10 @@ O tipo do negócio vira um kit (`packages/shared/src/perfil.js`), para 17 ramos 
 
 "Montar o kit" não duplica: reaproveita blocos com o mesmo nome e não recria grade nem letreiro. Nada vai para as TVs até a pessoa colocar as mídias e publicar a grade. O perfil fica em `companies/{id}.profile` (só admin muda) e entra no prompt da Vera, que passa a dar exemplos do ramo. Com a empresa informada, "Contar qual é o seu negócio" é o primeiro dos 5 passos do acompanhamento.
 
+**Menu essencial:** com o perfil escolhido, o menu lateral começa só com o que o ramo usa (o essencial mais os módulos do ramo, por exemplo Price e Leituras de QR na padaria). "Mostrar todos os módulos" abre o resto e fica lembrado por pessoa. Sem perfil, o menu continua completo.
+
+**Um guia só:** do cadastro de conteúdo em diante, o cartão "Configure sua primeira tela" sai do início e quem conduz é o acompanhamento da Vera. O cartão volta se a pessoa dispensar a Vera ou passar das 10 primeiras entradas.
+
 **Kit de venda** (console da Vetta › Kit de venda): por ramo, o que falar, as perguntas para o cliente, o que mostrar na demonstração e o que já vem pronto, com "Copiar roteiro para o WhatsApp".
 
 ## Testes

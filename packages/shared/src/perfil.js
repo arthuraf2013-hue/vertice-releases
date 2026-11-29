@@ -428,3 +428,34 @@ export function profileExamples(segment, step) {
   }
   return '';
 }
+
+/* ---------------- Menu essencial ---------------- */
+
+/** O que todo cliente usa no dia a dia (o resto fica em "Mostrar todos os módulos"). */
+export const NAV_ESSENTIAL = ['/', '/telas', '/midias', '/playlists', '/programacao', '/sobreposicao', '/alerta', '/empresa', '/academia'];
+
+/** Módulos que fazem sentido para cada ramo, além do essencial. */
+export const NAV_BY_PROFILE = {
+  padaria: ['/price', '/aplicativos', '/leituras-qr'],
+  restaurante: ['/aplicativos', '/leituras-qr', '/comentarios'],
+  lanchonete: ['/senhas', '/price', '/aplicativos'],
+  mercadinho: ['/price', '/anunciantes', '/audiencia'],
+  supermercado: ['/price', '/anunciantes', '/audiencia', '/mapa'],
+  farmacia: ['/anunciantes', '/audiencia', '/price'],
+  academia: ['/cronometro', '/aplicativos', '/comentarios'],
+  clinica: ['/senhas', '/aplicativos'],
+  salao: ['/aplicativos', '/leituras-qr', '/comentarios'],
+  loja: ['/estudio', '/leituras-qr', '/aplicativos'],
+  shopping: ['/anunciantes', '/audiencia', '/midia-indoor', '/mapa'],
+  posto: ['/price', '/anunciantes', '/audiencia'],
+  escola: ['/aplicativos', '/comentarios', '/tarefas'],
+  escritorio: ['/aplicativos', '/layouts', '/tarefas'],
+  igreja: ['/aplicativos', '/comentarios'],
+  hotel: ['/aplicativos', '/layouts'],
+  outro: ['/aplicativos', '/leituras-qr'],
+};
+
+/** Caminhos do menu essencial para o ramo (com telas de operação que a empresa já usa). */
+export function navEssentials(segment, extra = []) {
+  return new Set([...NAV_ESSENTIAL, ...(NAV_BY_PROFILE[segment] || NAV_BY_PROFILE.outro), ...extra]);
+}

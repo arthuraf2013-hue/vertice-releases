@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
 import { SetupGuideProvider } from './SetupGuide.jsx';
 import { TourProvider } from './Tour.jsx';
-import { ROLE_LABEL } from '@vertice/shared';
+import { ROLE_LABEL, companyProfile, navEssentials, businessProfile } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { api, isDemo, desktopConfigFile } from '../data/api.js';
 import { Icon } from './Icon.jsx';
@@ -36,7 +36,17 @@ export function Shell() {
   const kinds = new Set((liveApps || []).map((m) => m.app?.kind));
   const NAV_ON = NAV.map(([g, items]) => [g, items.filter((it) => !it[3] || kinds.has(it[3]))]);
   // Conta só da Vetta (sem empresa): só o console.
-  const nav = company ? (isVetta ? [...NAV_ON, VETTA_NAV] : NAV_ON) : [VETTA_NAV];
+  // Menu essencial pelo ramo: com o perfil do negócio escolhido, começa só com o que o ramo usa
+  // (o resto em "Mostrar todos os módulos"). Sem perfil, o menu completo, como sempre foi.
+  const segment = companyProfile(company);
+  const modeKey = `vx-menu:${user?.uid || ''}:${companyId || ''}`;
+  const [mode, setModeState] = useState(() => { try { return localStorage.getItem(modeKey); } catch { return null; } });
+  const essential = !!segment && mode !== 'completo';
+  const setMode = (m) => { setModeState(m); try { localStorage.setItem(modeKey, m); } catch { /* sem armazenamento */ } };
+  const keep = navEssentials(segment, [...(kinds.has('queue') ? ['/senhas'] : []), ...(kinds.has('timer') ? ['/cronometro'] : []), loc.pathname.replace(/\/$/, '') || '/']);
+  const NAV_SHOWN = essential ? NAV_ON.map(([g, items]) => [g, items.filter(([to]) => keep.has(to))]).filter(([, items]) => items.length) : NAV_ON;
+  const hiddenCount = NAV_ON.reduce((n, [, items]) => n + items.length, 0) - NAV_SHOWN.reduce((n, [, items]) => n + items.length, 0);
+  const nav = company ? (isVetta ? [...NAV_SHOWN, VETTA_NAV] : NAV_SHOWN) : [VETTA_NAV];
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => setNavOpen(false), [loc.pathname]);
   return (
@@ -62,6 +72,12 @@ export function Shell() {
             ))}
           </div>
         ))}
+        {segment && (
+          <button type="button" className="vx-nav-more" onClick={() => setMode(essential ? 'completo' : 'essencial')}>
+            <Icon name={essential ? 'apps' : 'minimize'} />
+            {essential ? `Mostrar todos os módulos (+${hiddenCount})` : `Só o essencial para ${businessProfile(segment).label.split(' ')[0].replace(/[^\p{L}]/gu, '').toLowerCase()}`}
+          </button>
+        )}
         </div>
         {/* Fora da rolagem: a versão e o botão de atualizar ficam sempre à vista. */}
         <AppUpdate />

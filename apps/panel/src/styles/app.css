@@ -1596,3 +1596,6 @@ a.vx-bell-item:hover { background: var(--bg-sunken); }
 @media (max-width: 900px) { .vx-profile-plan { grid-template-columns: 1fr; } }
 .vx-pl-notes { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0; font-size: 13px; color: #8a5d0c; }
 .vx-pl-notes svg { flex: none; margin-top: 2px; }
+.vx-nav-more { display: flex; align-items: center; gap: 10px; width: calc(100% - 16px); margin: 10px 8px 4px; padding: 9px 12px; border-radius: var(--radius-md);
+  border: 1px dashed var(--line-strong); background: none; color: var(--ink-muted); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.vx-nav-more:hover { color: var(--ink); border-color: var(--vetta-gold); }

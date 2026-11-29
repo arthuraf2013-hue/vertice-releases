@@ -78,3 +78,14 @@ describe('Vera abre o tutorial', () => {
     expect(agentSystemPrompt({})).toMatch(/tipo do negócio ainda não foi informado/);
   });
 });
+
+describe('menu essencial', () => {
+  it('essencial + módulos do ramo + extras; ramo desconhecido usa o genérico', async () => {
+    const { navEssentials } = await import('./perfil.js');
+    const pad = navEssentials('padaria');
+    expect(pad.has('/midias') && pad.has('/price') && pad.has('/empresa')).toBe(true);
+    expect(pad.has('/crm')).toBe(false);
+    expect(navEssentials('clinica', ['/crm']).has('/crm')).toBe(true);
+    expect(navEssentials('nada').has('/aplicativos')).toBe(true);
+  });
+});
