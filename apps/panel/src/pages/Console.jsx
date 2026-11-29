@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  PLANS, LICENSE_LABEL, LICENSE_STATUS, DEFAULT_TRIAL_DAYS, DEFAULT_GRACE_DAYS, nextPaidUntil,
-  formatBytes, formatMoney as fmtMoney, ROLE_LABEL, DEFAULT_CANCEL_AFTER_DAYS, DEFAULT_INVOICE_DAYS_BEFORE, INVOICE_KIND_LABEL,
+  LICENSE_LABEL, LICENSE_STATUS, DEFAULT_TRIAL_DAYS, DEFAULT_GRACE_DAYS, nextPaidUntil,
+  formatMoney as fmtMoney, ROLE_LABEL, VETTA_ROLES, DEFAULT_CANCEL_AFTER_DAYS, DEFAULT_INVOICE_DAYS_BEFORE, INVOICE_KIND_LABEL,
 } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
@@ -25,6 +25,8 @@ import { Mrr } from './finance/Mrr.jsx';
 import { ConsoleServers } from './ConsoleServers.jsx';
 import { ConsoleAudience } from './ConsoleAudience.jsx';
 import { ConsoleSalesKit } from './ConsoleSalesKit.jsx';
+import { ConsoleTeam, ConsolePlans } from './ConsoleTeam.jsx';
+import { PlanPicker, planFormFrom, planFormPatch } from '../ui/PlanPicker.jsx';
 
 const DAY = 86400000;
 const money = (n) => (n ? `R$ ${fmtMoney(n)}` : '—');
@@ -32,27 +34,29 @@ const day = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '—');
 const toInput = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '');
 /** Data do campo (AAAA-MM-DD) → fim daquele dia no horário local. */
 const fromInput = (v) => (v ? new Date(`${v}T23:59:00`).getTime() : null);
-const PLAN_OPTIONS = Object.entries(PLANS).map(([value, p]) => ({ value, label: `${p.name}, ${p.screens} telas` }));
 
 const TABS = [
-  { id: 'central', label: 'Central de controle', title: 'Central de controle', subtitle: 'Receita recorrente, retenção, caixa e o que precisa de ação hoje.' },
-  { id: 'recebimentos', label: 'Recebimentos', title: 'Recebimentos', subtitle: 'Tudo o que entrou, pelo Asaas, pela Loja ou registrado à mão.' },
-  { id: 'faturas', label: 'Faturas', title: 'Faturas', subtitle: 'Mensalidades geradas sozinhas antes do vencimento, faturas avulsas e pedidos da Loja.' },
-  { id: 'cobranca', label: 'Cobrança', title: 'Cobrança', subtitle: 'Contas vencidas, suspensas, perto do cancelamento e falhas no Asaas.' },
-  { id: 'clientes', label: 'Clientes', title: 'Clientes', subtitle: 'Planos, mensalidades, vencimentos e situação de cada empresa.' },
-  { id: 'licencas', label: 'Licenças', title: 'Licenças', subtitle: 'Telas contratadas, em uso e livres em cada cliente.' },
-  { id: 'mrr', label: 'MRR e movimentações', title: 'MRR e movimentações', subtitle: 'Como a receita recorrente mudou, dia a dia, e por quê.' },
-  { id: 'venda', label: 'Kit de venda', title: 'Kit de venda', subtitle: 'Argumentos, perguntas e demonstração por ramo, com o que já vem pronto no painel do cliente.' },
-  { id: 'audiencia', label: 'Audiência da rede', title: 'Audiência da rede', subtitle: 'Espectadores, perfil do público e valor de cada tela dos clientes, para vender mídia em várias telas de uma vez.' },
-  { id: 'servidores', label: 'Servidores', title: 'Servidores', subtitle: 'Cada instalação do servidor do Vértice (VPS e Windows Server), a versão e as regras de atualização.' },
-  { id: 'loja', label: 'Loja', title: 'Loja', subtitle: 'Itens à venda no painel dos clientes e os pedidos.' },
+  { id: 'central', need: 'finance', label: 'Central de controle', title: 'Central de controle', subtitle: 'Receita recorrente, retenção, caixa e o que precisa de ação hoje.' },
+  { id: 'recebimentos', need: 'finance', label: 'Recebimentos', title: 'Recebimentos', subtitle: 'Tudo o que entrou, pelo Asaas, pela Loja ou registrado à mão.' },
+  { id: 'faturas', need: 'finance', label: 'Faturas', title: 'Faturas', subtitle: 'Mensalidades geradas sozinhas antes do vencimento, faturas avulsas e pedidos da Loja.' },
+  { id: 'cobranca', need: 'finance', label: 'Cobrança', title: 'Cobrança', subtitle: 'Contas vencidas, suspensas, perto do cancelamento e falhas no Asaas.' },
+  { id: 'clientes', need: 'clients', label: 'Clientes', title: 'Clientes', subtitle: 'Planos, mensalidades, vencimentos e situação de cada empresa.' },
+  { id: 'equipe', need: 'staff', label: 'Equipe', title: 'Equipe da Vetta', subtitle: 'Quem acessa o console, o papel de cada um e quanto cada um vendeu.' },
+  { id: 'planos', need: 'catalog', label: 'Planos', title: 'Planos', subtitle: 'O catálogo que o comercial usa ao cadastrar e mudar clientes.' },
+  { id: 'licencas', need: 'sales', label: 'Licenças', title: 'Licenças', subtitle: 'Telas contratadas, em uso e livres em cada cliente.' },
+  { id: 'mrr', need: 'finance', label: 'MRR e movimentações', title: 'MRR e movimentações', subtitle: 'Como a receita recorrente mudou, dia a dia, e por quê.' },
+  { id: 'venda', need: 'sales', label: 'Kit de venda', title: 'Kit de venda', subtitle: 'Argumentos, perguntas e demonstração por ramo, com o que já vem pronto no painel do cliente.' },
+  { id: 'audiencia', need: 'sales', label: 'Audiência da rede', title: 'Audiência da rede', subtitle: 'Espectadores, perfil do público e valor de cada tela dos clientes, para vender mídia em várias telas de uma vez.' },
+  { id: 'servidores', need: 'servers', label: 'Servidores', title: 'Servidores', subtitle: 'Cada instalação do servidor do Vértice (VPS e Windows Server), a versão e as regras de atualização.' },
+  { id: 'loja', need: 'store', label: 'Loja', title: 'Loja', subtitle: 'Itens à venda no painel dos clientes e os pedidos.' },
 ];
 
 export function Console() {
-  const { settings } = useSession();
+  const { settings, vettaCan, vettaRole } = useSession();
   const { tab: param } = useParams();
   const nav = useNavigate();
-  const tab = TABS.find((t) => t.id === param) || TABS[0];
+  const tabs = TABS.filter((t) => vettaCan(t.need));
+  const tab = tabs.find((t) => t.id === param) || tabs.find((t) => t.id === 'clientes') || tabs[0];
   const d = useFinance();
   const [open, setOpen] = useState(null);
   const [paying, setPaying] = useState(null);
@@ -64,9 +68,9 @@ export function Console() {
   const payRow = paying && d?.byId.get(paying);
   return (
     <div className="vx-page">
-      <PageHeader overline="VETTA SISTEMAS · FINANCEIRO" title={tab.title} subtitle={tab.subtitle}
-        actions={<Button icon="edit" onClick={() => setEditingSettings(true)}>Configurações</Button>} />
-      <Tabs tabs={TABS.map((t) => ({ id: t.id, label: t.label }))} value={tab.id} onChange={(id) => nav(`/vetta/${id}`)} />
+      <PageHeader overline={`VETTA SISTEMAS · ${VETTA_ROLES[vettaRole]?.label.toUpperCase() || ''}`} title={tab.title} subtitle={tab.subtitle}
+        actions={vettaCan('settings') && <Button icon="edit" onClick={() => setEditingSettings(true)}>Configurações</Button>} />
+      <Tabs tabs={tabs.map((t) => ({ id: t.id, label: t.label }))} value={tab.id} onChange={(id) => nav(`/vetta/${id}`)} />
       {!d ? <Loading /> : (
         <>
           {tab.id === 'central' && <Overview d={d} />}
@@ -82,6 +86,8 @@ export function Console() {
       {tab.id === 'servidores' && <ConsoleServers />}
       {tab.id === 'audiencia' && <ConsoleAudience d={d} />}
       {tab.id === 'venda' && <ConsoleSalesKit />}
+      {tab.id === 'equipe' && <ConsoleTeam d={d} />}
+      {tab.id === 'planos' && <ConsolePlans d={d} />}
       {openRow && <ClientModal company={openRow} d={d} onClose={() => setOpen(null)} settings={settings} onInvoice={() => setInvoicing(openRow.id)} />}
       {payRow && <PaymentModal company={payRow} onClose={() => setPaying(null)} onDone={() => setPaying(null)} />}
       {invoicing && d && <NewInvoiceModal d={d} cid={invoicing} onClose={() => setInvoicing(null)} />}
@@ -93,21 +99,24 @@ export function Console() {
 
 function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
   const toast = useToast();
+  const { vettaCan } = useSession();
+  const finance = vettaCan('finance');
+  const staff = useCol(vettaCan('staff') ? 'platformAdmins' : null);
+  const [pf, setPf] = useState(() => planFormFrom(c, settings));
+  const [seller, setSeller] = useState(c.soldBy?.uid || '');
   const [confirm, confirmDialog] = useConfirm();
   const base = `companies/${c.id}`;
   const members = useCol(`${base}/members`);
-  const payments = useCol(`${base}/payments`, { orderBy: ['paidAt', 'desc'], limit: 24 });
+  const payments = useCol(finance ? `${base}/payments` : null, { orderBy: ['paidAt', 'desc'], limit: 24 });
   const [f, setF] = useState(() => ({
     name: c.name || '', city: c.city || '', phone: c.phone || '', ownerEmail: c.ownerEmail || '', notes: c.notes || '',
     legalName: c.legalName || '', cpfCnpj: formatDoc(c.cpfCnpj || c.cnpj || ''), autoInvoice: c.autoInvoice !== false,
-    plan: c.plan || 'start', screenLimit: String(c.screenLimit || PLANS.start.screens), storageGB: String(Math.round((c.storageQuotaMB || PLANS.start.storageMB) / 1024)),
-    monthlyPrice: c.monthlyPrice ? String(c.monthlyPrice).replace('.', ',') : '', status: c.status || 'active',
+    status: c.status || 'active',
     trialEndsAt: toInput(c.trialEndsAt), paidUntil: toInput(c.paidUntil), graceDays: String(c.graceDays ?? settings.graceDays ?? DEFAULT_GRACE_DAYS),
   }));
   const [busy, setBusy] = useState('');
   const [paying, setPaying] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
-  const price = (v) => Number(String(v).replace(/\./g, '').replace(',', '.')) || 0;
 
   const save = async () => {
     setBusy('save');
@@ -115,8 +124,8 @@ function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
       await api.update(base, {
         name: f.name.trim(), city: f.city.trim(), phone: f.phone.trim(), ownerEmail: f.ownerEmail.trim().toLowerCase(), notes: f.notes.trim(),
         legalName: f.legalName.trim(), cpfCnpj: f.cpfCnpj.replace(/\D/g, ''), autoInvoice: f.autoInvoice,
-        plan: f.plan, screenLimit: Number(f.screenLimit) || 1, storageQuotaMB: (Number(f.storageGB) || 1) * 1024,
-        monthlyPrice: price(f.monthlyPrice), status: f.status, graceDays: Number(f.graceDays) || 0,
+        ...planFormPatch(pf), status: f.status, graceDays: Number(f.graceDays) || 0,
+        ...(staff && seller !== (c.soldBy?.uid || '') ? { soldBy: seller ? { uid: seller, name: staff.find((m) => m.id === seller)?.name || '' } : api.DELETE } : {}),
         trialEndsAt: f.trialEndsAt ? new Date(fromInput(f.trialEndsAt)) : api.DELETE,
         paidUntil: f.paidUntil ? new Date(fromInput(f.paidUntil)) : api.DELETE,
       });
@@ -138,7 +147,6 @@ function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
     } catch (e) { toast(e.message, 'offline'); } finally { setBusy(''); }
   };
 
-  const plan = PLANS[f.plan];
   return (
     <Modal open onClose={onClose} title={c.name} subtitle={`${c.lic.title}${c.lic.text ? `. ${c.lic.text}` : ''}`} icon="building" width={760}
       footer={<>
@@ -146,7 +154,7 @@ function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
           ? <Button loading={busy === 'active'} onClick={() => setStatus('active')} icon="check">Reativar</Button>
           : <Button variant="danger" loading={busy === 'suspended'} onClick={() => setStatus('suspended')} icon="xCircle">Suspender</Button>}
         <span style={{ flex: 1 }} />
-        <Button onClick={() => setPaying(true)} icon="wallet">Registrar pagamento</Button>
+        {finance && <Button onClick={() => setPaying(true)} icon="wallet">Registrar pagamento</Button>}
         <Button variant="primary" loading={busy === 'save'} onClick={save}>Salvar</Button>
       </>}>
       <div className="vx-form">
@@ -162,12 +170,13 @@ function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
           <Input label="E-mail do dono" value={f.ownerEmail} onChange={(e) => set({ ownerEmail: e.target.value })} help="Recebe os avisos de vencimento." />
           <Input label="Telefone" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         </div>
-        <div className="vx-form-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-          <Select label="Plano" value={f.plan} options={PLAN_OPTIONS} onChange={(e) => { const p = PLANS[e.target.value]; set({ plan: e.target.value, screenLimit: String(p.screens), storageGB: String(p.storageMB / 1024) }); }} />
-          <Input label="Telas" type="number" min={1} value={f.screenLimit} onChange={(e) => set({ screenLimit: e.target.value })} help={plan && Number(f.screenLimit) !== plan.screens ? `Plano: ${plan.screens}` : `${c.screenCount ?? '?'} em uso`} />
-          <Input label="Mídias (GB)" type="number" min={1} value={f.storageGB} onChange={(e) => set({ storageGB: e.target.value })} help={`${formatBytes(c.storageUsedBytes || 0)} em uso`} />
-          <Input label="Mensalidade (R$)" inputMode="decimal" value={f.monthlyPrice} onChange={(e) => set({ monthlyPrice: e.target.value })} placeholder="189,90" />
-        </div>
+        <Field2 label="Plano">
+          <PlanPicker value={pf} onChange={setPf} settings={settings} usage={{ screens: c.screenCount, bytes: c.storageUsedBytes }} />
+        </Field2>
+        {staff ? (
+          <Select label="Vendido por" value={seller} onChange={(e) => setSeller(e.target.value)}
+            options={[{ value: '', label: 'Ninguém (venda direta)' }, ...staff.map((m) => ({ value: m.id, label: `${m.name || m.email} (${VETTA_ROLES[m.role || 'adm'].label})` }))]} />
+        ) : c.soldBy?.name ? <p className="vx-help">Vendido por {c.soldBy.name}.</p> : null}
         <div className="vx-form-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
           <Select label="Situação" value={f.status} options={LICENSE_STATUS.map((s) => ({ value: s, label: LICENSE_LABEL[s] }))} onChange={(e) => set({ status: e.target.value })} />
           {f.status === 'trial'
@@ -180,7 +189,7 @@ function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
           <textarea className="vx-input" rows={2} value={f.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Ex.: cobrança dia 10 por Pix, contato com o gerente Marcos." />
         </Field2>
 
-        <div>
+        {finance && <div>
           <div className="vx-card-head" style={{ marginBottom: 8 }}>
             <h3 className="vx-card-title">Faturas</h3>
             <Button size="sm" icon="plus" onClick={onInvoice}>Nova fatura</Button>
@@ -194,9 +203,9 @@ function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
               { key: 'link', label: '', align: 'right', render: (i) => (i.invoiceUrl ? <a className="vx-row-menu-btn" href={i.invoiceUrl} target="_blank" rel="noreferrer" aria-label="Abrir a fatura no Asaas"><Icon name="link" /></a> : null) },
             ]} />
           ) : <p className="vx-help">Nenhuma fatura ainda.{c.mrr ? ` A próxima mensalidade é gerada ${settings.invoiceDaysBefore ?? DEFAULT_INVOICE_DAYS_BEFORE} dias antes de ${day(c.paidUntil)}.` : ''}</p>}
-        </div>
+        </div>}
 
-        <div>
+        {finance && <div>
           <h3 className="vx-card-title" style={{ marginBottom: 8 }}>Pagamentos</h3>
           {!payments ? <Loading /> : payments.length ? (
             <Table rows={payments} columns={[
@@ -208,7 +217,7 @@ function ClientModal({ company: c, d, onClose, settings, onInvoice }) {
               { key: 'paidUntil', label: 'Cobre até', render: (p) => day(p.paidUntil) },
             ]} />
           ) : <p className="vx-help">Nenhum pagamento registrado.</p>}
-        </div>
+        </div>}
 
         <div>
           <h3 className="vx-card-title" style={{ marginBottom: 8 }}>Acessos</h3>
@@ -269,8 +278,10 @@ function PaymentModal({ company: c, onClose, onDone }) {
 
 function NewClientModal({ onClose, onCreated, settings }) {
   const toast = useToast();
+  const { user, vettaDoc } = useSession();
   const trialDays = settings.trialDays || DEFAULT_TRIAL_DAYS;
-  const [f, setF] = useState({ name: '', city: '', ownerEmail: '', phone: '', plan: 'start', monthlyPrice: '', start: 'trial', paidUntil: toInput(Date.now() + 30 * DAY) });
+  const [f, setF] = useState({ name: '', city: '', ownerEmail: '', phone: '', start: 'trial', paidUntil: toInput(Date.now() + 30 * DAY) });
+  const [pf, setPf] = useState(() => planFormFrom({ plan: 'start' }, settings));
   const [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
   const email = f.ownerEmail.trim().toLowerCase();
@@ -278,7 +289,6 @@ function NewClientModal({ onClose, onCreated, settings }) {
   const save = async () => {
     setBusy(true);
     try {
-      const p = PLANS[f.plan];
       const id = api.newId('companies');
       const lic = f.start === 'trial'
         ? { status: 'trial', trialEndsAt: new Date(Date.now() + trialDays * DAY) }
@@ -286,18 +296,18 @@ function NewClientModal({ onClose, onCreated, settings }) {
       await api.batch([
         { op: 'set', path: `companies/${id}`, data: {
           name: f.name.trim(), city: f.city.trim(), phone: f.phone.trim(), ownerUid: null, ownerEmail: email,
-          plan: f.plan, screenLimit: p.screens, storageQuotaMB: p.storageMB, storageUsedBytes: 0, screenSeq: 0, screenCount: 0,
-          monthlyPrice: Number(String(f.monthlyPrice).replace(/\./g, '').replace(',', '.')) || 0,
+          ...planFormPatch(pf), storageUsedBytes: 0, screenSeq: 0, screenCount: 0,
+          soldBy: { uid: user.uid, name: vettaDoc?.name || user.email },
           graceDays: settings.graceDays ?? DEFAULT_GRACE_DAYS, source: 'vetta', createdAt: api.NOW, ...lic,
         } },
-        { op: 'set', path: `invites/${email}`, data: { companyId: id, companyName: f.name.trim(), role: 'owner', invitedAt: api.NOW, invitedBy: 'Vetta Sistemas' } },
+        { op: 'set', path: `invites/${email}`, data: { companyId: id, companyName: f.name.trim(), role: 'owner', invitedAt: api.NOW, invitedBy: vettaDoc?.name ? `${vettaDoc.name}, Vetta Sistemas` : 'Vetta Sistemas' } },
       ]);
       toast('Cliente criado. O dono entra criando a conta com o e-mail informado.');
       onCreated(id);
     } catch (e) { toast(e.message, 'offline'); setBusy(false); }
   };
   return (
-    <Modal open onClose={onClose} title="Novo cliente" subtitle="Cria a empresa e convida o dono. Ele entra no painel criando a conta com este e-mail." icon="plus" width={620}
+    <Modal open onClose={onClose} title="Novo cliente" subtitle="Cria a empresa ligada à Vetta (e a você, como vendedor) e convida o dono. Ele entra no painel criando a conta com este e-mail." icon="plus" width={760}
       footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!ok} onClick={save}>Criar cliente</Button></>}>
       <div className="vx-form">
         <div className="vx-form-row">
@@ -308,10 +318,9 @@ function NewClientModal({ onClose, onCreated, settings }) {
           <Input label="E-mail do dono" type="email" value={f.ownerEmail} onChange={(e) => set({ ownerEmail: e.target.value })} />
           <Input label="Telefone" value={f.phone} onChange={(e) => set({ phone: e.target.value })} />
         </div>
-        <div className="vx-form-row">
-          <Select label="Plano" value={f.plan} options={PLAN_OPTIONS} onChange={(e) => set({ plan: e.target.value })} />
-          <Input label="Mensalidade (R$)" inputMode="decimal" value={f.monthlyPrice} onChange={(e) => set({ monthlyPrice: e.target.value })} placeholder="189,90" />
-        </div>
+        <Field2 label="Plano">
+          <PlanPicker value={pf} onChange={setPf} settings={settings} />
+        </Field2>
         <Segmented label="Começa" value={f.start} onChange={(v) => set({ start: v })} options={[{ value: 'trial', label: `Teste de ${trialDays} dias` }, { value: 'active', label: 'Já contratado' }]} />
         {f.start === 'active' && <Input label="Pago até" type="date" value={f.paidUntil} onChange={(e) => set({ paidUntil: e.target.value })} />}
       </div>

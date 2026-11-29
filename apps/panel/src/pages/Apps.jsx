@@ -4,7 +4,7 @@ import {
   youtubeId, safeHttpUrl, formatDateTime, sheetCsvUrl, sheetTable, qrContent, parsePrice,
   APP_SOURCES, sampleComments, commentLink, blockPattern, blockedWordList,
   voteLink, pollOptions, normalizeQueueConfig, sampleQueue, sampleTally, samplePhotos,
-  APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u,
+  APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -25,6 +25,25 @@ const CATALOG = [
   ...APP_PRESETS.map((p) => ({ ...p, preset: true })),
 ];
 const GROUPS = ['Todos', ...new Set(CATALOG.map((d) => d.group))];
+// Cor e ícone de cada tipo: cartão e menu ficam fáceis de reconhecer de longe.
+const GROUP_LOOK = {
+  Todos: { icon: 'apps', tone: '#e3a33b' },
+  'Para o seu ramo': { icon: 'sparkles', tone: '#e3a33b' },
+  Informação: { icon: 'megaphone', tone: '#3b82f6' },
+  Tempo: { icon: 'sun', tone: '#06b6d4' },
+  Notícias: { icon: 'news', tone: '#ef4444' },
+  Esportes: { icon: 'ball', tone: '#22c55e' },
+  Economia: { icon: 'coin', tone: '#eab308' },
+  Calendário: { icon: 'calendar', tone: '#a855f7' },
+  Interação: { icon: 'message', tone: '#ec4899' },
+  Atendimento: { icon: 'bell', tone: '#f97316' },
+  Academia: { icon: 'dumbbell', tone: '#14b8a6' },
+  Web: { icon: 'globe', tone: '#6366f1' },
+  Vendas: { icon: 'tag', tone: '#10b981' },
+  Entretenimento: { icon: 'tv', tone: '#f43f5e' },
+  Integração: { icon: 'plug', tone: '#8b5cf6' },
+};
+const look = (g) => GROUP_LOOK[g] || { icon: 'apps', tone: '#e3a33b' };
 const FEEDS = [
   ['g1 Brasil', 'https://g1.globo.com/rss/g1/'],
   ['g1 Pernambuco', 'https://g1.globo.com/rss/g1/pernambuco/'],
@@ -41,7 +60,10 @@ export function Apps() {
   const [confirm, confirmDialog] = useConfirm();
   const media = useCol(`${base}/media`, { where: [['type', '==', 'app']] });
   const playlists = useCol(`${base}/playlists`);
-  const [group, setGroup] = useState('Todos');
+  const segment = companyProfile(company);
+  const forMe = new Set(segment ? businessProfile(segment).apps : []);
+  const RAMO = 'Para o seu ramo';
+  const [group, setGroup] = useState(segment ? RAMO : 'Todos');
   const [edit, setEdit] = useState(null);
   const [iptv, setIptv] = useState(false);
 
@@ -53,7 +75,9 @@ export function Apps() {
 
   if (!media) return <Loading />;
   const mine = media.filter((m) => APP_KINDS[m.app?.kind] && !APP_KINDS[m.app.kind].managed).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  const catalog = CATALOG.filter((d) => group === 'Todos' || d.group === group);
+  const catalog = CATALOG.filter((d) => group === 'Todos' || (group === RAMO ? forMe.has(d.kind) && !d.preset : d.group === group))
+    .sort((a, b) => (forMe.has(b.kind) && !b.preset) - (forMe.has(a.kind) && !a.preset));
+  const groups = segment ? [RAMO, ...GROUPS] : GROUPS;
 
   const open = (kind, existing, preset) => {
     const def = APP_KINDS[kind];
@@ -264,9 +288,9 @@ export function Apps() {
       <div className="vx-apps-layout">
         <nav className="vx-card vx-apps-groups" aria-label="Tipos de aplicativo">
           <span className="vx-overline">Explorar por tipo</span>
-          {GROUPS.map((g) => (
-            <button key={g} type="button" className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)}>
-              {g}<span className="vx-num">{g === 'Todos' ? CATALOG.length : CATALOG.filter((d) => d.group === g).length}</span>
+          {groups.map((g) => (
+            <button key={g} type="button" className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)} style={{ '--tone': look(g).tone }}>
+              <span className="vx-apps-group-name"><span className="vx-apps-group-ico"><Icon name={look(g).icon} /></span>{g}</span><span className="vx-num">{g === 'Todos' ? CATALOG.length : g === RAMO ? CATALOG.filter((d) => forMe.has(d.kind) && !d.preset).length : CATALOG.filter((d) => d.group === g).length}</span>
             </button>
           ))}
           <div className="vx-apps-hint">
@@ -276,10 +300,10 @@ export function Apps() {
         </nav>
         <div className="vx-apps-grid">
           {catalog.map((d) => (
-            <div key={d.id} className="vx-card vx-app-card">
+            <div key={d.id} className="vx-card vx-app-card" style={{ '--tone': look(d.group).tone }}>
               <div className="vx-app-card-top">
-                {d.brand ? <span className="vx-tile vx-tile-brand" style={{ background: d.brand }}>{d.label.slice(0, 3)}</span> : <span className="vx-tile vx-tile-accent"><Icon name={d.icon} /></span>}
-                <Chip>{d.group}</Chip>
+                {d.brand ? <span className="vx-tile vx-tile-brand" style={{ background: d.brand }}>{d.label.slice(0, 3)}</span> : <span className="vx-tile vx-app-ico"><Icon name={d.icon} /></span>}
+                {forMe.has(d.kind) && !d.preset ? <Chip tone="online">Para o seu ramo</Chip> : <span className="vx-app-group">{d.group}</span>}
               </div>
               <h3>{d.label}</h3>
               <p className="vx-faint">{d.desc}</p>

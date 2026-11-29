@@ -323,6 +323,37 @@ test('licença: vencida, fim do teste ou suspensa param a TV e a publicação', 
   await assertFails(pairScreen('XY2XY3', 'tv-2', 's2'));
 });
 
+test('equipe da Vetta: adm convida, comercial define plano mas não mexe na plataforma', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'platformAdmins/vetta'), { name: 'Arthur' }));
+  const adm = as('vetta', { email: 'arthur@vetta.com' });
+  // Convite: só o adm convida, e só com papel válido.
+  await assertSucceeds(setDoc(doc(adm, 'platformInvites/ana@vetta.com'), { role: 'comercial', name: 'Ana', invitedBy: 'Arthur', invitedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(adm, 'platformInvites/x@vetta.com'), { role: 'dono', name: 'X' }));
+  await assertFails(setDoc(doc(as('owner', { email: 'o@x.com' }), 'platformInvites/o@x.com'), { role: 'adm', name: 'Eu' }));
+  // A convidada entra e cria o próprio acesso com o papel do convite (não outro).
+  const ana = as('ana', { email: 'ana@vetta.com' });
+  await assertFails(setDoc(doc(ana, 'platformAdmins/ana'), { role: 'adm', name: 'Ana', email: 'ana@vetta.com' }));
+  await assertSucceeds(setDoc(doc(ana, 'platformAdmins/ana'), { role: 'comercial', name: 'Ana', email: 'ana@vetta.com', createdAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(ana, 'platformInvites/ana@vetta.com')));
+  // Sem convite, ninguém entra.
+  await assertFails(setDoc(doc(as('owner', { email: 'o@x.com' }), 'platformAdmins/owner'), { role: 'comercial', name: 'Eu', email: 'o@x.com' }));
+  // Comercial: cria cliente e define plano, telas, armazenamento e mensalidade.
+  await assertSucceeds(updateDoc(doc(ana, 'companies', CID), { plan: 'pro', screenLimit: 18, storageQuotaMB: 12800, monthlyPrice: 279 }));
+  await assertSucceeds(setDoc(doc(ana, 'companies/novo2'), { name: 'Loja', plan: 'start', soldBy: { uid: 'ana', name: 'Ana' } }));
+  // Comercial não mexe em catálogo, configurações, servidores nem equipe.
+  await assertFails(setDoc(doc(ana, 'platform/settings'), { plans: { start: { price: 1 } } }, { merge: true }));
+  await assertFails(getDocs(collection(ana, 'platformServers')));
+  await assertFails(setDoc(doc(ana, 'platformInvites/b@vetta.com'), { role: 'adm', name: 'B' }));
+  await assertFails(updateDoc(doc(ana, 'platformAdmins/ana'), { role: 'adm' }));
+  // Adm ajusta o catálogo, muda o papel e tira acesso dos outros, mas não o próprio.
+  await assertSucceeds(setDoc(doc(adm, 'platform/settings'), { plans: { start: { price: 89 } } }, { merge: true }));
+  await assertSucceeds(updateDoc(doc(adm, 'platformAdmins/ana'), { role: 'adm' }));
+  await assertFails(updateDoc(doc(adm, 'platformAdmins/vetta'), { role: 'comercial' }));
+  await assertFails(deleteDoc(doc(adm, 'platformAdmins/vetta')));
+  await assertSucceeds(deleteDoc(doc(adm, 'platformAdmins/ana')));
+});
+
 test('console da Vetta: vê e administra clientes; cliente não se promove', async () => {
   await seedCompany();
   await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'platformAdmins/vetta'), { name: 'Arthur' }));

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  ROLE_LABEL, ROLES, PLANS, formatBytes, formatDateTime, timeAgo, normalizePairingCode, isValidPairingCode,
+  ROLE_LABEL, ROLES, formatBytes, findPlan, platformPlans, LICENSE_STATUS, formatDateTime, timeAgo, normalizePairingCode, isValidPairingCode,
   PAIRING_KIND, boardOrders, formatOrderNumber, STATUS_WARN_MS, LICENSE_LABEL, formatMoney as fmtMoney,
   AGENT_PERSONA, AGENT_ROLE_INTRO,
 } from '@vertice/shared';
@@ -17,6 +17,7 @@ import {
 import { Icon } from '../ui/Icon.jsx';
 import { CompanyHours, Activity } from './CompanyExtra.jsx';
 import { BusinessProfile } from './BusinessProfile.jsx';
+import { PlanPicker, planFormFrom, planFormPatch } from '../ui/PlanPicker.jsx';
 
 export function Company() {
   const [params, setParams] = useSearchParams();
@@ -241,9 +242,9 @@ function Integrations() {
 }
 
 function Plan() {
-  const { company, base, license, settings, can } = useSession();
+  const { company, base, license, settings, can, vettaCan } = useSession();
   const payments = useCol(can('admin') ? `${base}/payments` : null, { orderBy: ['paidAt', 'desc'], limit: 12 });
-  const plan = PLANS[company.plan] || PLANS.start;
+  const plan = findPlan(settings, company.plan);
   const quota = (company.storageQuotaMB || plan.storageMB) * 1024 * 1024;
   const used = company.storageUsedBytes || 0;
   const n = company.screenCount || 0;
@@ -280,14 +281,15 @@ function Plan() {
           ]} />
         )}
       </Card>
+      {vettaCan('setPlan') && <PlanAdmin key={company.id} />}
       <Card title="Planos" icon="building" iconTone="neutral">
         <div className="vx-plans">
-          {Object.entries(PLANS).map(([id, p]) => (
-            <div key={id} className={`vx-plan ${company.plan === id ? 'is-current' : ''}`}>
+          {platformPlans(settings).filter((p) => p.active || p.id === company.plan).map((p) => (
+            <div key={p.id} className={`vx-plan ${company.plan === p.id ? 'is-current' : ''}`}>
               <b>{p.name}</b>
               <span>{p.screens} telas</span>
               <span>{formatBytes(p.storageMB * 1024 * 1024)}</span>
-              {company.plan === id ? <span className="vx-badge vx-badge-pro">ATUAL</span> : null}
+              {company.plan === p.id ? <span className="vx-badge vx-badge-pro">ATUAL</span> : null}
             </div>
           ))}
         </div>
@@ -299,6 +301,46 @@ function Plan() {
     </>
   );
 }
+
+/**
+ * Para a equipe da Vetta (adm e comercial): define o plano desta empresa aqui mesmo, sem abrir o console.
+ */
+function PlanAdmin() {
+  const { company, base, settings, vettaRole, user, vettaDoc } = useSession();
+  const toast = useToast();
+  const [pf, setPf] = useState(() => planFormFrom(company, settings));
+  const [status, setStatus] = useState(company.status || 'active');
+  const [until, setUntil] = useState(() => dayInput(status === 'trial' ? company.trialEndsAt : company.paidUntil));
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const at = until ? new Date(`${until}T23:59:00`) : api.DELETE;
+      await api.update(base, {
+        ...planFormPatch(pf), status,
+        ...(status === 'trial' ? { trialEndsAt: at } : { paidUntil: at }),
+        ...(company.soldBy ? {} : { soldBy: { uid: user.uid, name: vettaDoc?.name || user.email } }),
+      });
+      toast(`Plano de ${company.name} salvo.`);
+    } catch (e) { toast(e.message, 'offline'); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Definir o plano desta empresa" icon="key" className="vx-plan-admin"
+      actions={<Button variant="primary" icon="check" loading={busy} onClick={save}>Salvar plano</Button>}>
+      <p className="vx-help" style={{ marginTop: 0 }}>Só a equipe da Vetta vê este quadro ({vettaRole === 'comercial' ? 'você é do comercial' : 'você é administrador'}). O cliente vê o resultado logo abaixo.</p>
+      <PlanPicker value={pf} onChange={setPf} settings={settings} usage={{ screens: company.screenCount, bytes: company.storageUsedBytes }} />
+      <div className="vx-form-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', marginTop: 'var(--space-3)' }}>
+        <Select label="Situação" value={status} options={LICENSE_STATUS.map((x) => ({ value: x, label: LICENSE_LABEL[x] }))} onChange={(e) => setStatus(e.target.value)} />
+        <Input label={status === 'trial' ? 'Teste até' : 'Pago até'} type="date" value={until} onChange={(e) => setUntil(e.target.value)} help={status === 'trial' ? '' : 'Vazio = sem vencimento (cortesia).'} />
+      </div>
+      {company.soldBy?.name && <p className="vx-help">Vendido por {company.soldBy.name}.</p>}
+    </Card>
+  );
+}
+const dayInput = (ms) => {
+  const t = ms?.toMillis ? ms.toMillis() : ms;
+  return t ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '';
+};
 
 const formatMoney = (n) => `R$ ${fmtMoney(n)}`;
 const formatDay = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '—');

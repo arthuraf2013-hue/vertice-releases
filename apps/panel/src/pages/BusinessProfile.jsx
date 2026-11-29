@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
-  BUSINESS_PROFILE_OPTIONS, businessProfile, companyProfile, profilePlan, normalizeHours, normalizeOverlay, APP_KINDS,
+  BUSINESS_PROFILE_OPTIONS, businessProfile, companyProfile, profilePlan, studioPresets, STUDIO_TEMPLATES, normalizeHours, normalizeOverlay, APP_KINDS,
 } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
-import { Button, Card, Loading, useToast, Chip } from '../ui/kit.jsx';
+import { Button, Card, Loading, useToast, Chip, Toggle } from '../ui/kit.jsx';
+import { rebuildManifests } from '../data/manifests.js';
 import { Icon } from '../ui/Icon.jsx';
 import { useTour } from '../ui/Tour.jsx';
 
@@ -22,13 +23,15 @@ const dayText = (days) => {
  * grade em rascunho com os horários do ramo e letreiro sugerido). A Vera usa o perfil no tutorial.
  */
 export function BusinessProfile() {
-  const { company, base, can } = useSession();
+  const { company, base, can, companyId } = useSession();
   const toast = useToast();
   const tour = useTour();
   const playlists = useCol(`${base}/playlists`);
   const schedules = useCol(`${base}/schedules`);
   const overlays = useCol(`${base}/overlays`);
   const screens = useCol(`${base}/screens`);
+  const media = useCol(`${base}/media`, { where: [['type', '==', 'app']] });
+  const [withPieces, setWithPieces] = useState(true);
   const current = companyProfile(company);
   const [pick, setPick] = useState(current || null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +39,8 @@ export function BusinessProfile() {
   const plan = useMemo(() => (pick ? profilePlan(pick, { hours: hours.enabled ? hours : null, playlists: playlists || [], screens: screens || [] }) : null),
     [pick, hours.enabled, hours.open, hours.close, playlists, screens]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!playlists || !schedules || !overlays || !screens) return <Loading />;
+  if (!playlists || !schedules || !overlays || !screens || !media) return <Loading />;
+  const pieces = plan ? studioPresets(plan.profile.key, { companyName: company?.name || '' }) : [];
   const admin = can('admin');
   const blockName = (key) => plan?.playlists.find((b) => b.key === key)?.name || key;
 
@@ -50,6 +54,26 @@ export function BusinessProfile() {
         if (b.existingId) { ids[b.key] = b.existingId; continue; }
         ids[b.key] = await api.add(`${base}/playlists`, { name: b.name, notes: b.notes, items: [], fromProfile: plan.profile.key, createdAt: api.NOW, updatedAt: api.NOW });
         made += 1;
+      }
+      // Peças prontas do Estúdio, cada uma no bloco que combina (sem repetir as que já existem).
+      let piecesMade = 0;
+      if (withPieces) {
+        const touched = new Map();
+        for (const pc of pieces) {
+          if (media.some((m) => m.fromProfile === plan.profile.key && m.name === pc.label)) continue;
+          const id = await api.add(`${base}/media`, {
+            type: 'app', name: pc.label, app: { kind: 'studio', config: { template: pc.template, theme: pc.theme, colors: null, imageMediaId: '', fields: pc.fields } },
+            defaultDurationSec: null, sizeBytes: 0, fromProfile: plan.profile.key, createdAt: api.NOW, updatedAt: api.NOW,
+          });
+          piecesMade += 1;
+          const pid = ids[pc.block];
+          if (pid) touched.set(pid, [...(touched.get(pid) || []), id]);
+        }
+        for (const [pid, mids] of touched) {
+          const cur = playlists.find((x) => x.id === pid)?.items || [];
+          await api.update(`${base}/playlists/${pid}`, { items: [...cur, ...mids.map((mediaId) => ({ mediaId, durationSec: null, validFrom: null, validTo: null }))], updatedAt: api.NOW });
+        }
+        if (touched.size && plan.playlists.some((b) => b.existingId)) rebuildManifests(companyId).catch(() => {});
       }
       const sameSchedule = schedules.find((s) => s.name === plan.schedule.name);
       if (!sameSchedule && plan.schedule.slots.length) {
@@ -65,7 +89,7 @@ export function BusinessProfile() {
         await api.add(`${base}/overlays`, { ...o, createdAt: api.NOW, updatedAt: api.NOW });
       }
       await api.update(base, { profile: { segment: plan.profile.key, appliedAt: Date.now() } });
-      toast(`Kit de ${plan.profile.label.toLowerCase()} montado: ${made} bloco(s) novo(s), grade em rascunho e letreiro sugerido (desligado).`);
+      toast(`Kit de ${plan.profile.label.toLowerCase()} montado: ${made} bloco(s) novo(s), ${piecesMade} peça(s) do Estúdio, grade em rascunho e letreiro sugerido (desligado).`);
     } catch (e) {
       toast(e.message || 'Não deu para montar o kit agora.', 'offline');
     } finally {
@@ -119,6 +143,11 @@ export function BusinessProfile() {
               <h4><Icon name="megaphone" />Letreiro sugerido</h4>
               <p className="vx-profile-ticker">{plan.overlay.text}</p>
               <p className="vx-faint">Fica desligado em Sobreposição até você conferir e ligar.</p>
+              <h4><Icon name="palette" />Peças do Estúdio</h4>
+              <ul>
+                {pieces.map((pc) => <li key={pc.key}><b>{pc.label}</b><span>{STUDIO_TEMPLATES[pc.template].label} · {blockName(pc.block)}</span></li>)}
+              </ul>
+              {admin && <Toggle checked={withPieces} onChange={setWithPieces} label="Criar as peças junto com o kit" />}
               <h4><Icon name="apps" />Aplicativos que combinam</h4>
               <div className="vx-row vx-row-tight" style={{ flexWrap: 'wrap' }}>{plan.apps.map((k) => <Chip key={k}>{APP_KINDS[k]?.label || k}</Chip>)}</div>
             </section>

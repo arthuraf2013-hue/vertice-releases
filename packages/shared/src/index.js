@@ -32,3 +32,5 @@ export * from './coach.js';
 export * from './perfil.js';
 export * from './tours.js';
 export * from './ativacao.js';
+export * from './studioPerfil.js';
+export * from './planos.js';

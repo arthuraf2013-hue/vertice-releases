@@ -61,6 +61,8 @@ export function seedFinance({ set, now }) {
       name, city: pick(CITIES), plan, screenLimit: limit, storageQuotaMB: STORAGE[plan], graceDays: 5, createdAt: start,
       ownerEmail: `contato@${name.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '').slice(0, 14)}.com.br`, phone: `5581999${String(100000 + n * 731).slice(-6)}`,
       ...(doc ? { cpfCnpj: doc, asaasCustomerId: `cus_${n}` } : {}),
+      // Quem vendeu: parte pelo comercial da demonstração, parte direto.
+      ...(n % 3 === 0 ? { soldBy: { uid: 'demo-comercial', name: 'Ana Souza' } } : n % 5 === 0 ? { soldBy: { uid: 'demo-owner', name: 'Arthur' } } : {}),
     };
 
     // Telas pareadas.

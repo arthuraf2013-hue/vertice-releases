@@ -85,9 +85,10 @@ export const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export const DEFAULT_IMAGE_SECONDS = 10;
 
-// Limites de cada plano. O preço fica em cada empresa (monthlyPrice), definido pela Vetta no console.
+// Limites e preço sugerido de cada plano. A Vetta ajusta o catálogo no console (platform/settings.plans,
+// ver planos.js); o valor cobrado fica em cada empresa (monthlyPrice) e pode ser especial.
 export const PLANS = {
-  start: { name: 'Start', screens: 3, storageMB: 1024 },
-  pro: { name: 'Pro', screens: 15, storageMB: 10240 },
-  rede: { name: 'Rede', screens: 100, storageMB: 51200 },
+  start: { name: 'Start', screens: 3, storageMB: 1024, price: 89 },
+  pro: { name: 'Pro', screens: 15, storageMB: 10240, price: 299 },
+  rede: { name: 'Rede', screens: 100, storageMB: 51200, price: 1290 },
 };

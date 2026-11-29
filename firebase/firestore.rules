@@ -24,8 +24,13 @@ service cloud.firestore {
     function changesOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     // ---------- Vetta Sistemas (console interno) ----------
-    // Quem tem platformAdmins/{uid} administra todas as empresas. O documento é criado à mão no console do Firebase.
+    // Quem tem platformAdmins/{uid} é da Vetta. role 'adm' (ou sem role, documentos antigos) faz tudo;
+    // role 'comercial' cria clientes e define o plano de cada um. O primeiro adm é criado à mão no console
+    // do Firebase; os outros entram por convite (platformInvites/{email}).
     function isVetta() { return signedIn() && exists(/databases/$(database)/documents/platformAdmins/$(uid())); }
+    function isVettaAdm() {
+      return isVetta() && get(/databases/$(database)/documents/platformAdmins/$(uid())).data.get('role', 'adm') == 'adm';
+    }
     function settingsPath() { return /databases/$(database)/documents/platform/settings; }
 
     // ---------- Licença (mesma conta de packages/shared/src/license.js) ----------
@@ -44,25 +49,42 @@ service cloud.firestore {
     // Configurações gerais (cadastro aberto, dias de teste, contato). Leitura pública: a tela de cadastro usa.
     match /platform/{docId} {
       allow get: if true;
-      allow write: if isVetta();
+      allow write: if isVettaAdm();
     }
     // Servidores do Vértice (VPS e Windows Server): cada agente de atualização se apresenta aqui pelo
     // Admin SDK; a Vetta vê todos e manda comandos ("Atualizar agora", "Reiniciar").
     match /platformServers/{sid} {
-      allow read: if isVetta();
-      allow update: if isVetta() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['command'])
+      allow read: if isVettaAdm();
+      allow update: if isVettaAdm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['command'])
         && request.resource.data.command is map && request.resource.data.command.type in ['update', 'check', 'restart', 'config'];
-      allow delete: if isVetta();
+      allow delete: if isVettaAdm();
       allow create: if false;
     }
     // Regras de atualização dos servidores (janela, pausa, versão fixa, ajustes sem segredo). Só a Vetta.
     match /platformConfig/{docId} {
-      allow read, write: if isVetta();
+      allow read, write: if isVettaAdm();
     }
     match /platformAdmins/{adminUid} {
-      allow get: if signedIn() && uid() == adminUid;
+      allow get: if signedIn() && (uid() == adminUid || isVetta());
       allow list: if isVetta();
-      allow write: if false;
+      // Quem foi convidado cria o próprio acesso com o papel do convite.
+      allow create: if signedIn() && uid() == adminUid
+        && exists(/databases/$(database)/documents/platformInvites/$(authEmail()))
+        && request.resource.data.keys().hasOnly(['role', 'name', 'email', 'invitedBy', 'createdAt'])
+        && request.resource.data.role == get(/databases/$(database)/documents/platformInvites/$(authEmail())).data.role
+        && request.resource.data.email == authEmail();
+      // O adm muda o papel ou tira o acesso dos outros (nunca o próprio, para não ficar sem adm).
+      allow update: if isVettaAdm() && adminUid != uid() && changesOnly(['role', 'name'])
+        && request.resource.data.role in ['adm', 'comercial'];
+      allow delete: if isVettaAdm() && adminUid != uid();
+    }
+    match /platformInvites/{email} {
+      allow get: if isVetta() || (signedIn() && authEmail() == email);
+      allow list: if isVetta();
+      allow create, update: if isVettaAdm() && email == email.lower()
+        && request.resource.data.keys().hasOnly(['role', 'name', 'invitedBy', 'invitedAt'])
+        && request.resource.data.role in ['adm', 'comercial'];
+      allow delete: if isVettaAdm() || (signedIn() && authEmail() == email);
     }
 
     // ---------- Perfil: liga o usuário à empresa ----------

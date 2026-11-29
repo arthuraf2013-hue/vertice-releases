@@ -52,7 +52,11 @@ export function seedDemo({ set: put }) {
   set('platform/settings', { signupOpen: true, trialDays: 14, graceDays: 5, supportWhatsApp: '5581999990000', supportEmail: 'contato@vettasistemas.com.br' });
   // Console da Vetta na demonstração: abra com ?vetta na URL.
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('vetta')) {
-    set('platformAdmins/demo-owner', { name: 'Vetta Sistemas' });
+    // ?vetta=comercial abre como alguém do comercial; ?vetta sozinho, como administrador.
+    const vettaAs = new URLSearchParams(location.search).get('vetta') === 'comercial' ? 'comercial' : 'adm';
+    set('platformAdmins/demo-owner', { name: 'Arthur', email: 'cristina@boamassa.com.br', role: vettaAs });
+    set('platformAdmins/demo-comercial', { name: 'Ana Souza', email: 'ana@vettati.com.br', role: 'comercial' });
+    set('platformInvites/bruno@vettati.com.br', { name: 'Bruno Lima', role: 'comercial', invitedBy: 'Arthur', invitedAt: now - DAY });
     // Base fictícia com 14 meses de história (MRR, faturas, recebimentos, telas): data/seedFinance.js.
     seedFinance({ set, now });
     set('mrrEvents/e-demo', { cid: 'demo', name: 'Padaria Boa Massa', type: 'new', from: 0, to: 189.9, delta: 189.9, at: now - 48 * DAY, plan: 'pro' });

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   STUDIO_TEMPLATES, STUDIO_ICONS, APP_THEMES, appTheme, studioFields, appDefaultSeconds, formatDateTime,
+  studioPresets, companyProfile, businessProfile, BUSINESS_PROFILE_OPTIONS,
 } from '@vertice/shared';
+import { MediaWhere } from './MediaWhere.jsx';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
 import { useCol, useById } from '../data/hooks.js';
@@ -30,7 +32,10 @@ function Mini({ config, image }) {
  * A peça é desenhada ao vivo na TV: mudar um preço não exige refazer arte.
  */
 export function Studio() {
-  const { base, companyId, can, member } = useSession();
+  const { base, companyId, can, member, company } = useSession();
+  const [ramo, setRamo] = useState(() => companyProfile(company) || 'outro');
+  const [where, setWhere] = useState(null);
+  const [making, setMaking] = useState(false);
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
   const media = useCol(`${base}/media`, { orderBy: ['createdAt', 'desc'] });
@@ -49,6 +54,28 @@ export function Studio() {
   const images = media.filter((m) => m.type === 'image');
   const imgUrl = (id) => mediaById.get(id)?.url || null;
 
+  const presets = studioPresets(ramo, { companyName: company?.name || '' });
+  const fromPreset = (p) => setEdit({ name: p.label, seconds: '', template: p.template, theme: p.theme, colors: null, imageMediaId: '', fields: { ...p.fields }, profile: ramo });
+  // Cria todas as peças do ramo de uma vez e já pergunta onde elas passam.
+  const makeAll = async () => {
+    setMaking(true);
+    try {
+      const ids = [];
+      for (const p of presets) {
+        ids.push(await api.add(`${base}/media`, {
+          type: 'app', name: p.label, app: { kind: 'studio', config: { template: p.template, theme: p.theme, colors: null, imageMediaId: '', fields: p.fields } },
+          defaultDurationSec: null, sizeBytes: 0, fromProfile: ramo, createdAt: api.NOW, updatedAt: api.NOW, createdBy: member?.name || '',
+        }));
+      }
+      toast(`${ids.length} peças de ${businessProfile(ramo).label.toLowerCase()} criadas. Troque os textos e preços e escolha onde passam.`);
+      setWhere(ids);
+    } catch (e) {
+      toast(e.message, 'offline');
+    } finally {
+      setMaking(false);
+    }
+  };
+
   const start = (template, from) => {
     if (from) {
       const c = from.app.config || {};
@@ -64,6 +91,7 @@ export function Studio() {
       app: { kind: 'studio', config: { template: e.template, theme: e.theme, colors: e.colors || null, imageMediaId: e.imageMediaId || '', fields: e.fields } },
       defaultDurationSec: Number(e.seconds) || null,
       updatedAt: api.NOW,
+      ...(e.profile ? { fromProfile: e.profile } : {}),
     };
     if (e.id) {
       await api.update(`${base}/media/${e.id}`, data);
@@ -99,7 +127,26 @@ export function Studio() {
     <div className="vx-page">
       <PageHeader overline="CONTEÚDO" title="Estúdio" subtitle="Monte peças a partir de modelos. A TV desenha ao vivo: mudou o preço, mudou na tela." />
 
-      <Card title="Comece por um modelo" icon="palette">
+      <Card title={`Modelos para ${businessProfile(ramo).label.toLowerCase()}`} icon="sparkles"
+        actions={(
+          <div className="vx-row vx-row-tight">
+            <Select aria-label="Ramo" value={ramo} onChange={(e) => setRamo(e.target.value)} options={BUSINESS_PROFILE_OPTIONS} />
+            {can('editor') && <Button size="sm" variant="primary" icon="plus" loading={making} onClick={makeAll}>Criar as {presets.length} peças</Button>}
+          </div>
+        )}>
+        <p className="vx-help" style={{ marginTop: 0 }}>Peças prontas do seu ramo, com textos, preços de exemplo e as cores certas. Clique para ajustar, ou crie todas de uma vez{companyProfile(company) ? '' : ' (escolha o ramo em Empresa › Perfil do negócio para ele vir marcado)'}.</p>
+        <div className="vx-studio-templates">
+          {presets.map((p) => (
+            <button key={p.key} type="button" className="vx-studio-tpl" onClick={() => can('editor') && fromPreset(p)} disabled={!can('editor')}>
+              <Mini config={{ template: p.template, theme: p.theme, fields: p.fields }} image={null} />
+              <b>{p.label}</b>
+              <span className="vx-faint">{STUDIO_TEMPLATES[p.template].label}{p.block ? ` · bloco "${businessProfile(ramo).blocks.find((b) => b.key === p.block)?.name || ''}"` : ''}</span>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Comece por um modelo em branco" icon="palette">
         <div className="vx-studio-templates">
           {TEMPLATES.map(([key, t]) => (
             <button key={key} type="button" className="vx-studio-tpl" onClick={() => can('editor') && start(key)} disabled={!can('editor')}>
@@ -141,6 +188,7 @@ export function Studio() {
         ) : <p className="vx-muted" style={{ margin: 0 }}>Nenhuma peça ainda. Escolha um modelo acima para criar a primeira.</p>}
       </Card>
 
+      {where && <MediaWhere mediaIds={where} onClose={() => setWhere(null)} title="Onde as peças passam" />}
       {edit && <PieceEditor value={edit} onChange={setEdit} images={images} imgUrl={imgUrl} onClose={() => setEdit(null)} onSave={save} />}
       {confirmDialog}
     </div>

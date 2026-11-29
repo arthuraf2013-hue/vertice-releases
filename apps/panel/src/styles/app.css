@@ -1657,3 +1657,41 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-act-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; margin-top: 1px; }
 .vx-act-list li.is-done .vx-act-dot { background: var(--status-online); border-color: var(--status-online); color: #fff; }
 .vx-act-dot svg { width: 13px; height: 13px; }
+
+/* Aplicativos: ícones grandes e coloridos por tipo (fáceis de reconhecer de longe, no claro e no escuro). */
+.vx-app-card { position: relative; overflow: hidden; border-top: 3px solid var(--tone, var(--accent)); }
+.vx-app-ico { width: 56px; height: 56px; border-radius: 14px; color: color-mix(in srgb, var(--tone) 80%, var(--ink)); background: color-mix(in srgb, var(--tone) 18%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); }
+.vx-app-ico svg { width: 28px; height: 28px; stroke-width: 2.1; }
+.vx-app-card .vx-tile-brand { width: 56px; height: 56px; border-radius: 14px; font-size: 15px; }
+.vx-app-group { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: color-mix(in srgb, var(--tone) 70%, var(--ink)); background: color-mix(in srgb, var(--tone) 14%, transparent); }
+.vx-app-card:hover { border-color: color-mix(in srgb, var(--tone) 55%, var(--line-soft)); border-top-color: var(--tone); }
+.vx-apps-group-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.vx-apps-group-ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: none; color: color-mix(in srgb, var(--tone) 80%, var(--ink)); background: color-mix(in srgb, var(--tone) 16%, transparent); }
+.vx-apps-group-ico svg { width: 15px; height: 15px; stroke-width: 2.2; }
+.vx-apps-groups button.is-on { background: color-mix(in srgb, var(--tone, var(--accent)) 16%, transparent); color: var(--ink); box-shadow: inset 3px 0 0 var(--tone, var(--accent)); }
+.vx-apps-groups button.is-on .vx-apps-group-ico { background: var(--tone); color: #fff; }
+
+/* Escolha do plano do cliente (console da Vetta e Empresa › Plano para a equipe da Vetta). */
+.vx-planpick { display: flex; flex-direction: column; gap: var(--space-4); }
+.vx-planpick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-3); }
+.vx-planpick-card { display: flex; flex-direction: column; gap: 4px; padding: var(--space-4); border: 1.5px solid var(--line-soft); border-radius: var(--radius-md); background: var(--bg-card, transparent); color: var(--ink-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.vx-planpick-card:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 50%, var(--line-soft)); }
+.vx-planpick-card.is-on { border-color: var(--accent); background: var(--bg-selected); }
+.vx-planpick-card:disabled { cursor: default; opacity: .8; }
+.vx-planpick-top { display: flex; align-items: center; justify-content: space-between; }
+.vx-planpick-top b { font: 700 17px/1.2 var(--font-display); color: var(--ink); }
+.vx-planpick-top svg { width: 18px; height: 18px; color: var(--accent); }
+.vx-planpick-price { font: 700 15px/1.3 var(--font-display); color: var(--ink); }
+.vx-planpick-price small { font-weight: 500; color: var(--ink-faint); margin-left: 2px; }
+.vx-planpick-custom { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--warn, #b7791f); }
+.vx-planpick-custom svg { width: 14px; height: 14px; }
+.vx-staff-role { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--bg-selected); color: var(--accent); }
+.vx-staff-role.is-comercial { background: color-mix(in srgb, #10b981 15%, transparent); color: color-mix(in srgb, #10b981 75%, var(--ink)); }
+.vx-role-pick { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.vx-plan-edit { display: flex; flex-direction: column; gap: var(--space-3); }
+.vx-plan-edit-row { display: grid; grid-template-columns: 1.4fr .7fr .8fr 1fr auto; gap: var(--space-3); align-items: start; padding: var(--space-3); border: 1px solid var(--line-soft); border-radius: var(--radius-md); }
+.vx-plan-edit-row.is-off { opacity: .6; }
+.vx-plan-edit-side { display: flex; flex-direction: column; gap: 6px; padding-top: 26px; min-width: 120px; }
+@media (max-width: 900px) { .vx-plan-edit-row, .vx-role-pick { grid-template-columns: 1fr; } .vx-plan-edit-side { padding-top: 0; } }
+.vx-plans { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.vx-plan-admin { border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
