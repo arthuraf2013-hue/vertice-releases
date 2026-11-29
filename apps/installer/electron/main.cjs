@@ -49,6 +49,26 @@ function payloadInfo() {
  * do .exe (Vertice-Servidor-registro.txt), para descobrir o motivo quando a janela não aparece.
  */
 app.disableHardwareAcceleration();
+/*
+ * Alguns Windows (visto no 11 24H2, notebook servidor) não deixam o Chromium abrir o processo da
+ * placa de vídeo dentro do sandbox (launch-failed 18) e a janela nunca aparece. Sem GPU e com ela
+ * dentro do processo principal não há esse processo para falhar. Se ainda assim um processo filho
+ * não abrir, o instalador reabre sozinho sem o sandbox (uma vez) e lembra disso nas próximas.
+ */
+for (const sw of ['disable-gpu', 'disable-gpu-compositing', 'disable-gpu-sandbox', 'in-process-gpu']) app.commandLine.appendSwitch(sw);
+const NO_SANDBOX_FLAG = path.join(app.getPath('userData'), 'sem-sandbox');
+if (fs.existsSync(NO_SANDBOX_FLAG) || process.argv.includes('--no-sandbox')) app.commandLine.appendSwitch('no-sandbox');
+let launchFails = 0;
+let windowLoaded = false;
+function relaunchWithoutSandbox(motivo) {
+  if (process.argv.includes('--no-sandbox') || app.commandLine.hasSwitch('no-sandbox')) return;
+  try { fs.mkdirSync(path.dirname(NO_SANDBOX_FLAG), { recursive: true }); fs.writeFileSync(NO_SANDBOX_FLAG, motivo); } catch { /* sem escrita */ }
+  startLog('reabrindo sem o sandbox do Chromium:', motivo);
+  // .exe portátil: reabre o próprio .exe (o extraído na pasta temporária é apagado ao sair).
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE;
+  app.relaunch(exe ? { execPath: exe, args: ['--no-sandbox'] } : { args: [...process.argv.slice(1), '--no-sandbox'] });
+  app.exit(0);
+}
 const START_LOG = path.join(process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath), 'Vertice-Servidor-registro.txt');
 function startLog(...a) {
   try { fs.appendFileSync(START_LOG, `${new Date().toISOString()} ${a.join(' ')}\r\n`); } catch { /* pasta sem escrita */ }
@@ -58,7 +78,10 @@ process.on('uncaughtException', (e) => {
   startLog('ERRO', e.stack || e.message);
   try { dialog.showErrorBox('Vértice Servidor', `Não consegui abrir: ${e.message}\n\nO detalhe ficou em ${START_LOG}`); } catch { /* sem janela */ }
 });
-app.on('child-process-gone', (_e, d) => startLog('processo filho caiu', d.type, d.reason, d.exitCode));
+app.on('child-process-gone', (_e, d) => {
+  startLog('processo filho caiu', d.type, d.reason, d.exitCode);
+  if (d.reason === 'launch-failed' && !windowLoaded && ++launchFails >= 2) relaunchWithoutSandbox(`${d.type} launch-failed ${d.exitCode}`);
+});
 app.on('render-process-gone', (_e, _w, d) => startLog('tela caiu', d.reason, d.exitCode));
 
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
@@ -73,7 +96,9 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false },
   });
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
-  win.webContents.once('did-finish-load', () => startLog('janela aberta'));
+  win.webContents.once('did-finish-load', () => { windowLoaded = true; startLog('janela aberta', app.commandLine.hasSwitch('no-sandbox') ? '(sem sandbox)' : ''); });
+  // Janela que não carrega em 20 s também é sinal do mesmo problema.
+  setTimeout(() => { if (!windowLoaded) relaunchWithoutSandbox('janela não carregou em 20 s'); }, 20000);
   win.webContents.on('did-fail-load', (_e, code, desc) => startLog('tela não carregou', code, desc));
   // Links externos abrem no navegador.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
