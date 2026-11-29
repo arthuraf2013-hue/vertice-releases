@@ -92,7 +92,11 @@ const RELEASES = 'https://github.com/arthuraf2013-hue/vertice-releases/releases/
 export const downloads = {
   android: env.VITE_DOWNLOAD_ANDROID || `${RELEASES}/Vertice-Player.apk`,
   playerWindows: env.VITE_DOWNLOAD_PLAYER_WINDOWS || `${RELEASES}/Vertice-Player-Setup.exe`,
-  web: env.VITE_PLAYER_WEB_URL || 'https://vertice.vettasistemas.com.br/tv/',
+  // Player web: o do mesmo site do painel (Firebase Hosting serve o painel em /app/ e o player em /tv/).
+  web: env.VITE_PLAYER_WEB_URL || (typeof location !== 'undefined' && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/app')
+    ? `${location.origin}/tv/` : 'https://vertice-7ffa0.web.app/tv/'),
+  // Instalador do servidor central (só a Vetta e as revendas usam).
+  server: env.VITE_DOWNLOAD_SERVER || `${RELEASES}/Vertice-Servidor-Instalador.exe`,
   windows: env.VITE_DOWNLOAD_WINDOWS || `${RELEASES}/Vertice-Painel-Setup.exe`,
 };
 

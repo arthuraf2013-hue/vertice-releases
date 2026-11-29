@@ -111,6 +111,7 @@ function PlayerUpdates() {
 
 export function Downloads() {
   const toast = useToast();
+  const { isVetta } = useSession();
   const copy = (t) => navigator.clipboard?.writeText(t).then(() => toast('Copiado.'));
   const kiosk = `chromium --kiosk --autoplay-policy=no-user-gesture-required ${downloads.web}`;
   return (
@@ -122,7 +123,7 @@ export function Downloads() {
             <li>Na TV Box, abra o navegador e baixe o APK (ou copie para um pendrive).</li>
             <li>Permita "fontes desconhecidas" e instale o <b>Vértice Player</b>.</li>
             <li>Abra o app: ele mostra o código de pareamento. Digite o código em <b>Telas › Parear tela</b>.</li>
-            <li>Aperte <b>Home</b> no controle e escolha <b>Vértice Player</b> como tela inicial, <b>Sempre</b>. Assim a TV Box liga direto no player e volta para ele se alguém sair.</li>
+            <li>No menu do operador, toque em <b>Usar o Vértice como tela inicial</b> (ou aperte <b>Home</b> e escolha <b>Vértice Player</b>, <b>Sempre</b>). Assim a TV Box liga direto no player. Para ele voltar sozinho se alguém sair, ligue <b>Manter o player na frente</b> na tela, aqui no painel.</li>
             <li>No menu do operador (botão OK segurado), confira <b>Permitir abrir sozinho ao ligar</b>. Se o app cair, ele se reabre em 3 segundos.</li>
           </ol>
           <a className="vx-btn vx-btn-primary" href={downloads.android}><Icon name="download" />Baixar APK</a>
@@ -156,6 +157,13 @@ export function Downloads() {
           <p className="vx-help">Instalado, ele se atualiza: baixa a versão nova sozinho e instala quando você clica em "Reiniciar e atualizar" (no rodapé do menu) ou fecha o painel. O painel web continua funcionando em qualquer navegador.</p>
         </Card>
       </div>
+      {isVetta && (
+        <Card title="Servidor central (só Vetta e revendas)" icon="building">
+          <p className="vx-muted">Instala o servidor de mídias, a Vera, os alertas e o agente de atualização numa VPS Linux (por SSH) ou no próprio Windows: Windows 10 (1809+) ou 11, Pro ou Home, ou Windows Server 2019+, 64 bits.</p>
+          <a className="vx-btn" href={downloads.server}><Icon name="download" />Baixar o Vértice Servidor (.exe)</a>
+          <p className="vx-help">Rode como administrador. Na primeira vez, se o Windows avisar "O Windows protegeu o computador", clique em Mais informações › Executar assim mesmo.</p>
+        </Card>
+      )}
       <PlayerUpdates />
       <Card title="Dicas para a TV não parar" icon="alert" iconTone="neutral">
         <ul className="vx-tips">
