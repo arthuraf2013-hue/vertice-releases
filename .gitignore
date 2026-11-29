@@ -17,3 +17,5 @@ apps/player/android/local.properties
 # Chave do APK: fica só no seu computador e no secret ANDROID_KEYSTORE_BASE64 do GitHub.
 *.keystore
 *.jks
+publicar.log
+*.local.cmd
