@@ -21,14 +21,15 @@
 
 ## Vera no cadastro: primeiros acessos e anexos
 
-**Acompanhamento nas 10 primeiras entradas.** Em cada empresa, nas 10 primeiras entradas de cada pessoa, a Vera abre sozinha e ensina o cadastro fazendo junto. O cartão "Primeiros passos" tem quatro etapas:
-1. Cadastrar as mídias.
-2. Montar os blocos (playlists).
-3. Montar a grade (programação).
-4. Conferir o que falta.
+**Acompanhamento nas 10 primeiras entradas.** Em cada empresa, nas 10 primeiras entradas de cada pessoa, a Vera abre sozinha e ensina o cadastro fazendo junto. O cartão "Primeiros passos" tem cinco etapas:
+1. Contar qual é o seu negócio (perfil e kit do ramo).
+2. Cadastrar as mídias.
+3. Montar os blocos (playlists).
+4. Montar a grade (programação).
+5. Conferir o que falta.
 
 **Como cada etapa funciona:**
-- O passo atual explica o que é aquilo, tem "Fazer com a Vera" (começa a conversa) e "Onde fica" (abre a página do painel), para a pessoa aprender a fazer sozinha.
+- O passo atual explica o que é aquilo, tem "Fazer com a Vera" (começa a conversa) e "Me mostre na tela" (o tutorial por cima do painel, abaixo), para a pessoa aprender a fazer sozinha.
 - Os passos ficam prontos sozinhos, porque a Vera lê as mídias, blocos e grades em tempo real.
 
 **Quando o acompanhamento para:**
