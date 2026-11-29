@@ -5,7 +5,7 @@ A mesma Vera do painel, por mensagem: a pessoa manda foto ou vídeo ("adicione �
 ## Como liga
 1. **Servidor (Vetta).** No `alertas.env`:
    - `WHATSAPP_PROVIDER`: `evolution`, `zapi` ou `uazapi`, com as chaves do provedor (veja `servers/worker/.env.example`);
-   - `ANTHROPIC_API_KEY`: o instalador copia a do servidor de mídias;
+   - `GEMINI_API_KEY` (ou `ANTHROPIC_API_KEY`): o instalador copia a do servidor de mídias;
    - `VERA_WA_SECRET`, `INTERNAL_TOKEN` e `MEDIA_INTERNAL_URL`: o instalador gera;
    - o `INTERNAL_TOKEN` também vai para o `midias.env`.
 2. **Webhook.** Console › Configurações mostra o caminho (`/v1/whatsapp/{segredo}`). No provedor, cadastre `https://SEU-DOMINIO/v1/whatsapp/{segredo}` para mensagens recebidas.

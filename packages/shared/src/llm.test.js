@@ -1,0 +1,72 @@
+import { describe, it, expect } from 'vitest';
+import { llmConfig, geminiSchema, geminiContents, geminiRequest, fromGemini, callLLM, llmText, AGENT_TOOLS, toolSpec, AUDIENCE_AI_TOOL } from './index.js';
+
+describe('IA dos servidores (Gemini gratuito ou Anthropic)', () => {
+  it('escolhe o provedor: Gemini quando tem a chave dele', () => {
+    expect(llmConfig({})).toBe(null);
+    expect(llmConfig({ GEMINI_API_KEY: 'g' })).toMatchObject({ provider: 'gemini', model: 'gemini-flash-latest' });
+    expect(llmConfig({ GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a' }).provider).toBe('gemini');
+    expect(llmConfig({ GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a', AI_PROVIDER: 'anthropic' }).provider).toBe('anthropic');
+    expect(llmConfig({ ANTHROPIC_API_KEY: 'a' }).provider).toBe('anthropic');
+    expect(llmConfig({ GEMINI_API_KEY: 'g', GEMINI_MODEL: 'gemini-3.8-flash' }).fast).toBe('gemini-3.8-flash');
+  });
+
+  it('as ferramentas da Vera viram declarações que o Gemini aceita (sem pattern)', () => {
+    for (const t of [...AGENT_TOOLS.map(toolSpec), AUDIENCE_AI_TOOL]) {
+      const s = JSON.stringify(geminiSchema(t.input_schema));
+      expect(s, t.name).not.toContain('"pattern"');
+      expect(s, t.name).not.toContain('"const"');
+    }
+    expect(geminiSchema({ type: 'object', properties: { d: { type: 'integer', enum: [1, 2] }, h: { type: 'string', pattern: '^x$' } }, required: ['d', 'z'] }))
+      .toEqual({ type: 'object', properties: { d: { type: 'integer', enum: ['1', '2'] }, h: { type: 'string', description: 'Formato: ^x$' } }, required: ['d'] });
+  });
+
+  it('conversa da Vera com ferramenta e imagem vai e volta', () => {
+    const msgs = [
+      { role: 'user', content: [{ type: 'text', text: 'põe nas telas' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAA' } }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'listar_telas', input: {}, sig: 'S1', gid: 'c1' }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '2 telas' }] },
+      { role: 'assistant', content: [] },
+      { role: 'user', content: 'ok' },
+    ];
+    const c = geminiContents(msgs);
+    expect(c.map((x) => x.role)).toEqual(['user', 'model', 'user']);
+    expect(c[0].parts[1]).toEqual({ inlineData: { mimeType: 'image/jpeg', data: 'AAA' } });
+    expect(c[1].parts[0]).toEqual({ functionCall: { name: 'listar_telas', args: {}, id: 'c1' }, thoughtSignature: 'S1' });
+    expect(c[2].parts[0]).toEqual({ functionResponse: { name: 'listar_telas', id: 'c1', response: { result: '2 telas' } } });
+    expect(c[2].parts[1]).toEqual({ text: 'ok' });
+    const req = geminiRequest({ system: 'sis', tools: [toolSpec(AGENT_TOOLS[0])], messages: msgs, toolName: 'listar_telas' });
+    expect(req.systemInstruction.parts[0].text).toBe('sis');
+    expect(req.toolConfig.functionCallingConfig).toEqual({ mode: 'ANY', allowedFunctionNames: ['listar_telas'] });
+  });
+
+  it('resposta do Gemini vira blocos (texto, ferramenta com assinatura) e ignora o pensamento', () => {
+    let n = 0;
+    const out = fromGemini({ candidates: [{ finishReason: 'STOP', content: { parts: [
+      { text: 'pensando...', thought: true },
+      { text: 'Vou ver ' }, { text: 'as telas.' },
+      { functionCall: { name: 'listar_telas', args: { filtro: 'todas' } }, thoughtSignature: 'SIG' },
+    ] } }] }, () => `id${++n}`);
+    expect(out.content).toEqual([
+      { type: 'text', text: 'Vou ver as telas.' },
+      { type: 'tool_use', id: 'id1', name: 'listar_telas', input: { filtro: 'todas' }, sig: 'SIG' },
+    ]);
+    expect(out.stop_reason).toBe('tool_use');
+    expect(fromGemini({ promptFeedback: { blockReason: 'SAFETY' } }).blocked).toBe('SAFETY');
+  });
+
+  it('chama o Gemini com a chave no cabeçalho e a Anthropic sem os campos do Gemini', async () => {
+    const calls = [];
+    const fake = async (url, o) => { calls.push([url, o.headers, JSON.parse(o.body)]); return new Response(JSON.stringify(url.includes('google') ? { candidates: [{ content: { parts: [{ text: 'Oi' }] } }] } : { content: [{ type: 'text', text: 'Olá' }], stop_reason: 'end_turn' })); };
+    const g = await callLLM({ env: { GEMINI_API_KEY: 'k' }, doFetch: fake, messages: [{ role: 'user', content: 'oi' }], fast: true });
+    expect(llmText(g)).toBe('Oi');
+    expect(calls[0][0]).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent');
+    expect(calls[0][1]['x-goog-api-key']).toBe('k');
+    const a = await callLLM({ env: { ANTHROPIC_API_KEY: 'a' }, doFetch: fake, messages: [{ role: 'assistant', content: [{ type: 'tool_use', id: 't', name: 'x', input: {}, sig: 'S', gid: 'G' }] }] });
+    expect(llmText(a)).toBe('Olá');
+    expect(calls[1][2].messages[0].content[0]).toEqual({ type: 'tool_use', id: 't', name: 'x', input: {} });
+    await expect(callLLM({ env: {}, messages: [] })).rejects.toThrow('não está configurada');
+    const err = async () => new Response('quota', { status: 429 });
+    await expect(callLLM({ env: { GEMINI_API_KEY: 'k' }, doFetch: err, messages: [{ role: 'user', content: 'x' }] })).rejects.toMatchObject({ status: 429 });
+  });
+});

@@ -180,7 +180,10 @@ DATA_DIR=/var/lib/vertice/midias
 MAX_UPLOAD_MB=500
 # Foto no telão: tamanho máximo da foto do público (MB).
 PUBLIC_MAX_MB=6
-# Textos com IA no Estúdio e a Vera (deixe vazio para desligar). A chave fica só aqui no servidor.
+# Textos com IA no Estúdio e a Vera. Gemini (grátis em aistudio.google.com) ou, opcional e pago, a
+# Anthropic. A chave fica só aqui no servidor; vazio = IA desligada.
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-flash-latest
 ANTHROPIC_API_KEY=
 AI_MODEL=claude-haiku-5-5
 AI_DAILY_LIMIT=60
@@ -233,10 +236,12 @@ done
 grep -q '^MEDIA_INTERNAL_URL=' /etc/vertice/alertas.env || echo "MEDIA_INTERNAL_URL=http://127.0.0.1:8787" >> /etc/vertice/alertas.env
 grep -q '^VERA_WA_PORT=' /etc/vertice/alertas.env || echo "VERA_WA_PORT=8790" >> /etc/vertice/alertas.env
 [[ -n "$(ler_env /etc/vertice/alertas.env VERA_WA_SECRET)" ]] || echo "VERA_WA_SECRET=$(head -c 20 /dev/urandom | od -An -tx1 | tr -d ' \n')" >> /etc/vertice/alertas.env
-CHAVE_IA="$(ler_env /etc/vertice/midias.env ANTHROPIC_API_KEY)"
-if [[ -n "$CHAVE_IA" && -z "$(ler_env /etc/vertice/alertas.env ANTHROPIC_API_KEY)" ]]; then
-  sed -i '/^ANTHROPIC_API_KEY=/d' /etc/vertice/alertas.env; echo "ANTHROPIC_API_KEY=$CHAVE_IA" >> /etc/vertice/alertas.env
-fi
+for K in GEMINI_API_KEY GEMINI_MODEL AI_PROVIDER ANTHROPIC_API_KEY; do
+  V="$(ler_env /etc/vertice/midias.env "$K")"
+  if [[ -n "$V" && -z "$(ler_env /etc/vertice/alertas.env "$K")" ]]; then
+    sed -i "/^$K=/d" /etc/vertice/alertas.env; echo "$K=$V" >> /etc/vertice/alertas.env
+  fi
+done
 
 # Identidade desta instalação (o agente se apresenta ao console da Vetta com ela).
 SERVER_ID="${SERVER_ID:-}"

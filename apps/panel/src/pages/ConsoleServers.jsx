@@ -59,7 +59,7 @@ export function ConsoleServers() {
             <Input label="Segurar todos na versão" help="Vazio = sempre a mais nova." value={c.pin} placeholder={latest || ''} onChange={(e) => setF({ ...c, pin: e.target.value })} />
           </div>
           <div><Button variant="primary" disabled={!f} onClick={save}>Transmitir regras</Button></div>
-          <p className="vx-help">Chaves e senhas (Anthropic, SMTP, Asaas, WhatsApp) não passam pelo banco: vão do Vértice Servidor (.exe) direto para cada servidor, por SSH.</p>
+          <p className="vx-help">Chaves e senhas (Gemini, SMTP, Asaas, WhatsApp) não passam pelo banco: vão do Vértice Servidor (.exe) direto para cada servidor, por SSH.</p>
         </div>
       </Card>
     </>

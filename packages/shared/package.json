@@ -14,7 +14,8 @@
     "./comments": "./src/comments.js",
     "./interact": "./src/interact.js",
     "./survey": "./src/survey.js",
-    "./audience": "./src/audience.js"
+    "./audience": "./src/audience.js",
+    "./llm": "./src/llm.js"
   },
   "scripts": {
     "test": "vitest run"

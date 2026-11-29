@@ -393,7 +393,7 @@ function SettingsModal({ settings, onClose }) {
             <b>Webhook do provedor</b>
             {wa?.webhookPath
               ? <p>Cadastre no provedor, evento de mensagens recebidas: <code>https://{'{domínio do servidor}'}{wa.webhookPath}</code>{wa.provider ? ` (provedor: ${wa.provider})` : ''}.{wa.lastInboundAt ? ' Já recebeu mensagens.' : ' Ainda não recebeu nenhuma mensagem.'}</p>
-              : <p>O servidor ainda não ligou a Vera no WhatsApp. Ela liga quando o alertas.env tem WHATSAPP_PROVIDER, ANTHROPIC_API_KEY e VERA_WA_SECRET (o instalador gera o segredo).</p>}
+              : <p>O servidor ainda não ligou a Vera no WhatsApp. Ela liga quando o alertas.env tem WHATSAPP_PROVIDER, GEMINI_API_KEY e VERA_WA_SECRET (o instalador gera o segredo).</p>}
             {f.veraWhatsApp && <p>Número para os clientes: {phoneLabel(f.veraWhatsApp)}</p>}
           </div>
         </div>

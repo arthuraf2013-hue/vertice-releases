@@ -307,11 +307,11 @@ function Config({ cfg, update, save, saved, warnings }) {
         </div>
       </Section>
 
-      <Section title="IA (Vera e textos do Estúdio)">
+      <Section title="IA (Vera e textos do Estúdio)" desc="Com a chave do Gemini a Vera usa a camada gratuita do Google. Se as duas chaves estiverem preenchidas, vale o Gemini.">
         <div className="grid3">
-          <Field label="Chave da Anthropic"><input type="password" value={d.anthropicKey} placeholder="sk-ant-…" onChange={(e) => set({ anthropicKey: e.target.value.trim() })} /></Field>
-          <Field label="Modelo da Vera"><input value={d.agentModel} onChange={(e) => set({ agentModel: e.target.value.trim() })} /></Field>
-          <Field label="Modelo dos textos"><input value={d.aiModel} onChange={(e) => set({ aiModel: e.target.value.trim() })} /></Field>
+          <Field label="Chave do Gemini (grátis)" hint="aistudio.google.com › Get API key. Na camada gratuita o Google pode usar os textos para melhorar os modelos."><input type="password" value={d.geminiKey} placeholder="AIza…" onChange={(e) => set({ geminiKey: e.target.value.trim() })} /></Field>
+          <Field label="Modelo do Gemini"><input value={d.geminiModel} onChange={(e) => set({ geminiModel: e.target.value.trim() })} /></Field>
+          <Field label="Chave da Anthropic (opcional, paga)" hint="Só se quiser usar o Claude no lugar do Gemini."><input type="password" value={d.anthropicKey} placeholder="sk-ant-…" onChange={(e) => set({ anthropicKey: e.target.value.trim() })} /></Field>
           <Field label="Mensagens da Vera por empresa/dia"><input inputMode="numeric" value={d.agentDailyLimit} onChange={(e) => set({ agentDailyLimit: e.target.value })} /></Field>
           <Field label="Textos com IA por empresa/dia"><input inputMode="numeric" value={d.aiDailyLimit} onChange={(e) => set({ aiDailyLimit: e.target.value })} /></Field>
           <Field label="Tamanho máximo de mídia (MB)"><input inputMode="numeric" value={d.maxUploadMb} onChange={(e) => set({ maxUploadMb: e.target.value })} /></Field>

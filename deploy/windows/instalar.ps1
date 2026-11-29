@@ -216,7 +216,7 @@ $dados = ($RAIZ + '\dados\midias').Replace('\', '/')
 if (-not (Test-Path $midiasEnv)) {
   Escrever $midiasEnv @(
     "FIREBASE_PROJECT_ID=$Projeto", "PUBLIC_URL=https://$Dominio", 'HOST=127.0.0.1', 'PORT=8787', "DATA_DIR=$dados",
-    'MAX_UPLOAD_MB=500', 'PUBLIC_MAX_MB=6', 'ANTHROPIC_API_KEY=', 'AI_MODEL=claude-haiku-5-5', 'AI_DAILY_LIMIT=60',
+    'MAX_UPLOAD_MB=500', 'PUBLIC_MAX_MB=6', 'GEMINI_API_KEY=', 'GEMINI_MODEL=gemini-flash-latest', 'ANTHROPIC_API_KEY=', 'AI_MODEL=claude-haiku-5-5', 'AI_DAILY_LIMIT=60',
     'AGENT_MODEL=claude-sonnet-5-5', 'AGENT_DAILY_LIMIT=300', 'ALLOWED_ORIGINS=*'
   )
 } else {
@@ -246,8 +246,10 @@ DefinirEnv $alertasEnv 'INTERNAL_TOKEN' $interno
 DefinirEnv $alertasEnv 'MEDIA_INTERNAL_URL' 'http://127.0.0.1:8787' -SoSeFaltar
 DefinirEnv $alertasEnv 'VERA_WA_PORT' '8790' -SoSeFaltar
 if (-not (LerEnv $alertasEnv 'VERA_WA_SECRET')) { DefinirEnv $alertasEnv 'VERA_WA_SECRET' (& $novoSegredo) }
-$chaveIa = LerEnv $midiasEnv 'ANTHROPIC_API_KEY'
-if ($chaveIa -and -not (LerEnv $alertasEnv 'ANTHROPIC_API_KEY')) { DefinirEnv $alertasEnv 'ANTHROPIC_API_KEY' $chaveIa }
+foreach ($k in @('GEMINI_API_KEY', 'GEMINI_MODEL', 'AI_PROVIDER', 'ANTHROPIC_API_KEY')) {
+  $v = LerEnv $midiasEnv $k
+  if ($v -and -not (LerEnv $alertasEnv $k)) { DefinirEnv $alertasEnv $k $v }
+}
 
 $serverId = if ($conf['SERVER_ID']) { $conf['SERVER_ID'] } else { 'srv-' + -join ((1..12) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) }) }
 Escrever $confArq @("DOMINIO=$Dominio", "PROJETO=$Projeto", "ACESSO=$Acesso", "NOME_SALVO=`"$($Nome -replace '["$`]', '')`"", "SERVER_ID=$serverId")

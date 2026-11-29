@@ -5,12 +5,15 @@ const crypto = require('node:crypto');
 const { normalizeConfig, validateServer, configWarnings, buildFiles, linuxCommand, parseResult, parseExtra } = require('./segredos.cjs');
 const { toFs, fromFs, signJwt, createFirestore } = require('./firestore.cjs');
 
-const cfg = normalizeConfig({ defaults: { anthropicKey: 'sk-ant-1', smtp: { host: 'smtp.x.com', pass: 's3cr3t' }, whatsapp: { provider: 'zapi', zapiInstance: 'i1', zapiToken: 't1' }, serviceAccount: '{"project_id":"vertice-7ffa0"}' } });
+const cfg = normalizeConfig({ defaults: { geminiKey: 'AIza-1', anthropicKey: 'sk-ant-1', smtp: { host: 'smtp.x.com', pass: 's3cr3t' }, whatsapp: { provider: 'zapi', zapiInstance: 'i1', zapiToken: 't1' }, serviceAccount: '{"project_id":"vertice-7ffa0"}' } });
 const srv = { id: 'a', name: "Revenda O'Brien", kind: 'ssh', host: '1.2.3.4', user: 'root', auth: 'password', password: 'x', domain: 'midias.revenda.com.br', extra: 'SMTP_HOST=smtp.revenda.com\nAI_DAILY_LIMIT=20\nlixo' };
 
 test('arquivos de cada servidor: padrão + o que é só dele, sem valores vazios', () => {
   const f = buildFiles(srv, cfg);
   assert.match(f['midias.env.extra'], /^ANTHROPIC_API_KEY=sk-ant-1$/m);
+  assert.match(f['midias.env.extra'], /^GEMINI_API_KEY=AIza-1$/m);
+  assert.match(f['midias.env.extra'], /^AI_PROVIDER=gemini$/m);
+  assert.match(f['alertas.env.extra'], /^GEMINI_API_KEY=AIza-1$/m);
   assert.match(f['midias.env.extra'], /^AI_DAILY_LIMIT=20$/m);
   assert.match(f['alertas.env.extra'], /^SMTP_HOST=smtp\.revenda\.com$/m);
   assert.match(f['alertas.env.extra'], /^ZAPI_TOKEN=t1$/m);

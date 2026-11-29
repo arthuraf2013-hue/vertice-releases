@@ -10,7 +10,7 @@
 // pergunta onde passa. Ações: a Vera manda o resumo e só executa depois do "1" (confirmar).
 //
 // Variáveis (alertas.env): VERA_WA_SECRET (parte secreta do endereço do webhook), VERA_WA_PORT (8790),
-// ANTHROPIC_API_KEY, AGENT_MODEL, AI_MODEL, AGENT_DAILY_LIMIT, MEDIA_INTERNAL_URL (http://127.0.0.1:8787),
+// GEMINI_API_KEY (ou ANTHROPIC_API_KEY; veja llm.js), AGENT_DAILY_LIMIT, MEDIA_INTERNAL_URL (http://127.0.0.1:8787),
 // INTERNAL_TOKEN (o mesmo do servidor de mídias), PANEL_URL e as do provedor (whatsapp.js).
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -18,6 +18,7 @@ import {
   agentToolsFor, toolSpec, agentTool, isAgentAction, agentDenied, normalizeAgentSettings, runAgentRead, planAgentAction,
   execAgentAction, agentSystemPrompt, rebuildManifestsWith, licenseState, companyProfile, businessProfile,
   parseInbound, linkCodeIn, confirmWord, waText, normalizeVeraWhatsapp, veraWhatsappPrompt, VERA_WA_TEXT, formatBytes,
+  llmConfig, callLLM, llmText,
 } from '@vertice/shared';
 import { adminStore } from './mcp.js';
 import { sendWhatsApp, downloadMedia, imageSize, sniffMime, EXT } from './whatsapp.js';
@@ -86,17 +87,9 @@ export async function veraTurn({ messages, system, tools, ctx, settings, callMod
   return { replies, messages: h, pending: null };
 }
 
-/** Chamada à IA (Anthropic). */
-function anthropic(env, doFetch = fetch) {
-  return async ({ system, tools, messages, model = env.AGENT_MODEL || 'claude-sonnet-5-5', max = 1200 }) => {
-    const r = await doFetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model, max_tokens: max, system, ...(tools ? { tools } : {}), messages }),
-    });
-    if (!r.ok) throw new Error(`IA respondeu ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`);
-    return r.json();
-  };
+/** Chamada à IA configurada (Gemini gratuito ou Anthropic; veja llm.js). */
+function llm(env, doFetch = fetch) {
+  return ({ system, tools, messages, fast = false, max = 1200 }) => callLLM({ env, doFetch, system, tools, messages, fast, max });
 }
 
 /** Nome curto da mídia (a IA olha a imagem e a legenda). */
@@ -108,8 +101,8 @@ async function nameMedia(callModel, env, { kind, b64, mime, caption, when }) {
       ...(b64 ? [{ type: 'image', source: { type: 'base64', media_type: mime, data: b64 } }] : []),
       { type: 'text', text: `Dê um nome curto (2 a 5 palavras, em português, sem aspas e sem ponto final) para esta ${kind === 'video' ? 'mídia de vídeo' : 'arte'} que vai passar numa TV de loja.${caption ? ` Legenda da pessoa: "${caption.slice(0, 300)}".` : ''} Ex.: Promo Parrilha Domingo. Responda só o nome.` },
     ];
-    const out = await callModel({ system: 'Você nomeia mídias de digital signage.', messages: [{ role: 'user', content }], model: env.AI_MODEL || 'claude-haiku-5-5', max: 30 });
-    const name = (out.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').replace(/["“”.]/g, '').trim().split('\n')[0];
+    const out = await callModel({ system: 'Você nomeia mídias de digital signage.', messages: [{ role: 'user', content }], fast: true, max: 40 });
+    const name = llmText(out).replace(/["“”.*]/g, '').trim().split('\n')[0];
     return name && name.length <= 60 ? name : fallback;
   } catch {
     return fallback;
@@ -122,12 +115,12 @@ export function startVeraWhatsapp({ db, FieldValue, log = console.log, env = pro
   const TZ = env.TZ_LOJAS || 'America/Recife';
   const DAILY = Number(env.AGENT_DAILY_LIMIT || 300);
   const panel = String(env.PANEL_URL || '').replace(/\/$/, '');
-  if (!SECRET || !env.WHATSAPP_PROVIDER || !env.ANTHROPIC_API_KEY) {
-    log(`Vera no WhatsApp: desligada (falta ${[!SECRET && 'VERA_WA_SECRET', !env.WHATSAPP_PROVIDER && 'WHATSAPP_PROVIDER', !env.ANTHROPIC_API_KEY && 'ANTHROPIC_API_KEY'].filter(Boolean).join(', ')}).`);
+  if (!SECRET || !env.WHATSAPP_PROVIDER || !llmConfig(env)) {
+    log(`Vera no WhatsApp: desligada (falta ${[!SECRET && 'VERA_WA_SECRET', !env.WHATSAPP_PROVIDER && 'WHATSAPP_PROVIDER', !llmConfig(env) && 'GEMINI_API_KEY'].filter(Boolean).join(', ')}).`);
     return null;
   }
   const store = adminStore(db);
-  const callModel = anthropic(env, doFetch);
+  const callModel = llm(env, doFetch);
   const reply = (phone, text) => sendWhatsApp([phone], waText(text), env, doFetch).catch((e) => log('vera-wa-envio', phone, e.message));
   const queue = new Map(); // uma mensagem por vez por número
   const used = new Map(); // limite diário por empresa
