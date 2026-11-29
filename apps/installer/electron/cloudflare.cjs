@@ -87,7 +87,24 @@ async function ensureTunnel({ apiToken, hostname, name, onLine = () => {}, fetch
   return { token, tunnelId: tunnel.id, tunnelName: tname };
 }
 
+/**
+ * Link que abre a criação do token na Cloudflare já com as permissões marcadas (Cloudflare Tunnel
+ * Editar, DNS Editar e Zona Ler). A pessoa só confere e clica em "Criar token".
+ */
+const TOKEN_TEMPLATE_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(JSON.stringify([
+  { key: 'argotunnel', type: 'edit' }, { key: 'dns', type: 'edit' }, { key: 'zone', type: 'read' },
+]))}&accountId=*&zoneId=all&name=${encodeURIComponent('Vértice Servidor')}`;
+
+/** Confere o token e lista os domínios da conta (para escolher o do servidor). */
+async function listZones(apiToken, fetchImpl = fetch) {
+  if (!apiToken) throw new Error('Cole o token da Cloudflare.');
+  const cf = client(apiToken, fetchImpl);
+  const zones = await cf('GET', '/zones?per_page=50&status=active');
+  if (!zones?.length) throw new Error('O token funciona, mas não vê nenhum domínio ativo. Adicione o domínio na Cloudflare ou dê ao token acesso a todas as zonas.');
+  return zones.map((z) => ({ id: z.id, name: z.name, account: z.account?.name || '' }));
+}
+
 /** O token do túnel colado à mão (painel Zero Trust › Redes › Túneis): só confere o formato. */
 const validTunnelToken = (t) => /^[A-Za-z0-9+/=_-]{80,}$/.test(String(t || '').trim());
 
-module.exports = { ensureTunnel, tunnelName, validTunnelToken, ORIGEM };
+module.exports = { ensureTunnel, tunnelName, validTunnelToken, listZones, TOKEN_TEMPLATE_URL, ORIGEM };

@@ -19,6 +19,15 @@ const cmpV = (a = '0', b = '0') => {
   return 0;
 };
 
+/** Domínio sugerido para um servidor novo: vertice.<domínio da Cloudflare> (vertice2… se já existir). */
+function suggestDomain(d, servers = []) {
+  if (!d.cfZone) return '';
+  const taken = new Set(servers.map((s) => s.domain));
+  const base = d.cfSub || 'vertice';
+  for (let i = 1; i < 50; i++) { const dom = `${i === 1 ? base : `${base}${i}`}.${d.cfZone}`; if (!taken.has(dom)) return dom; }
+  return '';
+}
+
 const MODES = [
   { value: 'instalar', label: 'Instalar ou atualizar', help: 'Instala tudo na primeira vez; depois atualiza o código e aplica a configuração. Pode repetir sem medo: mídias e ajustes ficam.' },
   { value: 'config', label: 'Só transmitir a configuração', help: 'Manda as chaves e ajustes desta tela para os servidores e reinicia os serviços, sem mexer no código.' },
@@ -112,6 +121,23 @@ function Servers({ cfg, update, save, warnings, payload, goConfig }) {
     update(next); save(next); setEdit(null); setSel((x) => new Set([...x, s.id]));
   };
   const outdated = (s) => s.lastResult?.version && payload?.version && cmpV(payload.version, s.lastResult.version) > 0;
+  const [clone, setClone] = useState(null); // 'export' | 'import'
+  const d = cfg.defaults;
+  const newLocal = () => ({ id: uid(), name: 'Servidor central de mídias', kind: 'local', access: d.cloudflareToken ? 'tunel' : 'direto', domain: suggestDomain(d, cfg.servers), extra: '' });
+  const duplicate = (s) => setEdit({ ...s, id: uid(), name: `${s.name} (cópia)`, domain: s.kind === 'local' ? suggestDomain(d, cfg.servers) : '', lastResult: undefined, fingerprint: '', tunnelToken: '' });
+  // O mais automático: Cloudflare conectada e conta do Firebase prontas = um clique instala aqui.
+  const ready = !!(d.cloudflareToken && d.cfZone && d.serviceAccount);
+  const quickLocal = async () => {
+    const s = newLocal();
+    const next = { ...cfg, servers: [...cfg.servers, s] };
+    update(next); await save(next);
+    setSel(new Set([s.id]));
+    setRun({ ids: [s.id], status: {}, logs: {}, current: s.id, done: false, mode: 'instalar' });
+    setView(s.id);
+    const r = await api.install([s.id], 'instalar');
+    setRun((x) => ({ ...x, done: true, error: r.error }));
+    api.loadConfig().then((c) => update({ ...c }));
+  };
 
   return (
     <div className="page">
@@ -122,14 +148,32 @@ function Servers({ cfg, update, save, warnings, payload, goConfig }) {
         </div>
         <div className="head-actions">
           <button type="button" className="btn" onClick={() => setEdit({ id: uid(), name: '', kind: 'ssh', host: '', port: 22, user: 'root', auth: 'password', domain: '', extra: '' })}>+ VPS Linux (SSH)</button>
-          <button type="button" className="btn" onClick={() => setEdit({ id: uid(), name: 'Servidor central de mídias', kind: 'local', access: 'tunel', domain: '', extra: '' })}>+ Este Windows</button>
+          <button type="button" className="btn" onClick={() => setEdit(newLocal())}>+ Este Windows</button>
+          <button type="button" className="btn ghost" onClick={() => setClone('import')}>Importar configuração</button>
+          <button type="button" className="btn ghost" disabled={!cfg.servers.length && !d.serviceAccount} onClick={() => setClone('export')}>Clonar para outro servidor</button>
         </div>
       </header>
       {warnings.length > 0 && (
         <div className="note warn"><b>Antes de transmitir</b>{warnings.map((w) => <span key={w}>{w}</span>)}<button type="button" className="link" onClick={goConfig}>Abrir Configuração</button></div>
       )}
       <div className="cards">
-        {!cfg.servers.length && <div className="empty">Nenhum servidor ainda. Adicione a sua VPS ou este Windows.</div>}
+        {!cfg.servers.length && (
+          <div className="empty quick">
+            {ready ? (
+              <>
+                <b>Tudo pronto para instalar aqui</b>
+                <span>Este Windows vira o servidor em <b>https://{suggestDomain(d, [])}</b>, pelo túnel da Cloudflare: o instalador cria o túnel, o DNS e o HTTPS sozinho.</span>
+                <button type="button" className="btn primary big" disabled={running} onClick={quickLocal}>Instalar neste Windows agora</button>
+              </>
+            ) : (
+              <>
+                <b>Nenhum servidor ainda</b>
+                <span>Para instalar com um clique: conecte a Cloudflare e escolha a conta de serviço do Firebase em Configuração. Ou importe a configuração de outro servidor.</span>
+                <div className="row"><button type="button" className="btn primary" onClick={goConfig}>Abrir Configuração</button><button type="button" className="btn" onClick={() => setClone('import')}>Importar configuração</button></div>
+              </>
+            )}
+          </div>
+        )}
         {cfg.servers.map((s) => {
           const st = run?.status[s.id];
           const t = test[s.id];
@@ -161,6 +205,7 @@ function Servers({ cfg, update, save, warnings, payload, goConfig }) {
               <div className="srv-actions">
                 {s.kind !== 'local' && <button type="button" className="btn sm ghost" disabled={running || t?.busy} onClick={() => doTest(s)}>{t?.busy ? 'Testando…' : 'Testar conexão'}</button>}
                 <button type="button" className="btn sm ghost" disabled={running} onClick={() => setEdit({ ...s })}>Editar</button>
+                <button type="button" className="btn sm ghost" disabled={running} onClick={() => duplicate(s)}>Duplicar</button>
                 <button type="button" className="btn sm ghost danger" disabled={running} onClick={() => remove(s)}>Remover</button>
               </div>
             </article>
@@ -187,6 +232,7 @@ function Servers({ cfg, update, save, warnings, payload, goConfig }) {
 
       {run && <RunLog run={run} view={view} setView={setView} servers={cfg.servers} />}
       {edit && <ServerForm value={edit} onCancel={() => setEdit(null)} onSave={saveServer} defaults={cfg.defaults} />}
+      {clone && <CloneModal mode={clone} onClose={() => setClone(null)} onImported={(c) => { update(c); setSel(new Set(c.servers.map((s) => s.id))); }} />}
     </div>
   );
 }
@@ -214,6 +260,41 @@ function RunLog({ run, view, setView, servers }) {
       {run.status[view]?.error && <div className="note bad">{run.status[view].error}</div>}
       <pre ref={box}>{lines.length ? lines.map((l, i) => <span key={i} className={/^== /.test(l) ? 'step' : /VERTICE_OK|funcionando|rodando$|Pronto\./.test(l) ? 'ok' : /ERRO|NÃO|não respondeu|falh|Voltando/i.test(l) ? 'bad' : ''}>{l}{'\n'}</span>) : 'Aguardando a vez deste servidor…'}</pre>
     </section>
+  );
+}
+
+/** Clonar: exporta a configuração inteira num arquivo com senha, ou importa num computador novo. */
+function CloneModal({ mode, onClose, onImported }) {
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const exp = mode === 'export';
+  const go = async () => {
+    setBusy(true); setMsg(null);
+    const r = exp ? await api.exportConfig(pw) : await api.importConfig(pw);
+    setBusy(false);
+    if (r.canceled) return;
+    if (r.error) { setMsg({ bad: true, text: r.error }); return; }
+    if (exp) setMsg({ text: `Salvo em ${r.file}. Leve este arquivo para o outro computador (pendrive, e-mail ou Drive), abra o Vértice Servidor lá e use "Importar configuração" com a mesma senha.` });
+    else { onImported(r.cfg); setMsg({ text: `Configuração importada: chaves, Cloudflare, Firebase e ${r.servers} servidor(es). Confira em Configuração e, se for este o servidor, clique em "Instalar neste Windows agora".` }); }
+  };
+  const ok = exp ? pw.length >= 8 && pw === pw2 : pw.length >= 8;
+  return (
+    <div className="modal-back" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="modal" onSubmit={(e) => { e.preventDefault(); if (ok && !busy) go(); }}>
+        <h2>{exp ? 'Clonar a configuração para outro servidor' : 'Importar configuração'}</h2>
+        <p className="faint">{exp
+          ? 'Gera um arquivo .vertice com todas as chaves (Firebase, Gemini, Cloudflare, e-mail, WhatsApp, Asaas) e a lista de servidores, cifrado com a senha que você escolher. No outro computador, é só importar e instalar.'
+          : 'Escolha o arquivo .vertice gerado em "Clonar para outro servidor" e digite a senha dele. O que já está aqui não é apagado.'}</p>
+        <div className="grid2">
+          <Field label="Senha do arquivo" hint="Pelo menos 8 caracteres."><input type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+          {exp && <Field label="Repita a senha" hint={pw2 && pw !== pw2 ? 'As senhas não batem.' : ''}><input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>}
+        </div>
+        {msg && <div className={`note ${msg.bad ? 'bad' : 'ok'}`}>{msg.text}</div>}
+        <footer><button type="button" className="btn" onClick={onClose}>{msg && !msg.bad ? 'Fechar' : 'Cancelar'}</button><button type="submit" className="btn primary" disabled={!ok || busy}>{busy ? 'Aguarde…' : exp ? 'Salvar arquivo' : 'Escolher arquivo e importar'}</button></footer>
+      </form>
+    </div>
   );
 }
 
@@ -309,7 +390,7 @@ function Config({ cfg, update, save, saved, warnings }) {
 
       <Section title="IA (Vera e textos do Estúdio)" desc="Com a chave do Gemini a Vera usa a camada gratuita do Google. Se as duas chaves estiverem preenchidas, vale o Gemini.">
         <div className="grid3">
-          <Field label="Chave do Gemini (grátis)" hint="aistudio.google.com › Get API key. Na camada gratuita o Google pode usar os textos para melhorar os modelos."><input type="password" value={d.geminiKey} placeholder="AIza…" onChange={(e) => set({ geminiKey: e.target.value.trim() })} /></Field>
+          <Field label="Chave do Gemini (grátis)" hint={<GeminiHint keyValue={d.geminiKey} />}><input type="password" value={d.geminiKey} placeholder="AIza…" onChange={(e) => set({ geminiKey: e.target.value.trim() })} /></Field>
           <Field label="Modelo do Gemini"><input value={d.geminiModel} onChange={(e) => set({ geminiModel: e.target.value.trim() })} /></Field>
           <Field label="Chave da Anthropic (opcional, paga)" hint="Só se quiser usar o Claude no lugar do Gemini."><input type="password" value={d.anthropicKey} placeholder="sk-ant-…" onChange={(e) => set({ anthropicKey: e.target.value.trim() })} /></Field>
           <Field label="Mensagens da Vera por empresa/dia"><input inputMode="numeric" value={d.agentDailyLimit} onChange={(e) => set({ agentDailyLimit: e.target.value })} /></Field>
@@ -346,11 +427,7 @@ function Config({ cfg, update, save, saved, warnings }) {
         </div>
       </Section>
 
-      <Section title="Cloudflare (servidor sem IP fixo)" desc="Com este token o instalador cria o túnel e aponta o domínio sozinho. O domínio precisa estar na Cloudflare.">
-        <Field label="Token de API da Cloudflare" hint="Cloudflare › Meu perfil › Tokens de API › Criar token personalizado com: Conta › Cloudflare Tunnel › Editar e Zona › DNS › Editar.">
-          <input type="password" value={d.cloudflareToken || ''} onChange={(e) => set({ cloudflareToken: e.target.value.trim() })} />
-        </Field>
-      </Section>
+      <CloudflareSetup d={d} set={set} />
 
       <Section title="Geral e atualização automática">
         <div className="grid3">
@@ -361,6 +438,69 @@ function Config({ cfg, update, save, saved, warnings }) {
         <label className="toggle"><input type="checkbox" checked={d.agent !== false} onChange={(e) => set({ agent: e.target.checked })} /><span /><div><b>Instalar o agente de atualização</b><small>Cada servidor confere de hora em hora se há versão nova, atualiza na janela da madrugada (ajustável em Instalações) e volta sozinho se a nova não subir.</small></div></label>
       </Section>
     </div>
+  );
+}
+
+/** Gemini: criar a chave no Google e testar aqui. */
+function GeminiHint({ keyValue }) {
+  const [t, setT] = useState(null);
+  return (
+    <span className="hint-actions">
+      <button type="button" className="link" onClick={() => api.openUrl('https://aistudio.google.com/apikey')}>Criar a chave grátis no Google</button>
+      {keyValue && !keyValue.includes('•') && <button type="button" className="link" onClick={async () => { setT({ busy: true }); setT(await api.aiTest(keyValue)); }}>{t?.busy ? 'Testando…' : 'Testar'}</button>}
+      {t && !t.busy && <span className={t.ok ? 'ok' : 'bad'}>{t.ok ? 'Chave funcionando.' : t.error}</span>}
+    </span>
+  );
+}
+
+/**
+ * Cloudflare em 3 passos, como no GerenciaAI: abrir a criação do token já com as permissões, colar,
+ * conectar e escolher o domínio. Depois disso "+ Este Windows" e "Instalar neste Windows agora" já
+ * vêm com o endereço pronto e o túnel é criado sozinho.
+ */
+function CloudflareSetup({ d, set }) {
+  const [zones, setZones] = useState(null);
+  const [st, setSt] = useState(null);
+  const connect = async () => {
+    setSt({ busy: true });
+    const r = await api.cfZones(d.cloudflareToken);
+    if (r.error) { setSt({ error: r.error }); return; }
+    setZones(r.zones); setSt({ ok: true });
+    if (!d.cfZone || !r.zones.some((z) => z.name === d.cfZone)) set({ cfZone: r.zones[0].name });
+  };
+  const host = d.cfZone ? `${d.cfSub || 'vertice'}.${d.cfZone}` : '';
+  return (
+    <Section title="Cloudflare (servidor sem IP fixo, automático)" desc="O instalador cria o túnel, o DNS e o HTTPS sozinho: nada de abrir portas no roteador nem IP fixo.">
+      <ol className="steps">
+        <li>
+          <b>Crie o token na Cloudflare</b>
+          <span>Abre a página da Cloudflare já com as permissões certas (Cloudflare Tunnel, DNS e Zona). Confira e clique em <b>Criar token</b>; copie o token.</span>
+          <button type="button" className="btn sm" onClick={() => api.cfTemplate()}>Abrir a Cloudflare</button>
+        </li>
+        <li>
+          <b>Cole o token e conecte</b>
+          <div className="row">
+            <input type="password" value={d.cloudflareToken || ''} placeholder="Token de API" onChange={(e) => { set({ cloudflareToken: e.target.value.trim() }); setZones(null); setSt(null); }} />
+            <button type="button" className="btn sm primary" disabled={!d.cloudflareToken || st?.busy} onClick={connect}>{st?.busy ? 'Conectando…' : 'Conectar'}</button>
+          </div>
+          {st?.error && <span className="bad">{st.error}</span>}
+          {st?.ok && <span className="ok">Conectado: {zones.length} {zones.length === 1 ? 'domínio' : 'domínios'} na conta.</span>}
+        </li>
+        <li>
+          <b>Escolha o endereço do servidor</b>
+          <div className="row">
+            <input className="sub" value={d.cfSub || ''} placeholder="vertice" onChange={(e) => set({ cfSub: e.target.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') })} />
+            <span>.</span>
+            {zones ? (
+              <select value={d.cfZone} onChange={(e) => set({ cfZone: e.target.value })}>{zones.map((z) => <option key={z.id} value={z.name}>{z.name}</option>)}</select>
+            ) : (
+              <input value={d.cfZone || ''} placeholder="seudominio.com.br (conecte para escolher)" onChange={(e) => set({ cfZone: e.target.value.trim().toLowerCase() })} />
+            )}
+          </div>
+          {host && <span className="faint">As TVs e o painel vão usar <b>https://{host}</b>. Use o mesmo endereço no painel (servidor de mídias).</span>}
+        </li>
+      </ol>
+    </Section>
   );
 }
 

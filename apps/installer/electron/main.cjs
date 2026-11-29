@@ -8,7 +8,8 @@ const crypto = require('node:crypto');
 const { normalizeConfig, validateServer, configWarnings } = require('./segredos.cjs');
 const { testSsh, installSsh, installLocal } = require('./instalar.cjs');
 const { createFirestore } = require('./firestore.cjs');
-const { ensureTunnel } = require('./cloudflare.cjs');
+const { ensureTunnel, listZones, TOKEN_TEMPLATE_URL } = require('./cloudflare.cjs');
+const { exportBundle, importBundle, mergeImported } = require('./clonar.cjs');
 
 const STORE = () => path.join(app.getPath('userData'), 'instalador.dat');
 const LOG_DIR = () => path.join(app.getPath('userData'), 'registros');
@@ -93,6 +94,39 @@ app.whenReady().then(() => {
     if (r.canceled || !r.filePaths[0]) return null;
     const p = r.filePaths[0];
     return kind === 'json' ? { path: p, text: fs.readFileSync(p, 'utf8') } : { path: p };
+  });
+
+  /* ---------- Cloudflare automática, chave do Gemini e clonar a configuração ---------- */
+  ipcMain.handle('cf:template', () => { shell.openExternal(TOKEN_TEMPLATE_URL); return true; });
+  ipcMain.handle('cf:zones', async (_e, token) => {
+    try { return { zones: await listZones(String(token || '').trim()) }; } catch (e) { return { error: e.message }; }
+  });
+  ipcMain.handle('open:url', (_e, url) => { if (/^https:\/\/(aistudio\.google\.com|dash\.cloudflare\.com|console\.firebase\.google\.com)\//.test(url)) shell.openExternal(url); return true; });
+  ipcMain.handle('ai:test', async (_e, key) => {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': String(key || '').trim() }, signal: AbortSignal.timeout(15000) });
+      if (r.ok) return { ok: true };
+      return { ok: false, error: r.status === 400 || r.status === 403 ? 'O Google recusou essa chave. Confira se copiou inteira.' : `O Google respondeu ${r.status}.` };
+    } catch (e) { return { ok: false, error: `Sem conexão com o Google (${e.message}).` }; }
+  });
+  ipcMain.handle('cfg:export', async (_e, password) => {
+    try {
+      const text = exportBundle(loadConfig(), password, { from: require('node:os').hostname() });
+      const r = await dialog.showSaveDialog(win, { title: 'Salvar a configuração para clonar', defaultPath: `vertice-configuracao-${new Date().toISOString().slice(0, 10)}.vertice`, filters: [{ name: 'Configuração do Vértice', extensions: ['vertice'] }] });
+      if (r.canceled || !r.filePath) return { canceled: true };
+      fs.writeFileSync(r.filePath, text);
+      return { ok: true, file: r.filePath };
+    } catch (e) { return { error: e.message }; }
+  });
+  ipcMain.handle('cfg:import', async (_e, password) => {
+    try {
+      const r = await dialog.showOpenDialog(win, { title: 'Abrir a configuração clonada', filters: [{ name: 'Configuração do Vértice', extensions: ['vertice'] }], properties: ['openFile'] });
+      if (r.canceled || !r.filePaths[0]) return { canceled: true };
+      const incoming = importBundle(fs.readFileSync(r.filePaths[0], 'utf8'), password);
+      const merged = mergeImported(loadConfig(), incoming);
+      saveConfig(merged);
+      return { ok: true, cfg: loadConfig(), servers: (incoming.servers || []).filter((s) => s.kind !== 'local').length };
+    } catch (e) { return { error: e.message }; }
   });
 
   ipcMain.handle('ssh:test', async (_e, server) => {
