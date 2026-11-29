@@ -8,6 +8,9 @@ import { syncQrLink } from '@vertice/shared';
 import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Segmented, Modal } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { MediaSettings } from './MediaSettings.jsx';
+import { MediaWhere } from './MediaWhere.jsx';
+import { mediaScreens } from '@vertice/shared';
+import { useSearchParams } from 'react-router-dom';
 import { MEDIA_ACCEPT, mediaProblem, uploadMedia } from '../data/mediaUpload.js';
 
 const ACCEPT = MEDIA_ACCEPT;
@@ -55,6 +58,11 @@ export function Media() {
   // Aplicativos também são "mídias" (entram nas playlists), mas moram em Aplicativos e Price.
   const media = useMemo(() => allMedia && allMedia.filter((m) => m.type !== 'app'), [allMedia]);
   const playlists = useCol(`${base}/playlists`);
+  const schedules = useCol(`${base}/schedules`);
+  const screensAll = useCol(`${base}/screens`);
+  const [where, setWhere] = useState(null); // ids das mídias em "Onde passa"
+  const [params, setParams] = useSearchParams();
+  const semTela = params.has('sem-tela');
   const [type, setType] = useState('all');
   const [q, setQ] = useState('');
   const [uploads, setUploads] = useState([]); // {name, progress, error}
@@ -64,6 +72,14 @@ export function Media() {
   const selecting = selected.size > 0;
   const toggleSel = (id) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const inputRef = useRef(null);
+
+  const reach = useMemo(() => {
+    const m = new Map();
+    if (!media || !schedules || !screensAll || !playlists) return m;
+    for (const x of media) m.set(x.id, mediaScreens(x.id, { screens: screensAll, schedules, playlists }).length);
+    return m;
+  }, [media, schedules, screensAll, playlists]);
+  const orphans = media && reach.size ? media.filter((m) => !reach.get(m.id)).length : 0;
 
   const usage = useMemo(() => {
     const m = new Map();
@@ -97,11 +113,12 @@ export function Media() {
   const quota = (company.storageQuotaMB || 0) * 1024 * 1024;
   const used = company.storageUsedBytes || 0;
   const pct = quota ? Math.round((used / quota) * 100) : 0;
-  const shown = media.filter((m) => (type === 'all' || m.type === type) && m.name.toLowerCase().includes(q.toLowerCase()));
+  const shown = media.filter((m) => (type === 'all' || m.type === type) && m.name.toLowerCase().includes(q.toLowerCase()) && (!semTela || !reach.get(m.id)));
 
   const handleFiles = async (files) => {
     if (!can('editor')) return;
     let budget = quota - used;
+    const novas = [];
     for (const file of [...files]) {
       if (file.type === 'application/pdf') {
         await importPdf(file);
@@ -113,13 +130,16 @@ export function Media() {
       try {
         const problem = mediaProblem(file, quota ? budget : null);
         if (problem) throw new Error(problem);
-        await uploadMedia({ base, file, actor: member?.name || user?.email, onProgress: (p) => patch({ progress: p }) });
+        const up = await uploadMedia({ base, file, actor: member?.name || user?.email, onProgress: (p) => patch({ progress: p }) });
+        if (up?.id) novas.push(up.id);
         budget -= file.size;
         setUploads((u) => u.filter((x) => x.id !== row.id));
       } catch (e) {
         patch({ error: e.message });
       }
     }
+    // Logo depois de enviar: o caminho até a TV (telas e bloco), para a mídia não ficar parada.
+    if (novas.length) setWhere(novas);
   };
 
   /**
@@ -249,6 +269,11 @@ export function Media() {
       <div className="vx-toolbar">
         <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar mídia" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar mídia" /></div>
         <Segmented value={type} onChange={setType} options={[{ value: 'all', label: 'Todas' }, { value: 'image', label: 'Imagens', icon: 'image' }, { value: 'video', label: 'Vídeos', icon: 'video' }]} />
+        {(orphans > 0 || semTela) && (
+          <button type="button" className={`vx-chip-btn ${semTela ? 'is-on' : ''}`} onClick={() => { const n = new URLSearchParams(params); if (semTela) n.delete('sem-tela'); else n.set('sem-tela', ''); setParams(n, { replace: true }); }}>
+            <Icon name="alert" />Não passam em nenhuma tela ({orphans})
+          </button>
+        )}
       </div>
 
       {selecting && (
@@ -256,6 +281,7 @@ export function Media() {
           <b>{selected.size} {selected.size === 1 ? 'selecionada' : 'selecionadas'}</b>
           <button type="button" className="vx-link-btn" onClick={() => setSelected(new Set(shown.map((m) => m.id)))}>Selecionar as {shown.length} visíveis</button>
           <span className="vx-mr-auto" />
+          {can('editor') && <Button size="sm" icon="monitor" onClick={() => setWhere([...selected])}>Onde passa</Button>}
           <Button size="sm" variant="primary" icon="edit" onClick={() => setSettings([...selected])}>Ajustar</Button>
           {can('editor') && <Button size="sm" variant="destructive" icon="trash" onClick={() => removeMany(media.filter((m) => selected.has(m.id)))}>Excluir</Button>}
           <IconButton icon="x" label="Limpar seleção" variant="ghost" onClick={() => setSelected(new Set())} />
@@ -287,7 +313,10 @@ export function Media() {
                     {m.validTo ? ` · até ${m.validTo.split('-').reverse().slice(0, 2).join('/')}` : ''}
                   </div>
                   <div className="vx-media-foot">
-                    <span className={`vx-media-use ${lists.length ? '' : 'is-unused'}`}>{lists.length ? `Em ${lists.length} ${lists.length > 1 ? 'playlists' : 'playlist'}` : 'Fora das playlists'}</span>
+                    <button type="button" className={`vx-media-use ${reach.get(m.id) ? '' : 'is-unused'}`} disabled={!can('editor')} onClick={() => setWhere([m.id])}
+                      title={lists.length ? `Blocos: ${lists.join(', ')}` : 'Fora dos blocos'}>
+                      <Icon name="monitor" />{reach.get(m.id) ? `Passa em ${reach.get(m.id)} ${reach.get(m.id) > 1 ? 'telas' : 'tela'}` : lists.length ? 'Bloco sem tela' : 'Não passa ainda'}
+                    </button>
                     {can('editor') && <IconButton icon="trash" label="Excluir" variant="danger" onClick={() => removeMany([m])} />}
                   </div>
                 </div>
@@ -304,6 +333,7 @@ export function Media() {
         </Card>
       )}
 
+      {where && <MediaWhere mediaIds={where} onClose={() => setWhere(null)} title={where.length === 1 ? `Onde "${media.find((m) => m.id === where[0])?.name || 'a mídia'}" passa` : undefined} />}
       {settings && (
         <MediaSettings items={media.filter((m) => settings.includes(m.id))} readOnly={!can('editor')} advertisers={advertisers || []}
           onClose={() => setSettings(null)} onSave={saveSettings} />

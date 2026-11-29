@@ -31,3 +31,4 @@ export * from './clone.js';
 export * from './coach.js';
 export * from './perfil.js';
 export * from './tours.js';
+export * from './ativacao.js';

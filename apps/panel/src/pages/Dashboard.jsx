@@ -9,6 +9,7 @@ import { useCol, useNow, useById } from '../data/hooks.js';
 import { Card, MetricCard, NetworkHealth, DeviceCard, TextLink, Loading, StatusBadge, EmptyState, Button } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { SetupCard, SetupGuideButton } from '../ui/SetupGuide.jsx';
+import { ActivationCard } from '../ui/ActivationCard.jsx';
 
 export function Dashboard() {
   const { base, company, member, user, units } = useSession();
@@ -65,6 +66,7 @@ export function Dashboard() {
       </header>
 
       <SetupCard />
+      {allScreens.length > 0 && <ActivationCard />}
 
       <div className="vx-grid-4">
         <MetricCard icon="screen" label="Telas online" value={summary.healthy} total={summary.total} bar={summary.healthyPct}
