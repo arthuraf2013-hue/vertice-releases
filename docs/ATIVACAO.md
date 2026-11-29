@@ -29,3 +29,12 @@ No Vértice a mídia passa numa TV quando está num **bloco** que uma **grade pu
 - Ao salvar, os blocos mudam e as telas recebem a mudança na hora (manifesto refeito).
 
 Testes: `ativacao.test.js` (telas escolhidas direto, por grupo e unidade; blocos que chegam e telas sem grade; onde a mídia passa; entrar e sair de blocos; plano com próximo passo).
+
+## Grupo de telas opcional (Telas › Grupos)
+
+O grupo é opcional em tudo: grades, sobreposições, tarefas e "Onde a mídia passa" aceitam telas avulsas. Quando usado, o grupo serve para replicar sem escolher tela por tela:
+
+- **Telas do grupo:** marcadas no próprio grupo (não precisa abrir cada tela).
+- **Conteúdo:** grades, layouts, sobreposições e tarefas publicadas para o grupo valem para todas as telas dele, ao vivo.
+- **Configuração da tela modelo** (opcional): escolha uma tela do grupo como modelo e o que replicar (posição na TV, horário, player na frente, som ambiente, painel de pedidos, ajustes por mídia). Ao salvar, as outras telas do grupo ficam iguais ao modelo nisso. Quem entrar no grupo depois recebe a mesma configuração ao salvar a tela.
+- A tabela de grupos mostra o que cada um replica. Código: `GROUP_ASPECTS`, `groupTemplatePatch` e `groupSaveOps` em `packages/shared/src/clone.js`.

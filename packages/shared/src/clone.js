@@ -63,3 +63,54 @@ export function cloneSummary(counts = {}) {
 function structuredCloneSafe(v) {
   return v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v;
 }
+
+/* ---------------- Configuração do grupo (opcional) ---------------- */
+
+/**
+ * O que o grupo pode replicar da tela modelo para todas as telas dele. Grades, layouts,
+ * sobreposições e tarefas publicadas para o grupo já valem para todas as telas, sem cópia.
+ */
+export const GROUP_ASPECTS = {
+  posicao: { label: 'Posição na TV (girar, zoom, encaixe)', short: 'posição na TV', fields: ['display', 'orientation'] },
+  horario: { label: 'Horário da tela', short: 'horário', fields: ['hoursMode', 'hours'] },
+  frente: { label: 'Manter o player na frente', short: 'player na frente', fields: ['stayFront'] },
+  som: { label: 'Som ambiente', short: 'som ambiente', fields: ['ambientMediaId', 'ambientVolume'] },
+  pedidos: { label: 'Painel de pedidos', short: 'painel de pedidos', fields: ['orderBoard'] },
+  midias: { label: 'Ajustes por mídia', short: 'ajustes por mídia', fields: ['mediaOverrides'] },
+};
+
+/** Normaliza { screenId, aspects } do grupo (sem modelo = o grupo não replica nada). */
+export function normalizeGroupTemplate(t) {
+  const aspects = Array.isArray(t?.aspects) ? t.aspects.filter((a) => GROUP_ASPECTS[a]) : [];
+  return t?.screenId && aspects.length ? { screenId: t.screenId, aspects } : null;
+}
+
+/** Campos que a tela recebe do modelo do grupo (null quando o modelo não tem o campo). */
+export function groupTemplatePatch(template, screens = []) {
+  const t = normalizeGroupTemplate(template);
+  const model = t && screens.find((s) => s.id === t.screenId);
+  if (!model) return null;
+  const patch = {};
+  for (const a of t.aspects) for (const f of GROUP_ASPECTS[a].fields) patch[f] = model[f] === undefined ? null : structuredCloneSafe(model[f]);
+  return patch;
+}
+
+/**
+ * Operações para salvar o grupo: quem entra e quem sai do grupo, e a configuração do modelo
+ * copiada para as telas do grupo (menos o próprio modelo).
+ */
+export function groupSaveOps({ groupId, memberIds = [], template, screens = [], base }) {
+  const members = new Set(memberIds);
+  const patch = groupTemplatePatch(template, screens);
+  const ops = [];
+  for (const s of screens) {
+    const had = (s.groupIds || []).includes(groupId);
+    const want = members.has(s.id);
+    const data = {};
+    if (want && !had) data.groupIds = [...(s.groupIds || []), groupId];
+    if (!want && had) data.groupIds = (s.groupIds || []).filter((g) => g !== groupId);
+    if (want && patch && s.id !== template.screenId) Object.assign(data, patch);
+    if (Object.keys(data).length) ops.push({ op: 'update', path: `${base}/screens/${s.id}`, data });
+  }
+  return ops;
+}

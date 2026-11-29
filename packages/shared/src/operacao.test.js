@@ -231,3 +231,23 @@ describe('manter o player na frente', () => {
     expect(CLONE_FIELDS).toContain('stayFront');
   });
 });
+
+describe('grupo opcional que replica a configuração', () => {
+  it('copia do modelo só o escolhido, entra e sai do grupo', async () => {
+    const { groupSaveOps, groupTemplatePatch, normalizeGroupTemplate } = await import('./clone.js');
+    const screens = [
+      { id: 'm', groupIds: ['g'], stayFront: { on: true, sec: 10 }, hoursMode: 'own', hours: { enabled: true, open: '08:00', close: '18:00' }, display: { rotation: 90 } },
+      { id: 'a', groupIds: [] },
+      { id: 'b', groupIds: ['g', 'x'] },
+    ];
+    expect(normalizeGroupTemplate({ screenId: 'm', aspects: [] })).toBe(null);
+    expect(groupTemplatePatch({ screenId: 'm', aspects: ['frente'] }, screens)).toEqual({ stayFront: { on: true, sec: 10 } });
+    const ops = groupSaveOps({ groupId: 'g', memberIds: ['m', 'a'], template: { screenId: 'm', aspects: ['frente', 'horario'] }, screens, base: 'companies/c' });
+    const a = ops.find((o) => o.path.endsWith('/a')).data;
+    expect(a).toMatchObject({ groupIds: ['g'], stayFront: { on: true, sec: 10 }, hoursMode: 'own' });
+    expect(a.display).toBeUndefined();
+    expect(ops.find((o) => o.path.endsWith('/b')).data).toEqual({ groupIds: ['x'] });
+    expect(ops.find((o) => o.path.endsWith('/m'))).toBeUndefined();
+    expect(groupSaveOps({ groupId: 'g', memberIds: ['a'], template: null, screens, base: 'c' }).find((o) => o.path.endsWith('/a')).data).toEqual({ groupIds: ['g'] });
+  });
+});

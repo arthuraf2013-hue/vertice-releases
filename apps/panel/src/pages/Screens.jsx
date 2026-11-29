@@ -6,6 +6,7 @@ import {
   screenDisplay, orientationOf, CALIBRATION_MS,
   HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneSummary, CLONE_LISTS,
   normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN,
+  GROUP_ASPECTS, normalizeGroupTemplate, groupTemplatePatch, groupSaveOps,
 } from '@vertice/shared';
 import { useSession, useUnitFilter } from '../session.jsx';
 import { useCol, useNow, useById } from '../data/hooks.js';
@@ -101,7 +102,7 @@ export function Screens() {
       )}
 
       {tab === 'groups' && <SimpleCrud kind="groups" title="Grupos de telas" items={groups} screens={all} field="groupIds"
-        help="Grupos juntam telas que mostram o mesmo conteúdo (ex.: Caixas, Vitrines). As grades de programação são publicadas para grupos." />}
+        help="Opcional. Grupos juntam telas para publicar e configurar todas de uma vez (ex.: Caixas, Vitrines). Sem grupo, escolha as telas direto nas grades, nas sobreposições e em Mídias › Onde passa." />}
       {tab === 'units' && <Units />}
 
       <PairModal open={pairOpen} onClose={() => setParam('parear', null)} onPaired={(id) => setParams({ tela: id }, { replace: true })} />
@@ -211,6 +212,8 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
   const readOnly = !can('admin');
   const st = screenStatus(screen, now);
 
+  const joined = groups.filter((g) => f.groupIds.includes(g.id) && !(screen.groupIds || []).includes(g.id) && normalizeGroupTemplate(g.template) && g.template.screenId !== screen.id);
+  const joinedPatch = joined.reduce((acc, g) => ({ ...acc, ...(groupTemplatePatch(g.template, screens) || {}) }), {});
   const save = async () => {
     setBusy(true);
     try {
@@ -223,6 +226,8 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
         hoursMode: f.hoursMode, hours: f.hoursMode === 'own' ? { ...f.hours } : (screen.hours || null),
         audienceSetup: { ...(screen.audienceSetup || {}), placement: f.placement },
         stayFront: normalizeStayFront(f.stayFront),
+        // Entrou num grupo que replica a configuração: recebe a do modelo do grupo.
+        ...joinedPatch,
       });
       await rebuildManifests(companyId, [screen.id]);
       toast('Tela atualizada. A TV recebe a mudança em segundos.');
@@ -314,7 +319,8 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
         </div>
         <PillGroup label="Grupos" value={f.groupIds} onChange={(groupIds) => setF({ ...f, groupIds })}
           options={groups.map((g) => ({ value: g.id, label: g.name }))}
-          help={groups.length ? 'A tela recebe as grades publicadas para estes grupos.' : 'Crie grupos na aba Grupos.'} />
+          help={groups.length ? 'Opcional. A tela recebe as grades publicadas para estes grupos.' : 'Opcional: crie grupos na aba Grupos para replicar em várias telas de uma vez.'} />
+        {joined.length > 0 && <p className="vx-help vx-where-sum"><Icon name="check" />Ao salvar, esta tela recebe a configuração do grupo {joined.map((g) => `"${g.name}"`).join(', ')} ({joined.flatMap((g) => normalizeGroupTemplate(g.template).aspects.map((a) => GROUP_ASPECTS[a].short)).join(', ')}).</p>}
 
         <div className="vx-subsection">
           <h3 className="vx-subtitle"><Icon name="clock" />Horário desta tela</h3>
@@ -479,6 +485,11 @@ function SimpleCrud({ kind, title, items, screens, field, help, withAddress }) {
           { key: 'name', label: 'Nome', render: (i) => <b>{i.name}</b> },
           ...(withAddress ? [{ key: 'address', label: 'Endereço', render: (i) => i.address || <span className="vx-faint">—</span> }] : []),
           { key: 'n', label: 'Telas', width: 90, render: (i) => <span className="vx-num">{countFor(i.id)}</span> },
+          ...(kind === 'groups' ? [{ key: 't', label: 'Replica', render: (i) => {
+            const t = normalizeGroupTemplate(i.template);
+            const m = t && screens.find((x) => x.id === t.screenId);
+            return m ? <span>De <b>{m.name}</b>: {t.aspects.map((a) => GROUP_ASPECTS[a].short).join(', ')}</span> : <span className="vx-faint">—</span>;
+          } }] : []),
           { key: 'a', label: '', width: 100, align: 'right', render: (i) => can('admin') && (
             <div className="vx-row vx-row-tight vx-row-end">
               <IconButton icon="edit" label="Editar" variant="ghost" onClick={() => setEdit(i)} />
@@ -486,7 +497,8 @@ function SimpleCrud({ kind, title, items, screens, field, help, withAddress }) {
             </div>
           ) },
         ]} />
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? `Editar ${label}` : kind === 'groups' ? 'Novo grupo' : 'Nova unidade'} width={480}
+      {kind === 'groups' && edit && <GroupEditor group={edit} screens={screens} base={base} companyId={companyId} onClose={() => setEdit(null)} />}
+      <Modal open={!!edit && kind !== 'groups'} onClose={() => setEdit(null)} title={edit?.id ? `Editar ${label}` : 'Nova unidade'} width={480}
         footer={<><Button onClick={() => setEdit(null)}>Cancelar</Button><Button variant="primary" onClick={save} disabled={!edit?.name?.trim()}>Salvar</Button></>}>
         <form className="vx-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <Input label="Nome" value={edit?.name || ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
@@ -498,6 +510,68 @@ function SimpleCrud({ kind, title, items, screens, field, help, withAddress }) {
   );
 }
 
+
+/* ---------- Grupo de telas (opcional): telas do grupo e configuração replicada ---------- */
+function GroupEditor({ group, screens, base, companyId, onClose }) {
+  const toast = useToast();
+  const [name, setName] = useState(group.name || '');
+  const [members, setMembers] = useState(() => screens.filter((s) => group.id && (s.groupIds || []).includes(group.id)).map((s) => s.id));
+  const t0 = normalizeGroupTemplate(group.template);
+  const [rep, setRep] = useState(!!t0);
+  const [model, setModel] = useState(t0?.screenId || '');
+  const [aspects, setAspects] = useState(t0?.aspects || ['posicao', 'horario', 'frente']);
+  const [busy, setBusy] = useState(false);
+  const template = rep && model && aspects.length ? { screenId: model, aspects } : null;
+  const targets = members.filter((id) => id !== model).length;
+
+  const save = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      let id = group.id;
+      const data = { name: name.trim(), template: template || null };
+      if (id) await api.update(`${base}/groups/${id}`, data);
+      else id = await api.add(`${base}/groups`, { ...data, createdAt: api.NOW });
+      const ops = groupSaveOps({ groupId: id, memberIds: members, template, screens, base });
+      if (ops.length) {
+        await api.batch(ops);
+        await rebuildManifests(companyId);
+      }
+      toast(template && targets
+        ? `Grupo salvo. ${targets} ${targets === 1 ? 'tela recebeu' : 'telas receberam'} a configuração do modelo.`
+        : 'Grupo salvo.');
+      onClose();
+    } catch (e) {
+      toast(e.message, 'offline');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} width={640} icon="layers" title={group.id ? `Grupo "${group.name}"` : 'Novo grupo'}
+      subtitle="Opcional: junte telas para publicar e configurar todas de uma vez."
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={save}>Salvar</Button></>}>
+      <div className="vx-form">
+        <Input label="Nome" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Caixas, Vitrines" />
+        <PillGroup label="Telas do grupo" value={members} onChange={setMembers} options={screens.map((s) => ({ value: s.id, label: s.name }))}
+          help="Grades, layouts, sobreposições e tarefas publicadas para o grupo já valem para todas estas telas." />
+        <Toggle label="Replicar a configuração de uma tela modelo" checked={rep} onChange={setRep}
+          help="As telas do grupo ficam iguais ao modelo no que você marcar, sem ajustar uma por uma. Quem entrar no grupo depois também recebe." />
+        {rep && (
+          <>
+            <Select label="Tela modelo" value={model} onChange={(e) => setModel(e.target.value)}
+              options={[{ value: '', label: 'Escolha a tela modelo' }, ...screens.filter((s) => members.includes(s.id)).map((s) => ({ value: s.id, label: s.name }))]} />
+            <PillGroup label="O que replicar" value={aspects} onChange={setAspects}
+              options={Object.entries(GROUP_ASPECTS).map(([value, a]) => ({ value, label: a.label }))} />
+            {template && <p className="vx-help vx-where-sum"><Icon name="check" />Ao salvar, {targets} {targets === 1 ? 'tela fica igual' : 'telas ficam iguais'} ao modelo nisso.</p>}
+            {rep && !members.length && <p className="vx-help">Marque as telas do grupo para escolher o modelo.</p>}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
 
 /* ---------- Copiar a configuração de outra tela ---------- */
 function CloneFrom({ screen, screens, base, companyId, onDone }) {
