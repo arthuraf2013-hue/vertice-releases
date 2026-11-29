@@ -4,7 +4,7 @@ const now = Date.now();
 let cfg = {
   defaults: {
     projectId: 'vertice-7ffa0', serviceAccount: '{"project_id":"vertice-7ffa0","client_email":"vertice-servidor@vertice-7ffa0.iam.gserviceaccount.com"}',
-    anthropicKey: 'sk-ant-••••', aiModel: 'claude-haiku-5-5', agentModel: 'claude-sonnet-5-5', aiDailyLimit: '60', agentDailyLimit: '300', maxUploadMb: '500',
+    geminiKey: 'AIza••••', geminiModel: 'gemini-flash-latest', anthropicKey: '', aiModel: 'claude-haiku-5-5', agentModel: 'claude-sonnet-5-5', aiDailyLimit: '60', agentDailyLimit: '300', maxUploadMb: '500',
     tz: 'America/Recife', panelUrl: 'https://vertice.vettasistemas.com.br/app/', vettaEmail: 'arthur@vettati.com.br',
     smtp: { host: 'smtp-relay.brevo.com', port: '587', user: 'alertas@vettasistemas.com.br', pass: '••••', from: 'Vértice <alertas@vettasistemas.com.br>' },
     whatsapp: { provider: 'evolution', evolutionUrl: 'https://wa.vettasistemas.com.br', evolutionInstance: 'vertice', evolutionApiKey: '••••' },

@@ -26,7 +26,10 @@
 //   MAX_UPLOAD_MB         tamanho máximo por arquivo (padrão 500)
 //   ALLOWED_ORIGINS       origens do painel separadas por vírgula (padrão *)
 //   PUBLIC_MAX_MB         tamanho máximo da foto do público (padrão 6)
-//   ANTHROPIC_API_KEY     chave da API da Anthropic (textos com IA no Estúdio; vazio = desligado)
+//   GEMINI_API_KEY        chave do Gemini (Google AI Studio, tem camada gratuita): textos, Vera e estimativas
+//   GEMINI_MODEL          modelo do Gemini (padrão gemini-flash-latest); GEMINI_FAST_MODEL para os textos curtos
+//   AI_PROVIDER           gemini ou anthropic (vazio = Gemini quando tem a chave dele)
+//   ANTHROPIC_API_KEY     chave da API da Anthropic (opcional, paga)
 //   AI_MODEL              modelo (padrão claude-haiku-5-5)
 //   AI_DAILY_LIMIT        pedidos de IA por empresa por dia (padrão 60)
 //   AGENT_MODEL           modelo do assistente (padrão claude-sonnet-5-5)
@@ -43,6 +46,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { createRemoteJWKSet, jwtVerify, decodeJwt } from 'jose';
 import { audienceQuery, parseAudienceOsm, audiencePrompt, normalizeAudienceAi, AUDIENCE_AI_TOOL } from '@vertice/shared/audience';
+import { llmConfig, callLLM, llmText } from '@vertice/shared/llm';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(HERE, '.env'));
@@ -69,10 +73,9 @@ const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'i
 const WRITERS = new Set(['editor', 'admin', 'owner']);
 const PUBLIC_MAX = Number(process.env.PUBLIC_MAX_MB || 6) * 1024 * 1024;
 const PUBLIC_FILE = /^[A-Za-z0-9_-]{1,80}\.jpg$/;
-const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
-const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
+// IA: Gemini (GEMINI_API_KEY, camada gratuita do Google AI Studio) ou Anthropic (ANTHROPIC_API_KEY).
+const AI_KEY = llmConfig(process.env) ? 'sim' : '';
 const AI_DAILY = Number(process.env.AI_DAILY_LIMIT || 60);
-const AGENT_MODEL = process.env.AGENT_MODEL || 'claude-sonnet-5-5';
 const AGENT_DAILY = Number(process.env.AGENT_DAILY_LIMIT || 300);
 const MEMBERS = new Set(['viewer', 'editor', 'admin', 'owner']);
 const AUDIENCE_DAILY = Number(process.env.AUDIENCE_DAILY_LIMIT || 200);
@@ -483,16 +486,13 @@ async function handleAi(req, res, cid) {
     ].join('\n');
   }
   aiUse.set(key, used + 1);
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AI_MODEL, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
-  }).catch(() => null);
-  if (!r || !r.ok) {
-    log('ia-erro', cid, r?.status || 'rede');
+  let text;
+  try {
+    text = llmText(await callLLM({ env: process.env, fast: true, max: maxTokens, messages: [{ role: 'user', content: prompt }] }));
+  } catch (e) {
+    log('ia-erro', cid, e.status || 'rede', String(e.message).slice(0, 160));
     return send(res, 502, { error: 'A IA não respondeu agora. Tente de novo em instantes.' });
   }
-  const text = ((await r.json())?.content || []).map((c) => c.text || '').join('');
   if (mode === 'help') {
     const answer = text.replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 1500);
     if (!answer) return send(res, 502, { error: 'O assistente não respondeu agora. Tente de novo.' });
@@ -723,20 +723,14 @@ async function handleAudience(req, res, cid) {
         setup: { segment: String(setup.segment || 'outro'), placement: String(setup.placement || 'interna'), visitorsDay: Number(setup.visitorsDay) || null },
         poi: place.poi || {}, hours: input.hours && typeof input.hours === 'object' ? input.hours : null,
       });
-      const r = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({
-          model: AI_MODEL, max_tokens: 800,
-          system: 'Você é analista de mídia exterior e indoor (DOOH) no Brasil. Estime com cautela, a partir dos dados recebidos, sem inventar fatos sobre o lugar.',
-          tools: [AUDIENCE_AI_TOOL], tool_choice: { type: 'tool', name: AUDIENCE_AI_TOOL.name },
-          messages: [{ role: 'user', content: prompt }],
-        }),
-        signal: AbortSignal.timeout(60000),
+      const out = await callLLM({
+        env: process.env, fast: true, max: 800,
+        system: 'Você é analista de mídia exterior e indoor (DOOH) no Brasil. Estime com cautela, a partir dos dados recebidos, sem inventar fatos sobre o lugar.',
+        tools: [AUDIENCE_AI_TOOL], toolName: AUDIENCE_AI_TOOL.name,
+        messages: [{ role: 'user', content: prompt }],
       });
-      const j = await r.json().catch(() => null);
-      const use = j?.content?.find((c) => c.type === 'tool_use');
-      if (!r.ok || !use) throw new Error(j?.error?.message || `HTTP ${r.status}`);
+      const use = out.content.find((c) => c.type === 'tool_use');
+      if (!use) throw new Error('a IA não devolveu a estimativa');
       ai = normalizeAudienceAi(use.input);
     } catch (e) { errors.push(`IA: ${e.message}`); }
   }
@@ -777,17 +771,13 @@ async function handleAgent(req, res, cid) {
   if (!messages.length || messages[0].role !== 'user') return send(res, 400, { error: 'Conversa inválida.' });
   const system = ['Regra do servidor: responda só sobre o Vértice e a operação das telas desta empresa; recuse outros assuntos com educação.', String(input.system || '').slice(0, 6000)].join('\n');
   agentUse.set(key, used + 1);
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: AGENT_MODEL, max_tokens: 1500, system, tools, messages }),
-  }).catch(() => null);
-  if (!r || !r.ok) {
-    const detail = r ? await r.text().catch(() => '') : 'rede';
-    log('agente-erro', cid, r?.status || 'rede', detail.slice(0, 200));
-    return send(res, 502, { error: 'O assistente não respondeu agora. Tente de novo em instantes.' });
+  let out;
+  try {
+    out = await callLLM({ env: process.env, max: 1500, system, tools, messages });
+  } catch (e) {
+    log('agente-erro', cid, e.status || 'rede', String(e.message).slice(0, 200));
+    return send(res, 502, { error: e.status === 429 ? 'A IA atingiu o limite de uso agora. Tente de novo em um minuto.' : 'O assistente não respondeu agora. Tente de novo em instantes.' });
   }
-  const out = await r.json();
   log('agente', cid, auth.uid, used + 1, out.stop_reason);
   send(res, 200, { content: out.content || [], stop_reason: out.stop_reason, left: AGENT_DAILY - used - 1 });
 }

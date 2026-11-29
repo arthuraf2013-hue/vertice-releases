@@ -7,6 +7,9 @@ const PROJETO = /^[a-z0-9-]{4,40}$/;
 const PADRAO = {
   projectId: 'vertice-7ffa0',
   serviceAccount: '',
+  // IA: Gemini (Google AI Studio, camada gratuita) é o padrão; a Anthropic fica como opção paga.
+  geminiKey: '',
+  geminiModel: 'gemini-flash-latest',
   anthropicKey: '',
   aiModel: 'claude-haiku-5-5',
   agentModel: 'claude-sonnet-5-5',
@@ -77,7 +80,7 @@ function configWarnings(d) {
     try { sa = JSON.parse(d.serviceAccount); } catch { w.push('A conta de serviço não é um JSON válido.'); }
     if (sa && sa.project_id && sa.project_id !== d.projectId) w.push(`A conta de serviço é do projeto ${sa.project_id}, mas a configuração diz ${d.projectId}.`);
   }
-  if (!d.anthropicKey) w.push('Sem a chave da Anthropic: a Vera e os textos com IA ficam desligados.');
+  if (!d.geminiKey && !d.anthropicKey) w.push('Sem a chave do Gemini: a Vera e os textos com IA ficam desligados (a chave é grátis em aistudio.google.com).');
   if (!d.smtp.host && !d.whatsapp.provider) w.push('Sem e-mail e sem WhatsApp: os alertas não têm por onde sair.');
   return w;
 }
@@ -94,6 +97,9 @@ function buildFiles(server, cfg, { tunnelToken = '' } = {}) {
   const tunel = server.access === 'tunel';
   const midias = {
     FIREBASE_PROJECT_ID: proj,
+    GEMINI_API_KEY: d.geminiKey,
+    GEMINI_MODEL: d.geminiModel,
+    AI_PROVIDER: d.geminiKey ? 'gemini' : d.anthropicKey ? 'anthropic' : '',
     ANTHROPIC_API_KEY: d.anthropicKey,
     AI_MODEL: d.aiModel,
     AI_DAILY_LIMIT: d.aiDailyLimit,
@@ -115,6 +121,9 @@ function buildFiles(server, cfg, { tunnelToken = '' } = {}) {
     ...(w.provider === 'webhook' ? { WHATSAPP_WEBHOOK_URL: w.webhookUrl, WHATSAPP_WEBHOOK_TOKEN: w.webhookToken } : {}),
     ASAAS_ENV: d.asaas.env, ASAAS_API_KEY: d.asaas.apiKey, ASAAS_WEBHOOK_TOKEN: d.asaas.webhookToken,
     MEDIA_PUBLIC_URL: `https://${server.domain}`,
+    // A Vera no WhatsApp roda no serviço de alertas e usa a mesma IA.
+    GEMINI_API_KEY: d.geminiKey, GEMINI_MODEL: d.geminiModel, AI_PROVIDER: d.geminiKey ? 'gemini' : d.anthropicKey ? 'anthropic' : '',
+    ANTHROPIC_API_KEY: d.anthropicKey,
   };
   const agente = { ...(d.updateRepo ? { UPDATE_REPO: d.updateRepo } : {}), TZ_LOJAS: d.tz };
   // Vazio não vai: o que já está no servidor continua (dá para pôr uma chave à mão lá e não perder).

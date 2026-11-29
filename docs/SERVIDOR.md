@@ -68,7 +68,7 @@ Para guardar tudo num computador seu (escritório ou casa, internet comum), as T
 
 `Vertice-Servidor-Instalador-X.Y.Z.exe` é um arquivo só, sem instalação. Pede administrador para poder instalar neste Windows.
 
-1. **Configuração:** conta de serviço do Firebase (JSON), chave da Anthropic, e-mail (SMTP), WhatsApp e Asaas. Fica guardada neste PC, cifrada pelo Windows.
+1. **Configuração:** conta de serviço do Firebase (JSON), chave do Gemini (grátis), e-mail (SMTP), WhatsApp e Asaas. Fica guardada neste PC, cifrada pelo Windows.
 2. **Servidores › + VPS Linux (SSH):** IP, porta, usuário (root ou com sudo), senha ou chave e o domínio do servidor de mídias (com IP fixo, o DNS precisa apontar para o IP; no túnel, o .exe cria o DNS). Use "Testar conexão".
    - Num Windows, rode o .exe no próprio computador e use **+ Este Windows**. Vale para Windows Server 2019 ou mais novo e para Windows 10 (versão 1809 ou mais nova) e 11, Pro ou Home, sempre 64 bits. Num Windows ARM, roda por emulação.
    - O .exe não é assinado: na primeira vez, o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações › Executar assim mesmo**. Ele pede administrador.
