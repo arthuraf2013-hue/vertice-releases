@@ -605,3 +605,132 @@
 /* QR na tela (por cima da mídia) */
 .vxs-mqr-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .vxs-mqr { position: absolute; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .35)); }
+
+/* ---------------- Dias sem acidente ---------------- */
+.vxa-sf { position: absolute; inset: 0; overflow: hidden; font-family: var(--font-body, 'Manrope', sans-serif); }
+.vxa-sf-mark { width: 1em; height: 1.16em; flex: none; }
+.vxa-sf-msg { font: 700 52px/1.25 var(--font-display, 'Sora', sans-serif); }
+.vxa-sf-place { font-size: 38px; opacity: .7; }
+.vxa-sf-rec { font-size: 50px; }
+.vxa-sf-rec b { font-weight: 800; color: var(--sf-accent); }
+.vxa-sf-bar { height: 22px; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); overflow: hidden; }
+.vxa-sf-bar i { display: block; height: 100%; border-radius: inherit; background: var(--sf-accent); }
+
+/* Escudo */
+.vxa-sf-escudo { display: flex; align-items: center; gap: 120px; padding: 100px 140px; background-image: radial-gradient(circle at 25% 50%, rgba(255,255,255,.08), transparent 55%) !important; }
+.vxa-sf-ring { position: relative; flex: none; width: 700px; height: 700px; }
+.vxa-sf-ring svg { width: 100%; height: 100%; }
+.vxa-sf-ring-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.vxa-sf-ring-in b { font: 800 300px/0.9 var(--font-display, 'Sora', sans-serif); letter-spacing: -.04em; }
+.vxa-sf-ring-in span { font: 700 64px/1 var(--font-display, 'Sora', sans-serif); color: var(--sf-accent); text-transform: uppercase; letter-spacing: .12em; }
+.vxa-sf-text { display: flex; flex-direction: column; gap: 34px; min-width: 0; }
+.vxa-sf-head { display: flex; align-items: center; gap: 22px; font: 700 50px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .06em; color: var(--sf-accent); }
+.vxa-sf-head .vxa-sf-mark { font-size: 76px; }
+.vxa-sf-big { font: 800 132px/0.98 var(--font-display, 'Sora', sans-serif); letter-spacing: -.02em; }
+.vxa-sf-escudo.col { flex-direction: column; justify-content: center; text-align: center; gap: 90px; padding: 120px 80px; }
+.vxa-sf-escudo.col .vxa-sf-head { justify-content: center; }
+.vxa-sf-escudo.col .vxa-sf-big { font-size: 110px; }
+
+/* Faixa de alerta */
+.vxa-sf-alerta { display: flex; flex-direction: column; }
+.vxa-sf-zebra { flex: none; height: 90px; background: repeating-linear-gradient(-45deg, #141414 0 60px, #FFC928 60px 120px); }
+.vxa-sf-alerta .vxa-sf-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; text-align: center; padding: 0 80px; }
+.vxa-sf-band { display: inline-flex; align-items: center; gap: 22px; padding: 18px 46px; background: #141414; color: #FFC928; border-radius: 14px; font: 800 58px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .05em; }
+.vxa-sf-band .vxa-sf-mark { font-size: 64px; }
+.vxa-sf-lead { font: 700 54px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .08em; }
+.vxa-sf-alerta .vxa-sf-digits { display: flex; gap: 26px; }
+.vxa-sf-alerta .vxa-sf-digits span { width: 230px; height: 300px; display: grid; place-items: center; border-radius: 26px; background: #141414; color: #FFC928; font: 800 250px/1 var(--font-display, 'Sora', sans-serif); box-shadow: inset 0 -16px 0 rgba(255,255,255,.08); }
+.vxa-sf-alerta .vxa-sf-word { font: 800 84px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; }
+.vxa-sf-alerta .vxa-sf-rec b { color: #141414; text-decoration: underline; text-decoration-thickness: 6px; }
+.vxa-sf-alerta.col .vxa-sf-digits span { width: 260px; height: 340px; font-size: 280px; }
+
+/* Painel LED */
+.vxa-sf-leds { display: flex; gap: 24px; }
+.vxa-sf-panel { position: absolute; inset: 70px; border-radius: 40px; border: 6px solid #1B222C; background: linear-gradient(#0D1117, #05070A); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 40px; padding: 60px; text-align: center; }
+.vxa-sf-led-title { font: 700 56px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .14em; color: #9FB0A6; }
+.vxa-sf-seg { position: relative; display: inline-block; font: 400 330px/1 'Courier New', ui-monospace, monospace; font-weight: 700; }
+.vxa-sf-seg i { font-style: normal; color: rgba(60, 240, 122, .07); }
+.vxa-sf-seg b { position: absolute; inset: 0; font-weight: inherit; font-style: normal; color: var(--sf-accent); text-shadow: 0 0 18px rgba(60,240,122,.75), 0 0 46px rgba(60,240,122,.45); }
+.vxa-sf-led-rec { display: flex; align-items: center; gap: 26px; font: 700 48px/1 var(--font-display, 'Sora', sans-serif); color: #F3B44B; text-transform: uppercase; letter-spacing: .08em; }
+.vxa-sf-led-sm { gap: 8px; }
+.vxa-sf-led-sm .vxa-sf-seg { font-size: 110px; }
+.vxa-sf-led-sm .vxa-sf-seg i { color: rgba(243, 180, 75, .08); }
+.vxa-sf-led-sm .vxa-sf-seg b { color: #F3B44B; text-shadow: 0 0 14px rgba(243,180,75,.7); }
+.vxa-sf-panel .vxa-sf-word { font: 800 76px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .06em; }
+.vxa-sf-panel .vxa-sf-bar { width: 70%; background: #1B222C; }
+.vxa-sf-panel .vxa-sf-bar i { background: #F3B44B; box-shadow: 0 0 20px rgba(243,180,75,.6); }
+.vxa-sf-led.col .vxa-sf-leds:not(.vxa-sf-led-sm) .vxa-sf-seg { font-size: 250px; }
+.vxa-sf-led.col .vxa-sf-panel { inset: 60px 40px; }
+.vxa-sf-panel .vxa-sf-msg { color: #E9F2EC; }
+
+/* Institucional */
+.vxa-sf-institucional { display: flex; flex-direction: column; padding: 90px 130px; gap: 50px; border-top: 26px solid var(--sf-accent); }
+.vxa-sf-top { display: flex; align-items: center; gap: 30px; }
+.vxa-sf-top .vxa-sf-mark { font-size: 100px; }
+.vxa-sf-logo { height: 120px; max-width: 420px; object-fit: contain; }
+.vxa-sf-top-title { font: 800 64px/1 var(--font-display, 'Sora', sans-serif); }
+.vxa-sf-main { flex: 1; display: flex; align-items: center; gap: 90px; }
+.vxa-sf-num { flex: none; font: 800 480px/0.85 var(--font-display, 'Sora', sans-serif); letter-spacing: -.05em; color: var(--sf-accent); }
+.vxa-sf-side { flex: 1; display: flex; flex-direction: column; gap: 34px; min-width: 0; }
+.vxa-sf-institucional .vxa-sf-word { font: 800 104px/1 var(--font-display, 'Sora', sans-serif); }
+.vxa-sf-institucional.col { padding: 110px 80px; }
+.vxa-sf-institucional.col .vxa-sf-main { flex-direction: column; justify-content: center; text-align: center; gap: 50px; }
+.vxa-sf-institucional.col .vxa-sf-num { font-size: 420px; }
+
+/* ---------------- Destaque do mês ---------------- */
+.vxa-hl { position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center; gap: 110px; padding: 100px 150px; }
+.vxa-hl.col { flex-direction: column; justify-content: center; text-align: center; gap: 70px; padding: 130px 80px; }
+.vxa-hl-photo { position: relative; flex: none; width: 620px; height: 620px; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--hl-accent) 25%, transparent); }
+.vxa-hl-photo img { width: 100%; height: 100%; object-fit: cover; }
+.vxa-hl-photo span { font: 800 300px/1 var(--font-display, 'Sora', sans-serif); color: var(--hl-accent); }
+.vxa-hl-text { position: relative; display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.vxa-hl-title { font: 700 50px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .14em; color: var(--hl-accent); }
+.vxa-hl-name { font: 800 136px/0.98 var(--font-display, 'Sora', sans-serif); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.vxa-hl.col .vxa-hl-name { font-size: 116px; }
+.vxa-hl-role { font: 700 52px/1.1 var(--font-display, 'Sora', sans-serif); opacity: .85; }
+.vxa-hl-reason { font-size: 52px; line-height: 1.32; max-width: 1000px; }
+.vxa-hl-period { font: 700 38px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .12em; opacity: .7; }
+
+/* Holofote */
+.vxa-hl-holofote { background-image: radial-gradient(ellipse at 50% 110%, rgba(244,193,82,.18), transparent 60%) !important; }
+.vxa-hl-beam { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vxa-hl-holofote .vxa-hl-ring { border-radius: 50%; border: 20px solid var(--hl-accent); box-shadow: 0 0 0 14px rgba(244,193,82,.18), 0 40px 120px rgba(0,0,0,.6); }
+.vxa-hl-holofote .vxa-hl-name { color: var(--hl-accent); }
+
+/* Capa de revista */
+.vxa-hl-capa { padding: 0; display: block; }
+.vxa-hl-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vxa-hl-cover-empty { display: grid; place-items: center; background: linear-gradient(135deg, var(--hl-accent), #2A0B12); }
+.vxa-hl-cover-empty span { font: 800 700px/1 var(--font-display, 'Sora', sans-serif); color: rgba(255,255,255,.18); }
+.vxa-hl-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 45%, rgba(0,0,0,.88) 100%); }
+.vxa-hl-mast { position: absolute; top: 60px; left: 90px; right: 90px; display: flex; justify-content: space-between; align-items: flex-start; }
+.vxa-hl-mast span { font: 800 118px/0.92 var(--font-display, 'Sora', sans-serif); letter-spacing: -.03em; text-transform: uppercase; color: var(--hl-accent); max-width: 1300px; }
+.vxa-hl-mast small { font: 700 40px/1 var(--font-display, 'Sora', sans-serif); text-transform: uppercase; letter-spacing: .12em; padding-top: 20px; }
+.vxa-hl-coverlines { position: absolute; left: 90px; right: 90px; bottom: 80px; display: flex; flex-direction: column; gap: 20px; }
+.vxa-hl-capa .vxa-hl-role { display: inline-block; align-self: flex-start; background: var(--hl-accent); padding: 10px 26px; border-radius: 8px; font-size: 44px; opacity: 1; }
+.vxa-hl-capa .vxa-hl-name { font-size: 160px; }
+.vxa-hl-capa.col .vxa-hl-mast span { font-size: 120px; }
+.vxa-hl-capa.col .vxa-hl-name { font-size: 130px; }
+.vxa-hl-capa.col .vxa-hl-coverlines { text-align: left; }
+
+/* Mural */
+.vxa-hl-polaroid { background-image: radial-gradient(rgba(43,33,24,.08) 2px, transparent 2px) !important; background-size: 34px 34px !important; }
+.vxa-hl-pin-photo { position: relative; flex: none; background: #fff; padding: 34px 34px 120px; transform: rotate(-4deg); box-shadow: 0 30px 70px rgba(43,33,24,.3); }
+.vxa-hl-pin-photo .vxa-hl-photo { width: 560px; height: 560px; }
+.vxa-hl-caption { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font: italic 700 58px/1 Georgia, 'Times New Roman', serif; color: #2B2118; }
+.vxa-hl-tape { position: absolute; top: -34px; left: 50%; width: 240px; height: 70px; transform: translateX(-50%) rotate(3deg); background: rgba(255, 236, 170, .75); box-shadow: 0 4px 10px rgba(0,0,0,.1); }
+.vxa-hl-note { position: relative; flex: 1; background: #FFFDF6; padding: 80px 70px 70px; transform: rotate(1.5deg); box-shadow: 0 24px 60px rgba(43,33,24,.22); }
+.vxa-hl-pin { position: absolute; top: 24px; left: 50%; width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a80, var(--hl-accent) 60%, #8e1f1b); box-shadow: 0 6px 10px rgba(0,0,0,.3); }
+.vxa-hl-polaroid .vxa-hl-name { font-size: 110px; }
+.vxa-hl-polaroid .vxa-hl-reason { font-family: Georgia, 'Times New Roman', serif; font-style: italic; }
+.vxa-hl-polaroid.col .vxa-hl-note { flex: none; width: 100%; }
+
+/* Placa de honra */
+.vxa-hl-placa { justify-content: center; background-image: repeating-linear-gradient(92deg, rgba(0,0,0,.12) 0 3px, transparent 3px 26px), linear-gradient(180deg, #4A2E1C, #2C1A10) !important; }
+.vxa-hl-board { display: flex; align-items: center; gap: 80px; padding: 70px; border-radius: 26px; background: linear-gradient(160deg, #5C3A22, #3B2414); box-shadow: inset 0 0 0 10px rgba(215,181,109,.55), inset 0 0 0 22px rgba(0,0,0,.25), 0 40px 90px rgba(0,0,0,.5); }
+.vxa-hl-placa .vxa-hl-photo { width: 520px; height: 640px; border: 16px solid #D7B56D; box-shadow: inset 0 0 0 6px rgba(0,0,0,.25); }
+.vxa-hl-plate { padding: 56px 64px; border-radius: 14px; background: linear-gradient(135deg, #F3DD9F, #C9A253 45%, #F0D894 70%, #B88E3F); color: #2E1E0C; box-shadow: inset 0 2px 0 rgba(255,255,255,.6), 0 14px 30px rgba(0,0,0,.35); max-width: 980px; }
+.vxa-hl-plate .vxa-hl-title { color: #5B3D12; }
+.vxa-hl-plate .vxa-hl-name { font-size: 112px; text-shadow: 0 2px 0 rgba(255,255,255,.4); }
+.vxa-hl-plate .vxa-hl-reason { font-size: 46px; }
+.vxa-hl-placa.col .vxa-hl-board { flex-direction: column; text-align: center; gap: 50px; padding: 60px 50px; }

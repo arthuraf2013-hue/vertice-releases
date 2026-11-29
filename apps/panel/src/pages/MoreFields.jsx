@@ -4,7 +4,9 @@ import { useState } from 'react';
 import {
   LOTTERY_GAMES, AGRO_PRODUCTS, TRIBUTE_TEMPLATES, FITNESS_BACKS, parseQuiz, parseClasses, powerBiUrl, powerBiPages,
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
+  SAFETY_TEMPLATES, HIGHLIGHT_TEMPLATES, safetyDays, safetyRecord, highlightPeriod,
 } from '@vertice/shared';
+import { AppView } from '@vertice/shared/apps';
 import { Button, Input, Select, Toggle, Segmented, PillGroup, Modal, MediaThumb } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { useSession } from '../session.jsx';
@@ -54,8 +56,88 @@ export function usePhotoUrl(id) {
   return images.find((m) => m.id === id)?.url || null;
 }
 
+/** Modelos em cartões com a miniatura de verdade (o mesmo desenho da TV). */
+function ModelCards({ kind, c, set, templates, sample }) {
+  const today = new Date();
+  return (
+    <div className="vx-field">
+      <span className="vx-label">Modelo</span>
+      <div className="vx-model-cards">
+        {Object.entries(templates).map(([key, t]) => (
+          <button key={key} type="button" className={`vx-model-card ${c.template === key ? 'is-on' : ''}`} onClick={() => set({ template: key })} aria-pressed={c.template === key}>
+            <span className="vx-model-thumb"><AppView app={{ kind, config: { ...c, ...sample, template: key } }} now={today.getTime()} preview /></span>
+            <b>{t.label}</b>
+            <span className="vx-faint">{t.desc}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+function SafetyFields({ c, set }) {
+  const days = safetyDays(c.since);
+  const record = safetyRecord(c, days);
+  const reset = () => {
+    // Houve acidente hoje: zera a contagem e guarda o recorde de antes.
+    if (!window.confirm(`Zerar a contagem hoje? O recorde fica em ${record} ${record === 1 ? 'dia' : 'dias'}.`)) return;
+    set({ since: isoDay(), record });
+  };
+  return (
+    <>
+      <Input label="Título" value={c.title} maxLength={40} onChange={(e) => set({ title: e.target.value })} placeholder="Segurança do trabalho" />
+      <div className="vx-form-row">
+        <Input label="Contar a partir de" type="date" value={c.since} max={isoDay()} onChange={(e) => set({ since: e.target.value })}
+          help="O dia do último acidente (ou o dia em que começaram a contar). A TV soma um dia sozinha à meia-noite." />
+        <Input label="Recorde (dias)" type="number" min={0} value={String(c.record || 0)} onChange={(e) => set({ record: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+          help={days > (Number(c.record) || 0) ? `A contagem atual (${days}) já é o recorde.` : 'O maior período que a empresa já ficou sem acidente.'} />
+      </div>
+      {c.since && <div className="vx-row vx-row-tight"><span className="vx-chip">{days} {days === 1 ? 'dia' : 'dias'} hoje</span><Button size="sm" variant="ghost" icon="sync" onClick={reset}>Houve um acidente: zerar hoje</Button></div>}
+      <div className="vx-form-row">
+        <Input label="Frase (opcional)" value={c.message} maxLength={70} onChange={(e) => set({ message: e.target.value })} placeholder="Segurança começa por você." />
+        <Input label="Local ou setor (opcional)" value={c.place} maxLength={50} onChange={(e) => set({ place: e.target.value })} placeholder="Ex.: Fábrica, Centro de distribuição" />
+      </div>
+      <ModelCards kind="safety" c={c} set={set} templates={SAFETY_TEMPLATES} sample={{ since: c.since || isoDay(new Date(Date.now() - 128 * 86400000)), record: c.record || 412 }} />
+      {c.template === 'institucional' && (
+        <div className="vx-form-row">
+          <label className="vx-field"><span className="vx-label">Cor da empresa</span>
+            <input type="color" className="vx-color" value={/^#[0-9a-f]{6}$/i.test(c.accent || '') ? c.accent : '#1F5FBF'} onChange={(e) => set({ accent: e.target.value })} /></label>
+          <PhotoField c={c} set={set} label="Logo (opcional)" help="Sem logo, aparece o escudo de segurança." />
+        </div>
+      )}
+    </>
+  );
+}
+
+function HighlightFields({ c, set }) {
+  return (
+    <>
+      <div className="vx-form-row">
+        <Input label="Nome" value={c.name} maxLength={40} onChange={(e) => set({ name: e.target.value })} placeholder="Ex.: Marcos Lima" />
+        <Input label="Setor ou cargo (opcional)" value={c.role} maxLength={40} onChange={(e) => set({ role: e.target.value })} placeholder="Ex.: Caixa, Loja Centro" />
+      </div>
+      <label className="vx-field">
+        <span className="vx-label">Por que é o destaque</span>
+        <textarea className="vx-input vx-textarea" rows={3} maxLength={160} value={c.reason} onChange={(e) => set({ reason: e.target.value })} />
+      </label>
+      <div className="vx-form-row">
+        <Input label="Título" value={c.title} maxLength={40} onChange={(e) => set({ title: e.target.value })} placeholder="Destaque do mês" />
+        <Input label="Período (opcional)" value={c.period} maxLength={30} onChange={(e) => set({ period: e.target.value })} placeholder={highlightPeriod({})} help="Vazio, mostra o mês atual." />
+      </div>
+      <PhotoField c={c} set={set} help="Sem foto, aparece a inicial do nome. Fotos de rosto, na vertical, ficam melhores." />
+      <ModelCards kind="highlight" c={c} set={set} templates={HIGHLIGHT_TEMPLATES} sample={{ name: c.name || 'Marcos Lima', role: c.role || 'Atendimento' }} />
+    </>
+  );
+}
+
 export function MoreAppFields({ kind, c, set }) {
   switch (kind) {
+    case 'safety':
+      return <SafetyFields c={c} set={set} />;
+    case 'highlight':
+      return <HighlightFields c={c} set={set} />;
     case 'lottery':
       return (
         <>
@@ -369,6 +451,8 @@ export function validateMoreApp(kind, c) {
   if (kind === 'lottery' && !c.games?.length) return 'Escolha pelo menos uma modalidade.';
   if (kind === 'agro' && !c.items?.length) return 'Escolha pelo menos um produto.';
   if (kind === 'tribute' && !String(c.name || '').trim()) return 'Escreva o nome do aniversariante.';
+  if (kind === 'safety' && !/^\d{4}-\d{2}-\d{2}$/.test(c.since || '')) return 'Escolha a data a partir da qual conta (o último acidente).';
+  if (kind === 'highlight' && !String(c.name || '').trim()) return 'Escreva o nome da pessoa.';
   if (kind === 'classes' && !parseClasses(c.list).length) return 'Escreva pelo menos uma aula, por exemplo: seg 07:00-08:00 Spinning.';
   if (kind === 'room' && !safeHttpUrl(String(c.url || '').replace(/^webcal:/i, 'https:'))) return 'Cole o endereço público da agenda da sala (.ics).';
   if (kind === 'quiz' && c.useBank === false && !parseQuiz(c.list).length) return 'Escreva perguntas ou ligue o banco de perguntas.';

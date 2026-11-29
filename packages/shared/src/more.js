@@ -698,3 +698,52 @@ export function storeEffect(item = {}, company = {}, nextPaidUntil) {
 }
 
 export const STORE_ORDER_STATUS = { pending: 'Aguardando pagamento', paid: 'Pago', canceled: 'Cancelado', expired: 'Vencido' };
+
+/* ---------------- Dias sem acidente (segurança do trabalho) ---------------- */
+
+/**
+ * Modelos do contador de segurança. Cada um com as próprias cores; o "institucional" usa as cores
+ * escolhidas pela empresa (accent) e a logo.
+ */
+export const SAFETY_TEMPLATES = {
+  escudo: { label: 'Escudo', desc: 'Fundo verde-escuro, o número grande num anel que mostra quanto falta para bater o recorde.', bg: '#0B3D2C', fg: '#F2FBF5', accent: '#35D07F' },
+  alerta: { label: 'Faixa de alerta', desc: 'Faixas zebradas amarelas e pretas em cima e embaixo, número preto em fundo amarelo.', bg: '#FFC928', fg: '#141414', accent: '#141414' },
+  led: { label: 'Painel LED', desc: 'Painel escuro com dígitos de LED; o recorde em âmbar e a barra até o recorde.', bg: '#07090D', fg: '#E9F2EC', accent: '#3CF07A' },
+  institucional: { label: 'Institucional', desc: 'Fundo claro com a cor e a logo da empresa, para recepção e corredores.', bg: '#F5F7FA', fg: '#0E1A2B', accent: '#1F5FBF' },
+};
+
+const dayKey = (t, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+
+/**
+ * Dias desde o último acidente (a data guardada é "AAAA-MM-DD"). Sobe sozinho à meia-noite do fuso
+ * da tela. Data futura ou vazia = 0.
+ */
+export function safetyDays(since, now = Date.now(), tz) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(since || ''))) return 0;
+  const today = dayKey(now, tz);
+  const a = Date.UTC(...since.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0)));
+  const b = Date.UTC(...today.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0)));
+  return Math.max(0, Math.round((b - a) / 86_400_000));
+}
+
+/** Recorde: o maior entre o informado e a contagem atual. */
+export const safetyRecord = (c, days) => Math.max(Number(c?.record) || 0, days);
+
+/** Dígitos com zeros à esquerda (mínimo de 3 casas, como num placar). */
+export const safetyDigits = (n, min = 3) => String(Math.max(0, Math.floor(n))).padStart(min, '0').split('');
+
+/* ---------------- Destaque do mês (reconhecimento) ---------------- */
+
+export const HIGHLIGHT_TEMPLATES = {
+  holofote: { label: 'Holofote', desc: 'Fundo escuro com um facho de luz sobre a foto e o nome em dourado.', bg: '#0C0F1D', fg: '#FFFFFF', accent: '#F4C152' },
+  capa: { label: 'Capa de revista', desc: 'A foto ocupa a tela e o nome entra grande por cima, como capa de revista.', bg: '#111111', fg: '#FFFFFF', accent: '#FF4D5E' },
+  polaroid: { label: 'Mural', desc: 'Foto em moldura de polaroide presa no mural, com o recado escrito ao lado.', bg: '#EFE6D8', fg: '#2B2118', accent: '#D9534F' },
+  placa: { label: 'Placa de honra', desc: 'Placa em madeira com a plaqueta metálica gravada, sóbria e elegante.', bg: '#3A2416', fg: '#F6EAD7', accent: '#D7B56D' },
+};
+
+/** Título do período: o texto informado ou o mês atual ("novembro de 2026"). */
+export function highlightPeriod(c, now = Date.now()) {
+  const p = String(c?.period || '').trim();
+  if (p) return p;
+  return new Date(now).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+}

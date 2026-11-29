@@ -42,6 +42,7 @@ const GROUP_LOOK = {
   Vendas: { icon: 'tag', tone: '#10b981' },
   Entretenimento: { icon: 'tv', tone: '#f43f5e' },
   Integração: { icon: 'plug', tone: '#8b5cf6' },
+  'Comunicação interna': { icon: 'users', tone: '#84cc16' },
 };
 const look = (g) => GROUP_LOOK[g] || { icon: 'apps', tone: '#e3a33b' };
 const FEEDS = [

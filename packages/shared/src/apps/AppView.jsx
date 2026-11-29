@@ -11,7 +11,7 @@ import {
 import { QueueView, TimerView, PollView, PhotoWallView, StreamView, DriveView } from './LiveApps.jsx';
 import {
   LotteryView, HoroscopeView, QuizView, CinemaView, AgroView, TributeView, ClassesView, FitnessView, RoomView, SurveyView,
-  PowerBiView, HtmlView, RadioView,
+  PowerBiView, HtmlView, RadioView, SafetyView, HighlightView,
 } from './MoreApps.jsx';
 import { youtubeSourceUrl, clockDate, sheetSeries } from '../more.js';
 export { useAudio } from './MoreApps.jsx';
@@ -84,6 +84,8 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'quiz' && <QuizView c={c} now={now} portrait={portrait} demoElapsed={preview ? 4 : undefined} />}
           {app.kind === 'agro' && <AgroView c={c} d={data} status={status} portrait={portrait} />}
           {app.kind === 'tribute' && <TributeView c={c} image={image} portrait={portrait} />}
+          {app.kind === 'safety' && <SafetyView c={c} image={image} now={now} portrait={portrait} />}
+          {app.kind === 'highlight' && <HighlightView c={c} image={image} now={now} portrait={portrait} />}
           {app.kind === 'classes' && <ClassesView c={c} now={now} portrait={portrait} />}
           {app.kind === 'fitness' && <FitnessView c={c} now={now} image={image} />}
           {app.kind === 'room' && <RoomView c={c} d={data} status={status} now={now} portrait={portrait} />}

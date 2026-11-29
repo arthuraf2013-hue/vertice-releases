@@ -3,6 +3,7 @@ import { qrMatrix, qrPath } from '../qr.js';
 import {
   LOTTERY_GAMES, prizeText, SIGNS, horoscopeOf, quizOfDay, quizStep, FITNESS_BACKS, fitnessOfDay, parseClasses, classesToday,
   roomStatus, TRIBUTE_TEMPLATES, powerBiUrl, powerBiPages, htmlDocument, audioKind,
+  SAFETY_TEMPLATES, safetyDays, safetyRecord, safetyDigits, HIGHLIGHT_TEMPLATES, highlightPeriod,
 } from '../more.js';
 import { youtubeEmbedUrl } from '../apps.js';
 import { HLS_CDN } from '../extras.js';
@@ -454,5 +455,194 @@ function RadioIcon() {
     <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
       <rect x="3" y="8" width="18" height="12" rx="2" /><path d="M7 8l10-5" /><circle cx="15.5" cy="14" r="3" /><path d="M6 12h4M6 15h4" />
     </svg>
+  );
+}
+
+/* ---------------- Dias sem acidente ---------------- */
+
+/** Escudo de segurança (desenho próprio). */
+function ShieldMark({ color, cross = '#fff' }) {
+  return (
+    <svg viewBox="0 0 100 116" className="vxa-sf-mark" aria-hidden>
+      <path d="M50 4 L92 20 V56 C92 84 72 104 50 112 C28 104 8 84 8 56 V20 Z" fill={color} />
+      <path d="M44 34 h12 v16 h16 v12 h-16 v16 h-12 v-16 h-16 v-12 h16 z" fill={cross} />
+    </svg>
+  );
+}
+
+export function SafetyView({ c, image, now, portrait }) {
+  const t = useNow(60_000, now);
+  const tpl = SAFETY_TEMPLATES[c.template] ? c.template : 'escudo';
+  const T = SAFETY_TEMPLATES[tpl];
+  const accent = tpl === 'institucional' && /^#[0-9a-f]{6}$/i.test(c.accent || '') ? c.accent : T.accent;
+  const days = safetyDays(c.since, t);
+  const record = safetyRecord(c, days);
+  const pct = record ? Math.min(1, days / record) : 1;
+  const digits = safetyDigits(days);
+  const recDigits = safetyDigits(record);
+  const isRecord = c.since && days >= record && days > 0;
+  const title = c.title || 'Segurança do trabalho';
+  const word = days === 1 ? 'dia sem acidente' : 'dias sem acidente';
+  const style = { background: T.bg, color: T.fg, '--sf-accent': accent };
+  const cls = `vxa-sf vxa-sf-${tpl} ${portrait ? 'col' : ''}`;
+  const info = (
+    <>
+      {c.message && <div className="vxa-sf-msg">{c.message}</div>}
+      {c.place && <div className="vxa-sf-place">{c.place}</div>}
+    </>
+  );
+
+  if (tpl === 'alerta') {
+    return (
+      <div className={cls} style={style}>
+        <div className="vxa-sf-zebra" />
+        <div className="vxa-sf-body">
+          <div className="vxa-sf-band"><ShieldMark color="#141414" cross="#FFC928" />{title}</div>
+          <div className="vxa-sf-lead">Estamos há</div>
+          <div className="vxa-sf-digits">{digits.map((d, i) => <span key={i}>{d}</span>)}</div>
+          <div className="vxa-sf-word">{word}</div>
+          <div className="vxa-sf-rec">{isRecord ? 'Novo recorde!' : <>Recorde: <b>{record}</b> {record === 1 ? 'dia' : 'dias'}</>}</div>
+          {info}
+        </div>
+        <div className="vxa-sf-zebra" />
+      </div>
+    );
+  }
+  if (tpl === 'led') {
+    return (
+      <div className={cls} style={style}>
+        <div className="vxa-sf-panel">
+          <div className="vxa-sf-led-title">{title}</div>
+          <div className="vxa-sf-leds">
+            {digits.map((d, i) => <span key={i} className="vxa-sf-seg"><i>8</i><b>{d}</b></span>)}
+          </div>
+          <div className="vxa-sf-word">{word}</div>
+          <div className="vxa-sf-led-rec">
+            <span>Recorde</span>
+            <span className="vxa-sf-leds vxa-sf-led-sm">{recDigits.map((d, i) => <span key={i} className="vxa-sf-seg"><i>8</i><b>{d}</b></span>)}</span>
+            <span>{record === 1 ? 'dia' : 'dias'}</span>
+          </div>
+          <div className="vxa-sf-bar"><i style={{ width: `${pct * 100}%` }} /></div>
+          {info}
+        </div>
+      </div>
+    );
+  }
+  if (tpl === 'institucional') {
+    return (
+      <div className={cls} style={style}>
+        <header className="vxa-sf-top">
+          {image ? <img className="vxa-sf-logo" src={image} alt="" /> : <ShieldMark color={accent} />}
+          <div className="vxa-sf-top-title">{title}</div>
+        </header>
+        <div className="vxa-sf-main">
+          <div className="vxa-sf-num">{days}</div>
+          <div className="vxa-sf-side">
+            <div className="vxa-sf-word">{word}</div>
+            <div className="vxa-sf-rec">{isRecord ? 'Novo recorde da empresa!' : <>Nosso recorde: <b>{record}</b> {record === 1 ? 'dia' : 'dias'}</>}</div>
+            <div className="vxa-sf-bar"><i style={{ width: `${pct * 100}%` }} /></div>
+            {info}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  // Escudo: o número dentro de um anel que enche até o recorde.
+  const R = 300;
+  const L = 2 * Math.PI * R;
+  return (
+    <div className={cls} style={style}>
+      <div className="vxa-sf-ring">
+        <svg viewBox="0 0 700 700" aria-hidden>
+          <circle cx="350" cy="350" r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="34" />
+          <circle cx="350" cy="350" r={R} fill="none" stroke={accent} strokeWidth="34" strokeLinecap="round" strokeDasharray={`${L * pct} ${L}`} transform="rotate(-90 350 350)" />
+        </svg>
+        <div className="vxa-sf-ring-in"><b>{days}</b><span>{days === 1 ? 'dia' : 'dias'}</span></div>
+      </div>
+      <div className="vxa-sf-text">
+        <div className="vxa-sf-head"><ShieldMark color={accent} cross={T.bg} />{title}</div>
+        <div className="vxa-sf-big">{days === 1 ? 'Dia' : 'Dias'} sem acidente</div>
+        <div className="vxa-sf-rec">{isRecord ? 'Estamos no nosso recorde!' : <>Recorde: <b>{record}</b> {record === 1 ? 'dia' : 'dias'} · faltam {Math.max(0, record - days)}</>}</div>
+        {info}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Destaque do mês ---------------- */
+
+function Portrait({ image, name, className = '' }) {
+  return (
+    <div className={`vxa-hl-photo ${className}`}>
+      {image ? <img src={image} alt="" /> : <span>{String(name || '?').trim().charAt(0).toUpperCase() || '?'}</span>}
+    </div>
+  );
+}
+
+export function HighlightView({ c, image, now, portrait }) {
+  const tpl = HIGHLIGHT_TEMPLATES[c.template] ? c.template : 'holofote';
+  const T = HIGHLIGHT_TEMPLATES[tpl];
+  const name = c.name || 'Nome da pessoa';
+  const title = c.title || 'Destaque do mês';
+  const period = highlightPeriod(c, now || Date.now());
+  const style = { background: T.bg, color: T.fg, '--hl-accent': T.accent };
+  const cls = `vxa-hl vxa-hl-${tpl} ${portrait ? 'col' : ''}`;
+  const text = (
+    <div className="vxa-hl-text">
+      <div className="vxa-hl-title">{title}</div>
+      <div className="vxa-hl-name">{name}</div>
+      {c.role && <div className="vxa-hl-role">{c.role}</div>}
+      {c.reason && <div className="vxa-hl-reason">{c.reason}</div>}
+      <div className="vxa-hl-period">{period}</div>
+    </div>
+  );
+  if (tpl === 'capa') {
+    return (
+      <div className={cls} style={style}>
+        {image ? <img className="vxa-hl-cover" src={image} alt="" /> : <div className="vxa-hl-cover vxa-hl-cover-empty"><span>{String(name).charAt(0).toUpperCase()}</span></div>}
+        <div className="vxa-hl-shade" />
+        <div className="vxa-hl-mast"><span>{title}</span><small>{period}</small></div>
+        <div className="vxa-hl-coverlines">
+          {c.role && <div className="vxa-hl-role">{c.role}</div>}
+          <div className="vxa-hl-name">{name}</div>
+          {c.reason && <div className="vxa-hl-reason">{c.reason}</div>}
+        </div>
+      </div>
+    );
+  }
+  if (tpl === 'polaroid') {
+    return (
+      <div className={cls} style={style}>
+        <div className="vxa-hl-pin-photo">
+          <i className="vxa-hl-tape" />
+          <Portrait image={image} name={name} />
+          <div className="vxa-hl-caption">{name}</div>
+        </div>
+        <div className="vxa-hl-note">
+          <i className="vxa-hl-pin" />
+          {text}
+        </div>
+      </div>
+    );
+  }
+  if (tpl === 'placa') {
+    return (
+      <div className={cls} style={style}>
+        <div className="vxa-hl-board">
+          <Portrait image={image} name={name} />
+          <div className="vxa-hl-plate">{text}</div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={cls} style={style}>
+      <svg className="vxa-hl-beam" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden>
+        <defs><linearGradient id="vxa-hl-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".28" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient></defs>
+        <polygon points="760,0 1160,0 1500,1080 420,1080" fill="url(#vxa-hl-g)" />
+      </svg>
+      <Portrait image={image} name={name} className="vxa-hl-ring" />
+      {text}
+    </div>
   );
 }

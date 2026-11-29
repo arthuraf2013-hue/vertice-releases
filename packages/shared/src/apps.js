@@ -302,6 +302,22 @@ export const APP_KINDS = {
     defaultSec: 12,
     defaults: { name: '', role: '', message: 'Feliz aniversário! Que seu novo ano seja incrível.', imageMediaId: '', template: 'confete' },
   },
+  safety: {
+    label: 'Dias sem acidente',
+    icon: 'shield',
+    group: 'Comunicação interna',
+    desc: 'Placar de segurança do trabalho: conta sozinho os dias desde o último acidente e mostra o recorde. Quatro modelos, horizontal ou vertical.',
+    defaultSec: 15,
+    defaults: { title: 'Segurança do trabalho', since: '', record: 0, message: 'Segurança começa por você.', place: '', template: 'escudo', imageMediaId: '', accent: '' },
+  },
+  highlight: {
+    label: 'Destaque do mês',
+    icon: 'trophy',
+    group: 'Comunicação interna',
+    desc: 'Reconhecimento da pessoa do mês com foto, setor e o motivo. Quatro modelos, horizontal ou vertical.',
+    defaultSec: 15,
+    defaults: { title: 'Destaque do mês', name: '', role: '', reason: 'Obrigado pela dedicação e pelo exemplo para toda a equipe.', period: '', template: 'holofote', imageMediaId: '' },
+  },
   classes: {
     label: 'Agenda de aulas',
     icon: 'calendar',
