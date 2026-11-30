@@ -22,6 +22,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import {
   manifestUrls, newestManifest, shouldUpdate, normalizeCentral, filterEnv, mergeEnvText,
 } from './agente-logica.js';
+import { backupConfig, backupDevido, destinoSeguro, copiarIncremental } from './backup.js';
 
 const run = promisify(execFile);
 const E = process.env;
@@ -60,6 +61,33 @@ async function report(patch) {
   try { await me().set({ ...patch, updatedAt: FieldValue.serverTimestamp() }, { merge: true }); } catch (e) { log('relatório', e.message); }
 }
 
+/* ---------- Backup das mídias ---------- */
+const MIDIAS_DIR = E.MEDIA_DIR || (PLATFORM === 'windows' ? path.join(ROOT, 'dados', 'midias') : '/var/lib/vertice/midias');
+const dia = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+let backupRodando = false;
+
+async function backup({ force = false } = {}) {
+  const c = backupConfig(E, { root: ROOT, platform: PLATFORM });
+  if (!c.ligado || backupRodando) return;
+  const s = readState();
+  if (!force && !backupDevido({ hora: c.hora, agora: hhmm(), hoje: dia(), ultimoDia: s.backup?.dia })) return;
+  backupRodando = true;
+  const ini = Date.now();
+  let res;
+  try {
+    if (!fs.existsSync(MIDIAS_DIR)) throw new Error('pasta das mídias não existe ainda');
+    if (!destinoSeguro(MIDIAS_DIR, c.destino)) throw new Error('o destino do backup não pode ficar dentro da pasta das mídias');
+    const r = await copiarIncremental(MIDIAS_DIR, c.destino);
+    res = { ok: r.erros.length === 0, dia: dia(), at: new Date().toISOString(), destino: c.destino, copiados: r.copiados, mb: Math.round(r.bytes / 1e5) / 10,
+      iguais: r.iguais, segundos: Math.round((Date.now() - ini) / 1000), erro: r.erros.slice(0, 3).join('; ') };
+  } catch (e) {
+    res = { ok: false, dia: dia(), at: new Date().toISOString(), destino: c.destino, erro: e.message };
+  } finally { backupRodando = false; }
+  writeState({ ...readState(), backup: res });
+  log('backup das mídias:', res.ok ? `${res.copiados} arquivo(s), ${res.mb} MB` : `FALHOU: ${res.erro}`);
+  await heartbeat();
+}
+
 /* ---------- Saúde ---------- */
 async function health() {
   const get = async (url) => {
@@ -78,7 +106,7 @@ async function heartbeat() {
     version: installed(), agentVersion: AGENT_VERSION, node: process.version, os: `${os.type()} ${os.release()}`,
     hostname: os.hostname(), lastSeen: FieldValue.serverTimestamp(), health: await health(),
     available: s.available || null, status: s.status || 'ok', lastCheck: s.lastCheck || null, lastUpdate: s.lastUpdate || null,
-    reason: s.reason || '', freeDiskGB: await freeDisk(),
+    reason: s.reason || '', freeDiskGB: await freeDisk(), backup: s.backup || null,
   });
 }
 
@@ -205,6 +233,7 @@ async function onCommand(cmd) {
   log('comando do console:', cmd.type);
   if (cmd.type === 'update') await checkUpdate({ force: true });
   else if (cmd.type === 'check') await checkUpdate();
+  else if (cmd.type === 'backup') await backup({ force: true });
   else if (cmd.type === 'config') await applyCentralEnv();
   else if (cmd.type === 'restart') {
     if (PLATFORM === 'linux') await run('systemctl', ['restart', 'vertice-midias', 'vertice-alertas']).catch(() => {});
@@ -237,3 +266,6 @@ setTimeout(() => { heartbeat(); checkUpdate(); }, 20_000);
 setInterval(heartbeat, 5 * 60_000);
 // Procura versão nova a cada 10 minutos: com "assim que sair", o servidor fica em dia logo depois da publicação.
 setInterval(() => checkUpdate(), 10 * 60_000);
+// Backup das mídias: uma vez por dia, depois da hora marcada (padrão 03:30).
+setTimeout(() => backup().catch((e) => log('backup', e.message)), 90_000);
+setInterval(() => backup().catch((e) => log('backup', e.message)), 10 * 60_000);

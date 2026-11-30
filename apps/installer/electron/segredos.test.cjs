@@ -120,3 +120,10 @@ test('túnel automático: reaproveita o túnel e corrige o CNAME; para se houver
   await assert.rejects(ensureTunnel({ apiToken: 'cf', hostname: 'midias.vettati.com.br', name: 'x', fetchImpl: g.fetchImpl }), /registro A/);
   await assert.rejects(ensureTunnel({ apiToken: '', hostname: 'midias.vettati.com.br' }), /token de API/);
 });
+
+test('backup das mídias vai para o agente, vazio não manda destino', () => {
+  const a = buildFiles(srv, normalizeConfig({ defaults: { backupDestino: 'D:\\Backup\\Vertice', backupHora: '04:00' } }))['agente.env.extra'];
+  assert.match(a, /^BACKUP_DESTINO=/m);
+  assert.match(a, /^BACKUP_HORA=04:00$/m);
+  assert.doesNotMatch(buildFiles(srv, cfg)['agente.env.extra'], /BACKUP_DESTINO/);
+});

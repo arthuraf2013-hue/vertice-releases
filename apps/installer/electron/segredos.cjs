@@ -24,6 +24,8 @@ const PADRAO = {
   asaas: { env: 'sandbox', apiKey: '', webhookToken: '' },
   agent: true,
   updateRepo: '',
+  backupDestino: '',
+  backupHora: '03:30',
   // Token de API da Cloudflare (túnel automático para servidores sem IP fixo), o domínio escolhido na
   // conta e o nome do servidor nele (vertice.seudominio.com.br).
   cloudflareToken: '',
@@ -128,7 +130,7 @@ function buildFiles(server, cfg, { tunnelToken = '' } = {}) {
     GEMINI_API_KEY: d.geminiKey, GEMINI_MODEL: d.geminiModel, AI_PROVIDER: d.geminiKey ? 'gemini' : d.anthropicKey ? 'anthropic' : '',
     ANTHROPIC_API_KEY: d.anthropicKey,
   };
-  const agente = { ...(d.updateRepo ? { UPDATE_REPO: d.updateRepo } : {}), TZ_LOJAS: d.tz };
+  const agente = { ...(d.updateRepo ? { UPDATE_REPO: d.updateRepo } : {}), TZ_LOJAS: d.tz, BACKUP_DESTINO: d.backupDestino, BACKUP_HORA: d.backupHora };
   // Vazio não vai: o que já está no servidor continua (dá para pôr uma chave à mão lá e não perder).
   const txt = (o) => `${Object.entries(o).filter(([, v]) => String(v ?? '').trim() !== '').map(([k, v]) => linha(k, v)).join('\n')}\n`;
   return {

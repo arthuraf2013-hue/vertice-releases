@@ -105,7 +105,16 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 }
 
+// Só uma janela: se o Windows já abriu o app, abrir de novo só traz a janela para a frente.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
 app.whenReady().then(() => {
+  // O app do servidor liga junto com o Windows (só instalado de verdade; o programa em desenvolvimento não mexe nisso).
+  // Os serviços (mídias, túnel, alertas) já sobem sozinhos; o app aberto mostra o estado e as instalações.
+  if (process.platform === 'win32' && app.isPackaged) {
+    try { app.setLoginItemSettings({ openAtLogin: true, path: process.execPath, args: ['--iniciado-com-o-windows'] }); } catch (e) { startLog('inicio com o Windows', e.message); }
+  }
   ipcMain.handle('cfg:load', () => loadConfig());
   ipcMain.handle('cfg:save', (_e, cfg) => saveConfig(cfg));
   ipcMain.handle('cfg:warnings', (_e, cfg) => configWarnings(normalizeConfig(cfg).defaults));

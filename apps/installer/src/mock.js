@@ -10,7 +10,7 @@ let cfg = {
     smtp: { host: 'smtp-relay.brevo.com', port: '587', user: 'alertas@vettasistemas.com.br', pass: '••••', from: 'Vértice <alertas@vettasistemas.com.br>' },
     whatsapp: { provider: 'evolution', evolutionUrl: 'https://wa.vettasistemas.com.br', evolutionInstance: 'vertice', evolutionApiKey: '••••' },
     asaas: { env: 'production', apiKey: '••••', webhookToken: '••••' },
-    agent: true, updateRepo: '', cloudflareToken: '••••', cfZone: 'vettati.com.br', cfSub: 'vertice',
+    agent: true, updateRepo: '', backupDestino: '', backupHora: '03:30', cloudflareToken: '••••', cfZone: 'vettati.com.br', cfSub: 'vertice',
   },
   servers: [
     { id: 's1', name: 'Vetta · principal', kind: 'ssh', host: '191.252.10.40', port: 22, user: 'root', auth: 'key', keyPath: 'C:\\Users\\Arthur\\.ssh\\vetta_ed25519', domain: 'midias.vettasistemas.com.br', fingerprint: 'SHA256:q3J1v…', lastResult: { at: now - 26 * 3600_000, ok: true, version: '0.3.8', https: true, mode: 'instalar' } },
