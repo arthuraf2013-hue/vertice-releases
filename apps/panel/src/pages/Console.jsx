@@ -23,6 +23,7 @@ import { Clients } from './finance/Clients.jsx';
 import { Licenses } from './finance/Licenses.jsx';
 import { Mrr } from './finance/Mrr.jsx';
 import { ConsoleServers } from './ConsoleServers.jsx';
+import { ConsoleAcademy } from './ConsoleAcademy.jsx';
 import { ConsoleAudience } from './ConsoleAudience.jsx';
 import { ConsoleSalesKit } from './ConsoleSalesKit.jsx';
 import { ConsoleTeam, ConsolePlans } from './ConsoleTeam.jsx';
@@ -52,6 +53,7 @@ const TABS = [
   { id: 'venda', need: 'sales', label: 'Kit de venda', title: 'Kit de venda', subtitle: 'Argumentos, perguntas e demonstração por ramo, com o que já vem pronto no painel do cliente.' },
   { id: 'audiencia', need: 'sales', label: 'Audiência da rede', title: 'Audiência da rede', subtitle: 'Espectadores, perfil do público e valor de cada tela dos clientes, para vender mídia em várias telas de uma vez.' },
   { id: 'servidores', need: 'servers', label: 'Servidores', title: 'Servidores', subtitle: 'Cada instalação do servidor do Vértice (VPS e Windows Server), a versão e as regras de atualização.' },
+  { id: 'academia', need: 'catalog', label: 'Academia', title: 'Academia', subtitle: 'Séries de vídeos tutoriais por módulo, que os clientes assistem no painel.' },
   { id: 'loja', need: 'store', label: 'Loja', title: 'Loja', subtitle: 'Itens à venda no painel dos clientes e os pedidos.' },
 ];
 
@@ -98,6 +100,7 @@ function VettaConsole() {
       {tab.id === 'venda' && <ConsoleSalesKit />}
       {tab.id === 'equipe' && <ConsoleTeam d={d} />}
       {tab.id === 'planos' && <ConsolePlans d={d} />}
+      {tab.id === 'academia' && <ConsoleAcademy />}
       {tab.id === 'revendas' && <ConsoleResellers d={d} />}
       {openRow && <ClientModal company={openRow} d={d} onClose={() => setOpen(null)} settings={settings} onInvoice={() => setInvoicing(openRow.id)} />}
       {payRow && <PaymentModal company={payRow} onClose={() => setPaying(null)} onDone={() => setPaying(null)} />}

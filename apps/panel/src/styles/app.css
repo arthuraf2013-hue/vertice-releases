@@ -1760,3 +1760,25 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-folder-colors button { width: 30px; height: 30px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
 .vx-folder-colors button.is-on { border-color: var(--ink); }
 @media (max-width: 900px) { .vx-media-layout { grid-template-columns: 1fr; } .vx-folders { position: static; } }
+
+/* Editor do Mural de Recados */
+.vx-notices { display: grid; gap: var(--space-3); }
+.vx-notice { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line, #e3e7ee); border-radius: 14px; background: var(--surface, #fff); }
+.vx-notice.is-urgent { border-color: #e11d2e; box-shadow: inset 4px 0 0 #e11d2e; }
+
+/* Academia: séries de vídeos */
+.vx-academy-h { margin: 22px 0 10px; font-size: 1.05rem; }
+.vx-academy-static { cursor: default; }
+.vx-academy-lessons { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.vx-academy-lessons button { all: unset; cursor: pointer; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; background: var(--surface-2, #f4f6f9); }
+.vx-academy-lessons button:hover { background: var(--accent-soft); }
+.vx-academy-lessons button:focus-visible { outline: 2px solid var(--accent); }
+.vx-academy-lessons button > span:nth-child(2) { flex: 1; }
+.vx-academy-n { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); font-size: .8rem; font-weight: 700; }
+.vx-academy-player { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
+.vx-academy-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Console: séries e aulas */
+.vx-acad-series { display: grid; gap: var(--space-4); }
+.vx-acad-lesson { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: var(--space-3); align-items: end; padding: 10px 0; border-top: 1px solid var(--line, #e3e7ee); }
+.vx-acad-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 800px) { .vx-acad-lesson { grid-template-columns: 1fr; } }

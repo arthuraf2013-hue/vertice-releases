@@ -318,6 +318,14 @@ export const APP_KINDS = {
     defaultSec: 15,
     defaults: { title: 'Destaque do mês', name: '', role: '', reason: 'Obrigado pela dedicação e pelo exemplo para toda a equipe.', period: '', template: 'holofote', imageMediaId: '' },
   },
+  notices: {
+    label: 'Mural de Recados',
+    icon: 'clipboard',
+    group: 'Comunicação interna',
+    desc: 'O quadro de avisos da empresa: recados por categoria, fixados e com prazo. O urgente ganha uma tela só dele, em vermelho. Cinco modelos, horizontal ou vertical.',
+    defaultSec: 20,
+    defaults: { title: 'Mural de Recados', template: 'cortica', everySec: 10, notices: [] },
+  },
   classes: {
     label: 'Agenda de aulas',
     icon: 'calendar',
