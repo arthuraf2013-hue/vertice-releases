@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const { normalizeConfig, validateServer, configWarnings } = require('./segredos.cjs');
 const { testSsh, installSsh, installLocal } = require('./instalar.cjs');
 const { createFirestore } = require('./firestore.cjs');
-const { ensureTunnel, listZones, TOKEN_TEMPLATE_URL } = require('./cloudflare.cjs');
+const { ensureTunnel, listZones, TOKEN_TEMPLATE_URL, tunnelTokenOk } = require('./cloudflare.cjs');
 const { exportBundle, importBundle, mergeImported } = require('./clonar.cjs');
 
 const STORE = () => path.join(app.getPath('userData'), 'instalador.dat');
@@ -200,8 +200,23 @@ app.whenReady().then(() => {
     fs.mkdirSync(LOG_DIR(), { recursive: true });
     const results = {};
     for (const id of ids) {
-      const server = cfg.servers.find((s) => s.id === id);
-      if (!server) continue;
+      const server0 = cfg.servers.find((s) => s.id === id);
+      if (!server0) continue;
+      const server = { ...server0 };
+      // Campo "Token do túnel" preenchido com outra coisa (quase sempre o token de API da Cloudflare): corrige sozinho.
+      const avisos = [];
+      if (server.tunnelToken && !tunnelTokenOk(server.tunnelToken)) {
+        const colado = String(server.tunnelToken).trim();
+        avisos.push('Corrigindo sozinho: o "Token do túnel" deste servidor não é de túnel (parece o token de API da Cloudflare). Vou ignorá-lo e criar o túnel automaticamente.');
+        if (!cfg.defaults.cloudflareToken && /^cfut_|^[A-Za-z0-9_-]{40}$/.test(colado)) {
+          cfg.defaults.cloudflareToken = colado;
+          avisos.push('Usei esse token como o token de API da Cloudflare (Configuração).');
+          const fresh0 = loadConfig(); fresh0.defaults.cloudflareToken = colado;
+          const s0 = fresh0.servers.find((x) => x.id === id); if (s0) s0.tunnelToken = '';
+          saveConfig(fresh0);
+        }
+        server.tunnelToken = '';
+      }
       const errs = validateServer(server, cfg.defaults);
       if (errs.length) {
         results[id] = { ok: false, error: errs.join(' ') };
@@ -212,6 +227,7 @@ app.whenReady().then(() => {
       const out = fs.createWriteStream(logFile);
       const onLine = (line) => { out.write(`${line}\n`); send('install:log', { id, line }); };
       send('install:status', { id, status: 'rodando' });
+      for (const a of avisos) onLine(a);
       try {
         /*
          * Tenta até 3 vezes. Entre uma e outra o instalador lê o que deu errado e corrige sozinho:

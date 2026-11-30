@@ -114,4 +114,7 @@ async function listZones(apiToken, fetchImpl = fetch) {
 /** O token do túnel colado à mão (painel Zero Trust › Redes › Túneis): só confere o formato. */
 const validTunnelToken = (t) => /^[A-Za-z0-9+/=_-]{80,}$/.test(String(t || '').trim());
 
-module.exports = { ensureTunnel, tunnelName, validTunnelToken, listZones, TOKEN_TEMPLATE_URL, ORIGEM };
+/** O token do túnel é um base64 de um JSON com a conta (a), o túnel (t) e o segredo (s). Token de API não serve. */
+const tunnelTokenOk = (t) => { try { return /"t"\s*:/.test(Buffer.from(String(t || '').trim(), 'base64').toString('utf8')); } catch { return false; } };
+
+module.exports = { tunnelTokenOk, ensureTunnel, tunnelName, validTunnelToken, listZones, TOKEN_TEMPLATE_URL, ORIGEM };
