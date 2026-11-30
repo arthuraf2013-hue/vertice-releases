@@ -392,6 +392,13 @@ function Config({ cfg, update, save, saved, warnings }) {
         </div>
       </Section>
 
+      <Section title="Backup das mídias" desc="Todo dia o servidor copia as mídias dos clientes para outro lugar. Só copia o que mudou e nunca apaga: mídia removida por engano continua no backup. Para proteger de o disco falhar, aponte para outro disco, um HD externo ou uma pasta do OneDrive/Google Drive.">
+        <div className="grid3">
+          <Field label="Pasta do backup" hint="Vazio = C:\Vertice\backup\midias. «desligado» para parar."><input value={d.backupDestino} placeholder="D:\Backup\Vertice" onChange={(e) => set({ backupDestino: e.target.value.trim() })} /></Field>
+          <Field label="Hora do backup"><input value={d.backupHora} placeholder="03:30" onChange={(e) => set({ backupHora: e.target.value.trim() })} /></Field>
+        </div>
+      </Section>
+
       <Section title="Alertas por e-mail" desc="Tela fora do ar, tela parada e avisos de cobrança.">
         <div className="grid3">
           <Field label="Servidor SMTP"><input value={d.smtp.host} placeholder="smtp-relay.brevo.com" onChange={(e) => sub('smtp', { host: e.target.value.trim() })} /></Field>
