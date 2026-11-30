@@ -12,6 +12,8 @@
   <script>
     // Endereços antigos do painel (/#/telas) agora ficam em /app/.
     if (location.hash.startsWith('#/')) location.replace('/app/' + location.hash);
+    // painel.vettati.com.br abre direto o painel (o site comercial fica no endereço principal).
+    else if (/^painel\./.test(location.hostname) && location.pathname === '/') location.replace('/app/' + location.search);
   </script>
 </head>
 <body>
