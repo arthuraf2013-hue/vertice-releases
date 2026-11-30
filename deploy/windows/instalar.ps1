@@ -144,7 +144,11 @@ foreach ($p in @($RAIZ, $CFG, "$RAIZ\midias", "$RAIZ\alertas", "$RAIZ\node", "$R
   New-Item -ItemType Directory -Force -Path $p | Out-Null
 }
 # Configuração com a chave do Firebase: só administradores e o sistema leem.
-& icacls $CFG /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' *> $null
+# Pelos SIDs (S-1-5-18 = SYSTEM, S-1-5-32-544 = Administradores): o nome muda com o idioma do Windows.
+try {
+  $saida = & icacls $CFG /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 2>&1
+  if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: não consegui restringir a pasta de configuração ($saida). Seguindo." }
+} catch { Write-Host "Aviso: não consegui restringir a pasta de configuração ($($_.Exception.Message)). Seguindo." }
 
 $NODE = Join-Path $RAIZ 'node\node.exe'
 $NPM = Join-Path $RAIZ 'node\npm.cmd'
