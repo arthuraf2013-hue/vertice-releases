@@ -348,6 +348,9 @@ test('equipe da Vetta: adm convida, comercial define plano mas não mexe na plat
   await assertFails(updateDoc(doc(ana, 'platformAdmins/ana'), { role: 'adm' }));
   // Adm ajusta o catálogo, muda o papel e tira acesso dos outros, mas não o próprio.
   await assertSucceeds(setDoc(doc(adm, 'platform/settings'), { plans: { start: { price: 89 } } }, { merge: true }));
+  // Séries de vídeos da Academia: adm cadastra; comercial não.
+  await assertSucceeds(setDoc(doc(adm, 'platform/academy'), { series: [] }, { merge: true }));
+  await assertFails(setDoc(doc(ana, 'platform/academy'), { series: [] }, { merge: true }));
   await assertSucceeds(updateDoc(doc(adm, 'platformAdmins/ana'), { role: 'adm' }));
   await assertFails(updateDoc(doc(adm, 'platformAdmins/vetta'), { role: 'comercial' }));
   await assertFails(deleteDoc(doc(adm, 'platformAdmins/vetta')));

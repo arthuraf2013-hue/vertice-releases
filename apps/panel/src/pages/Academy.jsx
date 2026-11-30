@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../session.jsx';
 import { api } from '../data/api.js';
-import { PageHeader, Card, Button } from '../ui/kit.jsx';
+import { clientSeries, youtubeId } from '@vertice/shared';
+import { PageHeader, Card, Button, Modal } from '../ui/kit.jsx';
+import { useDoc } from '../data/hooks.js';
 import { Icon } from '../ui/Icon.jsx';
 
 /** Guias curtos do dia a dia, do primeiro acesso à venda de anúncios. */
@@ -73,6 +75,8 @@ export function Academy() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const list = GUIDES.filter((g) => level === 'Todos' || g.level === level);
+  const series = clientSeries(useDoc('platform/academy'));
+  const [watching, setWatching] = useState(null);
 
   const ask = async (e) => {
     e.preventDefault();
@@ -100,6 +104,37 @@ export function Academy() {
         <p className="vx-help">O assistente conhece as telas do painel. Para problemas de conta ou pagamento, fale com a Vetta Sistemas.</p>
       </Card>
 
+      {series.length > 0 && (
+        <>
+          <h2 className="vx-academy-h">Séries de vídeos</h2>
+          <div className="vx-academy-grid">
+            {series.map((sr) => (
+              <Card key={sr.id} className="vx-academy-card">
+                <div className="vx-academy-head vx-academy-static">
+                  <span className="vx-tile vx-tile-accent"><Icon name={sr.icon || 'video'} /></span>
+                  <span><b>{sr.title}</b><small className="vx-faint">Série · {sr.lessons.length} {sr.lessons.length === 1 ? 'vídeo' : 'vídeos'}</small></span>
+                </div>
+                <ul className="vx-academy-lessons">
+                  {sr.lessons.map((l, i) => (
+                    <li key={l.id}>
+                      <button type="button" onClick={() => setWatching(l)}><span className="vx-academy-n">{i + 1}</span><span>{l.title}</span><Icon name="play" /></button>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ))}
+          </div>
+          <h2 className="vx-academy-h">Guias rápidos</h2>
+        </>
+      )}
+      {watching && (
+        <Modal open onClose={() => setWatching(null)} width={920} icon="play" title={watching.title} subtitle="Vídeo tutorial do Vértice.">
+          <div className="vx-academy-player">
+            <iframe src={`https://www.youtube-nocookie.com/embed/${youtubeId(watching.url)}?rel=0&modestbranding=1&autoplay=1`} title={watching.title}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+          </div>
+        </Modal>
+      )}
       <div className="vx-chips vx-academy-levels">
         {LEVELS.map((l) => <button key={l} type="button" className={`vx-chip-btn ${level === l ? 'is-on' : ''}`} aria-pressed={level === l} onClick={() => setLevel(l)}>{l}</button>)}
       </div>

@@ -58,7 +58,9 @@ service cloud.firestore {
       allow get: if true;
       // Configurações só o master; o adm mexe só no catálogo de planos.
       allow write: if isVettaMaster()
-        || (isVettaAdm() && docId == 'settings' && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['plans']));
+        || (isVettaAdm() && docId == 'settings' && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['plans']))
+        // Séries de vídeos da Academia: o adm também cadastra (o cliente só lê).
+        || (isVettaAdm() && docId == 'academy' && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['series']));
     }
     // Servidores do Vértice (VPS e Windows Server): cada agente de atualização se apresenta aqui pelo
     // Admin SDK; a Vetta vê todos e manda comandos ("Atualizar agora", "Reiniciar").

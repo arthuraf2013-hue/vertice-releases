@@ -13,6 +13,7 @@ import {
   LotteryView, HoroscopeView, QuizView, CinemaView, AgroView, TributeView, ClassesView, FitnessView, RoomView, SurveyView,
   PowerBiView, HtmlView, RadioView, SafetyView, HighlightView,
 } from './MoreApps.jsx';
+import { NoticesView } from './Mural.jsx';
 import { youtubeSourceUrl, clockDate, sheetSeries } from '../more.js';
 export { useAudio } from './MoreApps.jsx';
 export { LayoutGrid, BottomBar, ClosedScreen, AlertScreen, MediaQr } from './Signage.jsx';
@@ -91,6 +92,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'room' && <RoomView c={c} d={data} status={status} now={now} portrait={portrait} />}
           {app.kind === 'survey' && <SurveyView c={c} now={now} portrait={portrait} />}
           {app.kind === 'radio' && <RadioView c={c} image={image} preview={preview} />}
+          {app.kind === 'notices' && <NoticesView c={c} now={now} portrait={portrait} preview={preview} />}
         </div>
       )}
     </Stage>

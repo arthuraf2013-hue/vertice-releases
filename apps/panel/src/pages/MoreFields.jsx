@@ -5,6 +5,7 @@ import {
   LOTTERY_GAMES, AGRO_PRODUCTS, TRIBUTE_TEMPLATES, FITNESS_BACKS, parseQuiz, parseClasses, powerBiUrl, powerBiPages,
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
   SAFETY_TEMPLATES, HIGHLIGHT_TEMPLATES, safetyDays, safetyRecord, highlightPeriod,
+  MURAL_TEMPLATES, NOTICE_CATEGORIES, MURAL_LIMITS, blankNotice, activeNotices,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { Button, Input, Select, Toggle, Segmented, PillGroup, Modal, MediaThumb } from '../ui/kit.jsx';
@@ -132,8 +133,64 @@ function HighlightFields({ c, set }) {
   );
 }
 
+function NoticesFields({ c, set }) {
+  const list = Array.isArray(c.notices) ? c.notices : [];
+  const upd = (i, patch) => set({ notices: list.map((n, j) => (j === i ? { ...n, ...patch } : n)) });
+  const move = (i, d) => {
+    const to = i + d;
+    if (to < 0 || to >= list.length) return;
+    const next = [...list];
+    [next[i], next[to]] = [next[to], next[i]];
+    set({ notices: next });
+  };
+  const live = activeNotices(list).length;
+  return (
+    <>
+      <div className="vx-form-row">
+        <Input label="Título do mural" value={c.title} maxLength={40} onChange={(e) => set({ title: e.target.value })} placeholder="Mural de Recados" />
+        <Select label="Trocar de tela a cada" value={String(c.everySec)} onChange={(e) => set({ everySec: Number(e.target.value) })} options={secs([6, 8, 10, 15, 20])} />
+      </div>
+      <div className="vx-field">
+        <span className="vx-label">Recados ({list.length}{list.length ? `, ${live} no ar agora` : ''})</span>
+        <div className="vx-notices">
+          {list.map((n, i) => (
+            <div key={n.id || i} className={`vx-notice ${n.urgent ? 'is-urgent' : ''}`}>
+              <div className="vx-form-row">
+                <Select label="Categoria" value={n.category} onChange={(e) => upd(i, { category: e.target.value })} options={Object.entries(NOTICE_CATEGORIES).map(([value, v]) => ({ value, label: v.label }))} />
+                <Input label="Título" value={n.title} maxLength={MURAL_LIMITS.title} onChange={(e) => upd(i, { title: e.target.value })} placeholder="Ex.: Reunião geral" />
+              </div>
+              <label className="vx-field">
+                <span className="vx-label">Texto</span>
+                <textarea className="vx-input vx-textarea" rows={2} maxLength={MURAL_LIMITS.text} value={n.text} onChange={(e) => upd(i, { text: e.target.value })} placeholder="Sexta-feira, às 9h, no auditório." />
+              </label>
+              <div className="vx-form-row">
+                <Input label="Assinatura (opcional)" value={n.author} maxLength={MURAL_LIMITS.author} onChange={(e) => upd(i, { author: e.target.value })} placeholder="Ex.: RH" />
+                <Input label="Sai do mural em (opcional)" type="datetime-local" value={n.until && n.until.length === 10 ? `${n.until}T23:59` : n.until} onChange={(e) => upd(i, { until: e.target.value })} help="Vazio: fica até você tirar." />
+              </div>
+              <div className="vx-row vx-row-tight">
+                <Toggle label="Fixar no topo" checked={!!n.pinned} onChange={(v) => upd(i, { pinned: v })} />
+                <Toggle label="Urgente (tela vermelha só dele)" checked={!!n.urgent} onChange={(v) => upd(i, { urgent: v })} />
+                <span style={{ flex: 1 }} />
+                <Button size="sm" variant="ghost" onClick={() => move(i, -1)} disabled={i === 0}>↑ Subir</Button>
+                <Button size="sm" variant="ghost" onClick={() => move(i, 1)} disabled={i === list.length - 1}>↓ Descer</Button>
+                <Button size="sm" variant="ghost" icon="trash" onClick={() => set({ notices: list.filter((_, j) => j !== i) })}>Remover</Button>
+              </div>
+            </div>
+          ))}
+          {!list.length && <p className="vx-help">Nenhum recado ainda: a prévia usa três recados de exemplo. Depois de criar, ela mostra os recados do seu mural.</p>}
+          <div><Button size="sm" icon="plus" onClick={() => set({ notices: [...list, blankNotice()] })} disabled={list.length >= MURAL_LIMITS.max}>Novo recado</Button></div>
+        </div>
+        <span className="vx-help">Recado vencido sai sozinho. O urgente passa primeiro, em tela vermelha, e some quando o prazo acabar (ou quando você desligar "Urgente").</span>
+      </div>
+      <ModelCards kind="notices" c={c} set={set} templates={MURAL_TEMPLATES} sample={{}} />
+    </>
+  );
+}
+
 export function MoreAppFields({ kind, c, set }) {
   switch (kind) {
+    case 'notices':
+      return <NoticesFields c={c} set={set} />;
     case 'safety':
       return <SafetyFields c={c} set={set} />;
     case 'highlight':
@@ -453,6 +510,7 @@ export function validateMoreApp(kind, c) {
   if (kind === 'tribute' && !String(c.name || '').trim()) return 'Escreva o nome do aniversariante.';
   if (kind === 'safety' && !/^\d{4}-\d{2}-\d{2}$/.test(c.since || '')) return 'Escolha a data a partir da qual conta (o último acidente).';
   if (kind === 'highlight' && !String(c.name || '').trim()) return 'Escreva o nome da pessoa.';
+  if (kind === 'notices' && (c.notices || []).some((n) => !String(n.title || '').trim() && !String(n.text || '').trim())) return 'Tem um recado vazio: escreva o título ou o texto, ou remova.';
   if (kind === 'classes' && !parseClasses(c.list).length) return 'Escreva pelo menos uma aula, por exemplo: seg 07:00-08:00 Spinning.';
   if (kind === 'room' && !safeHttpUrl(String(c.url || '').replace(/^webcal:/i, 'https:'))) return 'Cole o endereço público da agenda da sala (.ics).';
   if (kind === 'quiz' && c.useBank === false && !parseQuiz(c.list).length) return 'Escreva perguntas ou ligue o banco de perguntas.';

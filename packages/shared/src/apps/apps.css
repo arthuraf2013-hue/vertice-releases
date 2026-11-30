@@ -734,3 +734,79 @@
 .vxa-hl-plate .vxa-hl-name { font-size: 112px; text-shadow: 0 2px 0 rgba(255,255,255,.4); }
 .vxa-hl-plate .vxa-hl-reason { font-size: 46px; }
 .vxa-hl-placa.col .vxa-hl-board { flex-direction: column; text-align: center; gap: 50px; padding: 60px 50px; }
+
+/* ---------------- Mural de Recados ---------------- */
+.vxa-mu { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; padding: 70px 110px 90px; gap: 50px; font-family: var(--font-body, 'Inter', sans-serif); }
+.vxa-mu.col { padding: 90px 60px 110px; gap: 40px; }
+.vxa-mu-head { display: flex; align-items: baseline; justify-content: center; gap: 30px; font: 800 84px/1 var(--font-display, 'Sora', sans-serif); text-align: center; }
+.vxa-mu-head small { font: 600 30px/1 var(--font-body, 'Inter', sans-serif); letter-spacing: .12em; text-transform: uppercase; opacity: .65; }
+.vxa-mu-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--mu-cols, 3), 1fr); gap: 50px; align-items: stretch; }
+.vxa-mu-grid.n1 { --mu-cols: 1; } .vxa-mu-grid.n2 { --mu-cols: 2; } .vxa-mu-grid.n3 { --mu-cols: 3; }
+.vxa-mu.col .vxa-mu-grid { grid-template-columns: 1fr; }
+.vxa-mu-note { position: relative; display: flex; flex-direction: column; gap: 22px; min-width: 0; padding: 56px 48px 40px; background: var(--mu-paper); color: var(--mu-ink); border-radius: 6px; box-shadow: 0 22px 40px rgba(0,0,0,.28); overflow: hidden; }
+.vxa-mu-meta { display: flex; justify-content: space-between; gap: 16px; font: 800 26px/1 var(--font-body, 'Inter', sans-serif); letter-spacing: .1em; text-transform: uppercase; color: var(--mu-accent); }
+.vxa-mu-meta em { font-style: normal; opacity: .8; }
+.vxa-mu-note h3 { margin: 0; font: 800 52px/1.1 var(--font-display, 'Sora', sans-serif); overflow-wrap: break-word; hyphens: auto; }
+.vxa-mu-note p { margin: 0; font: 500 38px/1.3 var(--font-body, 'Inter', sans-serif); overflow-wrap: break-word; }
+.vxa-mu-note footer { margin-top: auto; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font: 700 28px/1.2 var(--font-body, 'Inter', sans-serif); }
+.vxa-mu-until { color: var(--mu-accent); }
+.vxa-mu-author { margin-left: auto; opacity: .8; }
+.vxa-mu-dots { position: absolute; left: 0; right: 0; bottom: 36px; display: flex; justify-content: center; gap: 14px; }
+.vxa-mu-dots i { width: 16px; height: 16px; border-radius: 50%; background: currentColor; opacity: .3; }
+.vxa-mu-dots i.is-on { opacity: .95; }
+.vxa-mu-empty { flex: 1; display: grid; place-items: center; font: 600 46px/1 var(--font-body, 'Inter', sans-serif); opacity: .6; }
+
+/* Cortiça */
+.vxa-mu-cortica { background: radial-gradient(circle at 20% 20%, #c8935a, #a9763f 70%); color: #2B1B0C; box-shadow: inset 0 0 0 26px #5b3a1d, inset 0 0 90px rgba(0,0,0,.4); padding: 100px 150px 120px; }
+.vxa-mu-cortica.col { padding: 120px 100px 130px; }
+.vxa-mu-cortica .vxa-mu-head span { padding: 16px 44px; background: #fffdf5; color: #2B1B0C; box-shadow: 0 10px 22px rgba(0,0,0,.35); transform: rotate(-1deg); font-size: 70px; }
+.vxa-mu-cortica .vxa-mu-note { border-radius: 2px; }
+.vxa-mu-pin { position: absolute; top: 16px; left: 50%; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff9a90, #e03a2e 60%, #7d1b14); box-shadow: 0 6px 10px rgba(0,0,0,.4); }
+
+/* Corporativo */
+.vxa-mu-corporativo { background: #F3F6FB; color: #0F2447; border-top: 26px solid #1F5FBF; }
+.vxa-mu-corporativo .vxa-mu-head { justify-content: flex-start; font-size: 72px; }
+.vxa-mu-corporativo .vxa-mu-note { background: #fff; border-radius: 22px; border-left: 16px solid var(--mu-accent); box-shadow: 0 10px 30px rgba(15,36,71,.12); padding-top: 44px; }
+.vxa-mu-corporativo .vxa-mu-meta { color: var(--mu-accent); }
+
+/* Um por vez */
+.vxa-mu-umporvez { background: linear-gradient(135deg, #14264a, #0b1630); color: #fff; justify-content: center; }
+.vxa-mu-umporvez .vxa-mu-head { justify-content: flex-start; font-size: 52px; opacity: .8; }
+.vxa-mu-umporvez .vxa-mu-grid { align-items: center; }
+.vxa-mu-umporvez .vxa-mu-note { padding: 80px 90px; gap: 36px; border-radius: 36px; min-height: 62%; justify-content: center; }
+.vxa-mu-umporvez .vxa-mu-note h3 { font-size: 110px; }
+.vxa-mu-umporvez .vxa-mu-note p { font-size: 58px; }
+.vxa-mu-umporvez .vxa-mu-note footer { font-size: 38px; }
+
+/* Lousa */
+.vxa-mu-lousa { background: #24402F; color: #F1F4EC; box-shadow: inset 0 0 0 30px #7a5230, inset 0 0 120px rgba(0,0,0,.55); padding: 110px 160px 120px; }
+.vxa-mu-lousa.col { padding: 120px 100px 130px; }
+.vxa-mu-lousa .vxa-mu-head { font-family: 'Caveat', 'Segoe Script', cursive; font-weight: 700; font-size: 100px; }
+.vxa-mu-lousa .vxa-mu-note { background: transparent; box-shadow: none; border: 4px dashed rgba(241,244,236,.45); border-radius: 12px; color: #F1F4EC; }
+.vxa-mu-lousa .vxa-mu-note h3, .vxa-mu-lousa .vxa-mu-note p { font-family: 'Caveat', 'Segoe Script', cursive; font-weight: 700; }
+.vxa-mu-lousa .vxa-mu-note { padding: 40px 40px 30px; }
+.vxa-mu-lousa .vxa-mu-note h3 { font-size: 60px; }
+.vxa-mu-lousa .vxa-mu-note p { font-size: 42px; line-height: 1.2; }
+.vxa-mu-lousa .vxa-mu-meta, .vxa-mu-lousa .vxa-mu-until { color: #F6D77A; }
+
+/* Lista */
+.vxa-mu-lista { background: #101828; color: #fff; }
+.vxa-mu-lista .vxa-mu-head { justify-content: flex-start; font-size: 72px; }
+.vxa-mu-lista .vxa-mu-grid { --mu-cols: 1; grid-template-columns: 1fr; gap: 22px; align-content: start; }
+.vxa-mu-lista .vxa-mu-note { flex-direction: row; align-items: center; gap: 36px; padding: 26px 40px; border-radius: 16px; border-left: 14px solid var(--mu-accent); box-shadow: none; flex-wrap: wrap; }
+.vxa-mu-lista .vxa-mu-meta { flex: none; width: 230px; justify-content: flex-start; font-size: 22px; }
+.vxa-mu-lista .vxa-mu-meta em { display: none; }
+.vxa-mu-lista .vxa-mu-note h3 { flex: none; font-size: 40px; max-width: 520px; }
+.vxa-mu-lista .vxa-mu-note p { flex: 1; font-size: 32px; min-width: 300px; }
+.vxa-mu-lista .vxa-mu-note footer { margin: 0; flex: none; font-size: 24px; }
+.vxa-mu-lista.col .vxa-mu-note { flex-direction: column; align-items: flex-start; gap: 10px; }
+.vxa-mu-lista.col .vxa-mu-meta { width: auto; }
+
+/* Urgente: tela vermelha só dele */
+.vxa-mu-urgent { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 44px; padding: 120px 160px; background: radial-gradient(circle at 50% 0%, #e11d2e, #8a0d18 80%); color: #fff; animation: vxa-mu-pulse 2.4s ease-in-out infinite; }
+.vxa-mu-urgent-tag { align-self: flex-start; padding: 16px 38px; border-radius: 999px; background: #fff; color: #b0121f; font: 800 40px/1 var(--font-body, 'Inter', sans-serif); letter-spacing: .14em; text-transform: uppercase; }
+.vxa-mu-urgent h2 { margin: 0; font: 800 150px/1.02 var(--font-display, 'Sora', sans-serif); overflow-wrap: anywhere; }
+.vxa-mu-urgent p { margin: 0; font: 600 68px/1.25 var(--font-body, 'Inter', sans-serif); overflow-wrap: anywhere; }
+.vxa-mu-urgent-foot { font: 700 42px/1.2 var(--font-body, 'Inter', sans-serif); opacity: .9; }
+@keyframes vxa-mu-pulse { 50% { filter: brightness(1.12); } }
+@media (prefers-reduced-motion: reduce) { .vxa-mu-urgent { animation: none; } }
