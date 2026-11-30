@@ -46,7 +46,7 @@ const tunnelName = (name, hostname) => `vertice-${String(name || hostname).toLow
  * Cria ou reaproveita o túnel deste servidor, liga o domínio a ele e devolve o token do cloudflared.
  * Pode rodar de novo quantas vezes quiser (o mesmo túnel, a mesma rota, o mesmo DNS).
  */
-async function ensureTunnel({ apiToken, hostname, name, onLine = () => {}, fetchImpl = fetch }) {
+async function ensureTunnel({ apiToken, hostname, name, onLine = () => {}, fetchImpl = fetch, recreate = false }) {
   if (!apiToken) throw new Error('Informe o token de API da Cloudflare em Configuração (ou cole o token do túnel no servidor).');
   const cf = client(apiToken, fetchImpl);
   const zone = await findZone(cf, hostname);
@@ -57,6 +57,13 @@ async function ensureTunnel({ apiToken, hostname, name, onLine = () => {}, fetch
   const tname = tunnelName(name, hostname);
   const found = await cf('GET', `/accounts/${account}/cfd_tunnel?name=${encodeURIComponent(tname)}&is_deleted=false`);
   let tunnel = found?.[0];
+  // Túnel com problema (token que não vale): apaga e cria de novo, com o mesmo nome e o mesmo domínio.
+  if (tunnel && recreate) {
+    try { await cf('DELETE', `/accounts/${account}/cfd_tunnel/${tunnel.id}/connections`); } catch { /* sem conexões */ }
+    await cf('DELETE', `/accounts/${account}/cfd_tunnel/${tunnel.id}`);
+    onLine(`Cloudflare: túnel ${tname} apagado para criar de novo.`);
+    tunnel = null;
+  }
   if (tunnel) onLine(`Cloudflare: reaproveitando o túnel ${tname}.`);
   else {
     tunnel = await cf('POST', `/accounts/${account}/cfd_tunnel`, { name: tname, config_src: 'cloudflare' });
