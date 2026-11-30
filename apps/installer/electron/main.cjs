@@ -121,6 +121,40 @@ app.whenReady().then(() => {
     return kind === 'json' ? { path: p, text: fs.readFileSync(p, 'utf8') } : { path: p };
   });
 
+  /*
+   * Conta de serviço do Firebase sem procurar arquivo: o botão abre a página certa do console, a
+   * pessoa clica em "Gerar nova chave privada" e o instalador acha o .json que caiu em Downloads
+   * (ou na Área de Trabalho) sozinho. Só aceita JSON de conta de serviço do projeto escolhido.
+   */
+  ipcMain.handle('sa:find', (_e, { projectId, since = 0 } = {}) => {
+    const dirs = [app.getPath('downloads'), app.getPath('desktop')];
+    let best = null;
+    for (const dir of dirs) {
+      let names = [];
+      try { names = fs.readdirSync(dir); } catch { continue; }
+      for (const n of names) {
+        if (!/\.json$/i.test(n)) continue;
+        const p = path.join(dir, n);
+        let st;
+        try { st = fs.statSync(p); } catch { continue; }
+        if (!st.isFile() || st.size > 20000 || st.mtimeMs < since) continue;
+        let j;
+        try { j = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { continue; }
+        if (j?.type !== 'service_account' || !j.private_key || !j.client_email) continue;
+        if (projectId && j.project_id !== projectId) continue;
+        if (!best || st.mtimeMs > best.mtime) best = { path: p, text: JSON.stringify(j), email: j.client_email, project: j.project_id, mtime: st.mtimeMs };
+      }
+    }
+    return best;
+  });
+  ipcMain.handle('sa:read', (_e, p) => {
+    try {
+      const j = JSON.parse(fs.readFileSync(String(p), 'utf8'));
+      if (j?.type !== 'service_account' || !j.private_key) return { error: 'Esse arquivo não é a chave de uma conta de serviço do Firebase.' };
+      return { text: JSON.stringify(j), email: j.client_email, project: j.project_id };
+    } catch { return { error: 'Não consegui ler esse arquivo.' }; }
+  });
+
   /* ---------- Cloudflare automática, chave do Gemini e clonar a configuração ---------- */
   ipcMain.handle('cf:template', () => { shell.openExternal(TOKEN_TEMPLATE_URL); return true; });
   ipcMain.handle('cf:zones', async (_e, token) => {

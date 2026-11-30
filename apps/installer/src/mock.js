@@ -1,6 +1,7 @@
 // Ponte de demonstração: a tela do instalador roda no navegador (prévia e desenvolvimento) sem o
 // Electron. Instala "de mentira", com um registro parecido com o de verdade.
 const now = Date.now();
+const SA_DEMO = '{"type":"service_account","project_id":"vertice-7ffa0","client_email":"firebase-adminsdk-fbsvc@vertice-7ffa0.iam.gserviceaccount.com"}';
 let cfg = {
   defaults: {
     projectId: 'vertice-7ffa0', serviceAccount: '{"project_id":"vertice-7ffa0","client_email":"vertice-servidor@vertice-7ffa0.iam.gserviceaccount.com"}',
@@ -18,6 +19,7 @@ let cfg = {
   ],
 };
 if (typeof location !== 'undefined' && location.search.includes('vazio')) cfg.servers = [];
+if (typeof location !== 'undefined' && location.search.includes('semfirebase')) cfg.defaults.serviceAccount = '';
 const fleet = [
   { id: 'srv-a1b2c3', name: 'Vetta · principal', domain: 'midias.vettasistemas.com.br', platform: 'linux', version: '0.3.8', available: '0.3.9', status: 'ok', lastSeen: now - 3 * 60_000, health: { midias: true, https: true }, reason: 'fora da janela 02:00–05:00', freeDiskGB: 61.4, os: 'Linux 6.8.0-49-generic', lastUpdate: { from: '0.3.7', to: '0.3.8', at: now - 26 * 3600_000, ok: true } },
   { id: 'srv-d4e5f6', name: 'Revenda Nordeste Telas', domain: 'midias.nordestetelas.com.br', platform: 'linux', version: '0.3.7', available: '0.3.9', status: 'falhou', lastSeen: now - 4 * 60_000, health: { midias: true, https: true }, reason: 'a 0.3.8 falhou aqui; aguardando a próxima ou um pedido do console', freeDiskGB: 3.1, os: 'Linux 5.15.0-125-generic', lastUpdate: { from: '0.3.7', to: '0.3.8', at: now - 20 * 3600_000, ok: false } },
@@ -66,6 +68,9 @@ export const mockBridge = {
   saveCentral: async (c) => { central = structuredClone(c); return { ok: true }; },
   command: async () => ({ ok: true }),
   cfTemplate: async () => true,
+  findServiceAccount: async ({ since }) => (since && Date.now() - since > 2500 ? { path: 'C:\\Users\\Arthur\\Downloads\\vertice-7ffa0-firebase-adminsdk-fbsvc-3c1a2b.json', text: SA_DEMO, email: 'firebase-adminsdk-fbsvc@vertice-7ffa0.iam.gserviceaccount.com', project: 'vertice-7ffa0' } : null),
+  readServiceAccount: async () => ({ text: SA_DEMO, email: 'vertice-servidor@vertice-7ffa0.iam.gserviceaccount.com', project: 'vertice-7ffa0' }),
+  pathForFile: (f) => f.name,
   cfZones: async (t) => { await wait(600); return t ? { zones: [{ id: 'z1', name: 'vettati.com.br', account: 'Arthur' }, { id: 'z2', name: 'vettasistemas.com.br', account: 'Arthur' }] } : { error: 'Cole o token da Cloudflare.' }; },
   openUrl: async () => true,
   aiTest: async (k) => { await wait(500); return k && k.length > 20 ? { ok: true } : { ok: false, error: 'O Google recusou essa chave. Confira se copiou inteira.' }; },

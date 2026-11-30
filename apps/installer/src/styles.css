@@ -167,3 +167,14 @@ main { overflow-y: auto; }
 .steps .bad, .hint-actions .bad { color: #b91c1c; font-weight: 600; font-size: 13px; }
 .hint-actions { display: inline-flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .steps input, .steps select { height: 38px; padding: 0 11px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--bg-card); font: inherit; }
+.sa-drop { border: 1.5px dashed var(--line-strong); border-radius: 12px; padding: 16px 18px; transition: background .15s, border-color .15s; }
+.sa-drop.over { border-color: var(--gold, #e3a33b); background: #fff7e8; }
+.sa-drop.done { border-style: solid; border-color: #a7e3bd; background: #f1fbf4; }
+.sa-ok { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.sa-ok b { color: #15803d; }
+.sa-ok span { font-size: 13px; color: var(--ink-muted); }
+.sa-wait { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #8a5a10; }
+.sa-wait i { width: 10px; height: 10px; border-radius: 50%; background: var(--gold, #e3a33b); animation: sa-pulse 1s ease-in-out infinite; }
+@keyframes sa-pulse { 50% { opacity: .25; transform: scale(.7); } }
+.sa-more { margin-top: 12px; }
+.sa-more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-muted); margin-bottom: 10px; }

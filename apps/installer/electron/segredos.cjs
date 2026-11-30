@@ -78,7 +78,7 @@ function validateServer(s, defaults) {
 function configWarnings(d) {
   const w = [];
   let sa = null;
-  if (!d.serviceAccount) w.push('Sem a conta de serviço do Firebase: alertas, Vera pelo ChatGPT/Claude e o agente de atualização ficam desligados.');
+  if (!d.serviceAccount) w.push('Sem a conta de serviço do Firebase: alertas, a Vera no WhatsApp e o agente de atualização ficam desligados.');
   else {
     try { sa = JSON.parse(d.serviceAccount); } catch { w.push('A conta de serviço não é um JSON válido.'); }
     if (sa && sa.project_id && sa.project_id !== d.projectId) w.push(`A conta de serviço é do projeto ${sa.project_id}, mas a configuração diz ${d.projectId}.`);
