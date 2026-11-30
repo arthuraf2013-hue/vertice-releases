@@ -379,14 +379,7 @@ function Config({ cfg, update, save, saved, warnings }) {
       </header>
       {warnings.length > 0 && <div className="note warn">{warnings.map((x) => <span key={x}>{x}</span>)}</div>}
 
-      <Section title="Firebase" desc="A conta de serviço liga os alertas, a Vera pelo ChatGPT/Claude e o agente que atualiza sozinho.">
-        <div className="grid2">
-          <Field label="Id do projeto"><input value={d.projectId} onChange={(e) => set({ projectId: e.target.value.trim() })} /></Field>
-          <Field label="Conta de serviço (JSON)" hint="Console do Firebase › Configurações do projeto › Contas de serviço › Gerar nova chave privada.">
-            <div className="row"><input readOnly value={sa ? sa.client_email || 'JSON carregado' : d.serviceAccount ? 'JSON inválido' : ''} placeholder="Nenhum arquivo" /><button type="button" className="btn sm" onClick={async () => { const f = await api.pickFile('json'); if (f) set({ serviceAccount: f.text }); }}>Escolher</button></div>
-          </Field>
-        </div>
-      </Section>
+      <FirebaseSetup cfg={cfg} update={update} save={save} sa={sa} />
 
       <Section title="IA (Vera e textos do Estúdio)" desc="Com a chave do Gemini a Vera usa a camada gratuita do Google. Se as duas chaves estiverem preenchidas, vale o Gemini.">
         <div className="grid3">
@@ -438,6 +431,93 @@ function Config({ cfg, update, save, saved, warnings }) {
         <label className="toggle"><input type="checkbox" checked={d.agent !== false} onChange={(e) => set({ agent: e.target.checked })} /><span /><div><b>Instalar o agente de atualização</b><small>Cada servidor confere de hora em hora se há versão nova, atualiza na janela da madrugada (ajustável em Instalações) e volta sozinho se a nova não subir.</small></div></label>
       </Section>
     </div>
+  );
+}
+
+/**
+ * Firebase em 2 passos: abrir a página da conta de serviço já no projeto e clicar em "Gerar nova
+ * chave privada". O instalador fica olhando Downloads e carrega (e salva) o arquivo sozinho. Também
+ * dá para arrastar o .json para cá ou escolher à mão.
+ */
+function FirebaseSetup({ cfg, update, save, sa }) {
+  const d = cfg.defaults;
+  const latest = useRef(cfg);
+  latest.current = cfg;
+  const [watch, setWatch] = useState(null); // { since }
+  const [msg, setMsg] = useState(null);
+  const [over, setOver] = useState(false);
+  const use = (r, origem) => {
+    const c = latest.current;
+    const next = { ...c, defaults: { ...c.defaults, serviceAccount: r.text, projectId: r.project || c.defaults.projectId } };
+    update(next); save(next);
+    setWatch(null);
+    setMsg({ ok: true, text: `Conta de serviço carregada ${origem} e salva: ${r.email}.` });
+  };
+  // Ao abrir sem conta de serviço: procura uma que já esteja em Downloads.
+  useEffect(() => {
+    if (d.serviceAccount) return;
+    api.findServiceAccount?.({ projectId: d.projectId }).then((r) => { if (r) use(r, 'de Downloads'); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!watch) return undefined;
+    const t = setInterval(async () => {
+      const r = await api.findServiceAccount({ projectId: latest.current.defaults.projectId, since: watch.since });
+      if (r) use(r, 'de Downloads');
+      else if (Date.now() - watch.since > 15 * 60_000) setWatch(null);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [watch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = () => {
+    const pid = d.projectId || 'vertice-7ffa0';
+    api.openUrl(`https://console.firebase.google.com/project/${pid}/settings/serviceaccounts/adminsdk`);
+    setMsg(null); setWatch({ since: Date.now() - 1000 });
+  };
+  const fromFile = async (file) => {
+    const r = await api.readServiceAccount(api.pathForFile ? api.pathForFile(file) : file.path);
+    if (r.error) setMsg({ bad: true, text: r.error });
+    else if (d.projectId && r.project && r.project !== d.projectId) setMsg({ bad: true, text: `Essa chave é do projeto ${r.project}, não do ${d.projectId}.` });
+    else use(r, 'do arquivo');
+  };
+  return (
+    <Section title="Firebase" desc="A conta de serviço liga os alertas, a Vera no WhatsApp e o agente que atualiza sozinho.">
+      <div
+        className={`sa-drop${over ? ' over' : ''}${sa ? ' done' : ''}`}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) fromFile(f); }}
+      >
+        {sa ? (
+          <div className="sa-ok">
+            <b>Conta de serviço pronta</b>
+            <span>{sa.client_email} · projeto {sa.project_id}</span>
+            <button type="button" className="link" onClick={open}>Gerar outra chave</button>
+          </div>
+        ) : (
+          <ol className="steps">
+            <li>
+              <b>Abra a conta de serviço no Firebase</b>
+              <span>Abre o console já em <b>Contas de serviço</b> do projeto {d.projectId || 'vertice-7ffa0'}. Clique em <b>Gerar nova chave privada</b> e em <b>Gerar chave</b>.</span>
+              <button type="button" className="btn sm primary" onClick={open}>Abrir o Firebase</button>
+            </li>
+            <li>
+              <b>Pronto: o instalador pega o arquivo sozinho</b>
+              <span>{watch ? 'Esperando o arquivo chegar em Downloads…' : 'O arquivo .json que cair em Downloads é carregado e salvo aqui. Se preferir, arraste o arquivo para este quadro.'}</span>
+              {watch && <span className="sa-wait"><i /> Procurando em Downloads e na Área de Trabalho</span>}
+            </li>
+          </ol>
+        )}
+      </div>
+      {msg && <div className={`note ${msg.bad ? 'bad' : 'ok'}`}>{msg.text}</div>}
+      <details className="sa-more">
+        <summary>Outro projeto ou escolher o arquivo à mão</summary>
+        <div className="grid2">
+          <Field label="Id do projeto"><input value={d.projectId} onChange={(e) => update({ ...cfg, defaults: { ...d, projectId: e.target.value.trim() } })} /></Field>
+          <Field label="Conta de serviço (JSON)">
+            <div className="row"><input readOnly value={sa ? sa.client_email || 'JSON carregado' : d.serviceAccount ? 'JSON inválido' : ''} placeholder="Nenhum arquivo" /><button type="button" className="btn sm" onClick={async () => { const f = await api.pickFile('json'); if (f) update({ ...cfg, defaults: { ...d, serviceAccount: f.text } }); }}>Escolher</button></div>
+          </Field>
+        </div>
+      </details>
+    </Section>
   );
 }
 
