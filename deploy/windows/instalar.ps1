@@ -48,6 +48,33 @@ $CFG = Join-Path $RAIZ 'config'
 $SRC = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $AQUI = $PSScriptRoot
 function Passo($t) { Write-Host ''; Write-Host "== $t" }
+<#
+  Roda um programa (icacls, WinSW, cloudflared, Caddy, npm, powercfg) sem que a saída de erro dele
+  derrube a instalação: no Windows PowerShell 5.1, com 'Stop', qualquer linha que o programa escreva
+  no stderr vira erro fatal, mesmo quando deu certo (cloudflared e Caddy escrevem o log todo lá).
+  Quem decide se falhou é o código de saída. -Exigir: falha para a instalação; -OQue: só avisa.
+#>
+function Nativo {
+  param([Parameter(Mandatory)][string]$Exe, [string[]]$Argumentos = @(), [string]$OQue = '', [switch]$Exigir, [switch]$Mostrar)
+  $antes = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  $saida = @()
+  try {
+    $saida = @(& $Exe @Argumentos 2>&1 | ForEach-Object { "$_" })
+    $codigo = $LASTEXITCODE
+  } catch {
+    $saida += $_.Exception.Message
+    $codigo = -1
+  } finally { $ErrorActionPreference = $antes }
+  if ($null -eq $codigo) { $codigo = 0 }
+  $script:UltimoCodigo = $codigo
+  if ($Mostrar) { $saida | Where-Object { $_ } | ForEach-Object { Write-Host $_ } }
+  if ($codigo -ne 0) {
+    $fim = (($saida | Where-Object { $_ } | Select-Object -Last 6) -join ' | ')
+    if ($Exigir) { throw "$OQue falhou (código $codigo): $fim" }
+    if ($OQue) { Write-Host "Aviso: $OQue não deu certo (código $codigo): $fim" }
+  }
+}
 # Arquivos de configuração em UTF-8 sem BOM (o Node lê a primeira linha do .env literalmente).
 $SEM_BOM = New-Object System.Text.UTF8Encoding($false)
 function Escrever($arq, $linhas) { [IO.File]::WriteAllLines($arq, [string[]]$linhas, $SEM_BOM) }
@@ -127,12 +154,12 @@ $envs</service>
   $s = Get-Service -Name $id -ErrorAction SilentlyContinue
   # Reinstala para valer o .xml novo (configuração e caminhos).
   if ($s) {
-    if ($s.Status -ne 'Stopped') { & "$base.exe" stop | Out-Null; Start-Sleep -Seconds 2 }
-    & "$base.exe" uninstall | Out-Null
+    if ($s.Status -ne 'Stopped') { Nativo "$base.exe" @('stop'); Start-Sleep -Seconds 2 }
+    Nativo "$base.exe" @('uninstall')
     Start-Sleep -Seconds 1
   }
-  & "$base.exe" install | Out-Null
-  & "$base.exe" start | Out-Null
+  Nativo "$base.exe" @('install') -OQue "Instalar o serviço $nome" -Exigir
+  Nativo "$base.exe" @('start') -OQue "Ligar o serviço $nome"
 }
 function PararServico($id) {
   $s = Get-Service -Name $id -ErrorAction SilentlyContinue
@@ -145,10 +172,7 @@ foreach ($p in @($RAIZ, $CFG, "$RAIZ\midias", "$RAIZ\alertas", "$RAIZ\node", "$R
 }
 # Configuração com a chave do Firebase: só administradores e o sistema leem.
 # Pelos SIDs (S-1-5-18 = SYSTEM, S-1-5-32-544 = Administradores): o nome muda com o idioma do Windows.
-try {
-  $saida = & icacls $CFG /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 2>&1
-  if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: não consegui restringir a pasta de configuração ($saida). Seguindo." }
-} catch { Write-Host "Aviso: não consegui restringir a pasta de configuração ($($_.Exception.Message)). Seguindo." }
+Nativo 'icacls' @($CFG, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F') -OQue 'Restringir a pasta de configuração'
 
 $NODE = Join-Path $RAIZ 'node\node.exe'
 $NPM = Join-Path $RAIZ 'node\npm.cmd'
@@ -194,8 +218,10 @@ if ($Modo -ne 'config') {
   Get-ChildItem "$SRC\servers\worker" -File | Where-Object { $_.Name -match '\.(js|mjs|json)$' -and $_.Name -notmatch '\.test\.|emulator|package-lock' } |
     ForEach-Object { Copy-Item $_.FullName "$RAIZ\alertas" -Force }
   $env:Path = "$RAIZ\node;$env:Path"
-  Push-Location "$RAIZ\midias"; & $NPM install --omit=dev --no-audit --no-fund --loglevel=error; Pop-Location
-  Push-Location "$RAIZ\alertas"; & $NPM install --omit=dev --no-audit --no-fund --loglevel=error; Pop-Location
+  foreach ($pasta in 'midias', 'alertas') {
+    Push-Location "$RAIZ\$pasta"
+    try { Nativo $NPM @('install', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=error') -OQue "Instalar as dependências ($pasta)" -Exigir -Mostrar } finally { Pop-Location }
+  }
   # Regras compartilhadas com o painel (o pacote shared não está no registro do npm).
   # O servidor de mídias também usa (audiência das telas).
   foreach ($svc in @('alertas', 'midias')) {
@@ -300,21 +326,21 @@ if ($Acesso -eq 'tunel') {
   if (-not (Test-Path $cf)) { Baixar 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' $cf }
   # Serviço com o token atual (troca se o túnel mudou).
   if ((Test-Path "$SRC\segredos\tunel.token") -or -not (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue)) {
-    & $cf service uninstall *> $null
+    Nativo $cf @('service', 'uninstall')
     Start-Sleep -Seconds 2
-    & $cf service install ((Get-Content $tokArq -Raw).Trim()) *> $null
+    Nativo $cf @('service', 'install', ((Get-Content $tokArq -Raw).Trim())) -OQue 'Instalar o serviço do túnel (cloudflared)' -Exigir
   }
   Start-Service 'cloudflared' -ErrorAction SilentlyContinue
   Write-Host "Túnel: $((Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue).Status)"
   # Servidor em casa ou no escritório: não pode dormir.
-  & powercfg /change standby-timeout-ac 0 *> $null
-  & powercfg /change hibernate-timeout-ac 0 *> $null
-  & powercfg /hibernate off *> $null
+  Nativo 'powercfg' @('/change', 'standby-timeout-ac', '0')
+  Nativo 'powercfg' @('/change', 'hibernate-timeout-ac', '0')
+  Nativo 'powercfg' @('/hibernate', 'off')
   # Notebook como servidor: fechar a tampa não suspende, e na bateria (falta de luz) continua servindo.
-  & powercfg /change standby-timeout-dc 0 *> $null
-  & powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 *> $null
-  & powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 *> $null
-  & powercfg /setactive SCHEME_CURRENT *> $null
+  Nativo 'powercfg' @('/change', 'standby-timeout-dc', '0')
+  Nativo 'powercfg' @('/setacvalueindex', 'SCHEME_CURRENT', 'SUB_BUTTONS', 'LIDACTION', '0')
+  Nativo 'powercfg' @('/setdcvalueindex', 'SCHEME_CURRENT', 'SUB_BUTTONS', 'LIDACTION', '0')
+  Nativo 'powercfg' @('/setactive', 'SCHEME_CURRENT')
   # A placa de rede não pode ser desligada "para economizar energia".
   Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object {
     Disable-NetAdapterPowerManagement -Name $_.Name -NoRestart -ErrorAction SilentlyContinue *> $null
@@ -328,7 +354,7 @@ if ($Modo -ne 'config' -or $Acesso -eq 'tunel') {
   # Atrás do túnel o HTTPS é da Cloudflare: o Caddy só separa mídias, loja e MCP, ouvindo neste computador.
   $caddy = if ($Acesso -eq 'tunel') { $caddy.Replace('@DOMINIO@ {', "http://:8080 {`n`tbind 127.0.0.1") } else { $caddy.Replace('@DOMINIO@', $Dominio) }
   [IO.File]::WriteAllText("$RAIZ\caddy\Caddyfile", $caddy, $SEM_BOM)
-  & "$RAIZ\caddy\caddy.exe" validate --config "$RAIZ\caddy\Caddyfile" --adapter caddyfile *> $null
+  Nativo "$RAIZ\caddy\caddy.exe" @('validate', '--config', "$RAIZ\caddy\Caddyfile", '--adapter', 'caddyfile') -OQue 'Conferir a configuração do HTTPS (Caddy)' -Exigir
   Servico 'vertice-caddy' 'Vertice HTTPS (Caddy)' "$RAIZ\caddy\caddy.exe" "run --config `"$RAIZ\caddy\Caddyfile`" --adapter caddyfile" "$RAIZ\caddy" $null
   if ($Modo -eq 'instalar' -and $Acesso -ne 'tunel') {
     Passo 'Firewall'
