@@ -321,6 +321,14 @@ if ($Acesso -eq 'tunel') {
   $tokArq = Join-Path $CFG 'tunel.token'
   if (Test-Path "$SRC\segredos\tunel.token") { Escrever $tokArq @(((Get-Content "$SRC\segredos\tunel.token" -Raw).Trim())) }
   if (-not (Test-Path $tokArq)) { throw 'Falta o token do túnel. Rode pelo instalador com o túnel configurado.' }
+  # Só os caracteres do base64: tira BOM, aspas, espaços e quebras de linha que o arquivo possa ter.
+  $bruto = [IO.File]::ReadAllText($tokArq)
+  $tokenTunel = ($bruto -replace '[^A-Za-z0-9+/=]', '')
+  $tokOk = $false
+  try { $tokOk = (([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($tokenTunel))) -match '"t"\s*:') } catch { }
+  Write-Host "Token do túnel: $($tokenTunel.Length) caracteres, formato $(if ($tokOk) { 'ok' } else { 'INVÁLIDO' })."
+  if (-not $tokOk) { throw "O token do túnel não está no formato da Cloudflare (recebi $($bruto.Length) caracteres, começando com: $($bruto.Substring(0, [Math]::Min(6, $bruto.Length)) -replace '[^ -~]', '?')). Apague o túnel vertice-* na Cloudflare (Zero Trust › Redes › Túneis) e instale de novo." }
+  [IO.File]::WriteAllText($tokArq, $tokenTunel + "`n", $SEM_BOM)
   $cf = "$RAIZ\cloudflared\cloudflared.exe"
   New-Item -ItemType Directory -Force -Path "$RAIZ\cloudflared" | Out-Null
   if (-not (Test-Path $cf)) { Baixar 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' $cf }
@@ -328,7 +336,7 @@ if ($Acesso -eq 'tunel') {
   if ((Test-Path "$SRC\segredos\tunel.token") -or -not (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue)) {
     Nativo $cf @('service', 'uninstall')
     Start-Sleep -Seconds 2
-    Nativo $cf @('service', 'install', ((Get-Content $tokArq -Raw).Trim())) -OQue 'Instalar o serviço do túnel (cloudflared)' -Exigir
+    Nativo $cf @('service', 'install', $tokenTunel) -OQue 'Instalar o serviço do túnel (cloudflared)' -Exigir
   }
   Start-Service 'cloudflared' -ErrorAction SilentlyContinue
   Write-Host "Túnel: $((Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue).Status)"
