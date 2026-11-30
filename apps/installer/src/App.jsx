@@ -345,7 +345,7 @@ function ServerForm({ value, onCancel, onSave, defaults }) {
           {s.access === 'tunel' && (
             <>
               <p className="faint small">{defaults.cloudflareToken ? 'Automático: o instalador cria o túnel na sua conta da Cloudflare e aponta o domínio para ele.' : 'Para ser automático, informe o token de API da Cloudflare em Configuração. Ou cole abaixo o token de um túnel criado à mão.'} Pelo túnel grátis, cada envio de mídia vai até 100 MB.</p>
-              <Field label="Token do túnel (opcional, se criou à mão)" hint="Cloudflare Zero Trust › Redes › Túneis › seu túnel › token. Aponte o nome público para http://127.0.0.1:8080."><input type="password" value={s.tunnelToken || ''} onChange={(e) => set({ tunnelToken: e.target.value.trim() })} /></Field>
+              <Field label="Token do túnel (deixe vazio: é automático)" hint="Só se você criou o túnel à mão na Cloudflare Zero Trust (começa com eyJ…). NÃO cole aqui o token de API (cfut_…): esse vai em Configuração."><input type="password" value={s.tunnelToken || ''} onChange={(e) => set({ tunnelToken: e.target.value.trim() })} /></Field>
             </>
           )}
         </div>
