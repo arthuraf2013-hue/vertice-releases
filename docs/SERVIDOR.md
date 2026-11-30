@@ -66,7 +66,7 @@ Para guardar tudo num computador seu (escritório ou casa, internet comum), as T
 
 ## Instalar automaticamente com o Vértice Servidor (.exe)
 
-`Vertice-Servidor-Instalador-X.Y.Z.exe` é um arquivo só, sem instalação. Pede administrador para poder instalar neste Windows.
+`Vertice-Servidor-Instalador-X.Y.Z.exe` é um programa instalável: um clique instala em `Arquivos de Programas`, cria o atalho **Vértice Servidor** na Área de Trabalho e no Menu Iniciar, abre o programa e passa a abri-lo sozinho (minimizado) quando o Windows liga, por uma tarefa agendada com privilégio de administrador. Pede administrador para instalar. Desinstala pelo "Aplicativos instalados" do Windows (a configuração e os servidores cadastrados ficam). Atualizar o programa é rodar o instalador novo por cima.
 
 1. **Configuração:** conta de serviço do Firebase (JSON), chave do Gemini (grátis), e-mail (SMTP), WhatsApp e Asaas. Fica guardada neste PC, cifrada pelo Windows.
 2. **Servidores › + VPS Linux (SSH):** IP, porta, usuário (root ou com sudo), senha ou chave e o domínio do servidor de mídias (com IP fixo, o DNS precisa apontar para o IP; no túnel, o .exe cria o DNS). Use "Testar conexão".
