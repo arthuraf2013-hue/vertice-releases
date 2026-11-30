@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { timeAgo, formatDateTime, compareVersions } from '@vertice/shared';
 import { useCol, useDoc, useNow } from '../data/hooks.js';
 import { api } from '../data/api.js';
-import { Card, Table, Button, StatusBadge, Loading, EmptyState, Toggle, Input, MetricCard, useToast } from '../ui/kit.jsx';
+import { Card, Table, Button, StatusBadge, Loading, EmptyState, Toggle, Input, MetricCard, Segmented, useToast } from '../ui/kit.jsx';
 
 const STATUS = { ok: ['online', 'Em dia'], falhou: ['offline', 'Última atualização falhou'], atualizando: ['sync', 'Atualizando'] };
 
@@ -18,14 +18,14 @@ export function ConsoleServers() {
   const central = useDoc('platformConfig/servers');
   const [f, setF] = useState(null);
   if (!servers || central === undefined) return <Loading />;
-  const c = f || { autoUpdate: central?.autoUpdate !== false && !central?.pauseUpdates, start: central?.window?.start || '02:00', end: central?.window?.end || '05:00', pin: central?.pin || '' };
+  const c = f || { autoUpdate: central?.autoUpdate !== false && !central?.pauseUpdates, when: central?.window?.start ? 'janela' : 'sempre', start: central?.window?.start || '02:00', end: central?.window?.end || '05:00', pin: central?.pin || '' };
   const latest = servers.map((s) => s.available).filter(Boolean).sort((a, b) => compareVersions(b, a))[0];
   const cmd = async (s, type, label) => {
     await api.update(`platformServers/${s.id}`, { command: { id: `c${Date.now().toString(36)}`, type, at: Date.now(), by: 'console' } });
     toast(`${label}: pedido enviado para ${s.name}.`);
   };
   const save = async () => {
-    await api.set('platformConfig/servers', { autoUpdate: c.autoUpdate, pauseUpdates: !c.autoUpdate, window: { start: c.start, end: c.end }, pin: c.pin.trim(), updatedAt: api.NOW }, true);
+    await api.set('platformConfig/servers', { autoUpdate: c.autoUpdate, pauseUpdates: !c.autoUpdate, window: c.when === 'janela' ? { start: c.start, end: c.end } : null, pin: c.pin.trim(), updatedAt: api.NOW }, true);
     setF(null);
     toast('Regras transmitidas para todos os servidores.');
   };
@@ -53,9 +53,12 @@ export function ConsoleServers() {
       <Card title="Regras de atualização (vale para todos)" icon="calendar" iconTone="neutral">
         <div className="vx-form">
           <Toggle label="Atualizar sozinho quando sair versão nova" help="Desligado: só com Atualizar agora ou pelo Vértice Servidor." checked={c.autoUpdate} onChange={(v) => setF({ ...c, autoUpdate: v })} />
+          {c.autoUpdate && (
+            <Segmented label="Quando" value={c.when} onChange={(v) => setF({ ...c, when: v })} options={[{ value: 'sempre', label: 'Assim que sair (até 10 min)' }, { value: 'janela', label: 'Só num horário' }]} />
+          )}
           <div className="vx-form-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-            <Input label="Janela: das" type="time" value={c.start} onChange={(e) => setF({ ...c, start: e.target.value })} />
-            <Input label="até as" type="time" value={c.end} onChange={(e) => setF({ ...c, end: e.target.value })} />
+            {c.autoUpdate && c.when === 'janela' && <Input label="Das" type="time" value={c.start} onChange={(e) => setF({ ...c, start: e.target.value })} />}
+            {c.autoUpdate && c.when === 'janela' && <Input label="até as" type="time" value={c.end} onChange={(e) => setF({ ...c, end: e.target.value })} />}
             <Input label="Segurar todos na versão" help="Vazio = sempre a mais nova." value={c.pin} placeholder={latest || ''} onChange={(e) => setF({ ...c, pin: e.target.value })} />
           </div>
           <div><Button variant="primary" disabled={!f} onClick={save}>Transmitir regras</Button></div>

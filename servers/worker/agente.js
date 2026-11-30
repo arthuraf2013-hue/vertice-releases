@@ -235,4 +235,5 @@ if (db) {
 }
 setTimeout(() => { heartbeat(); checkUpdate(); }, 20_000);
 setInterval(heartbeat, 5 * 60_000);
-setInterval(() => checkUpdate(), 60 * 60_000);
+// Procura versão nova a cada 10 minutos: com "assim que sair", o servidor fica em dia logo depois da publicação.
+setInterval(() => checkUpdate(), 10 * 60_000);

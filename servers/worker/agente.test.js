@@ -30,7 +30,7 @@ test('janela de atualização (inclusive virando a noite)', () => {
 test('decide quando atualizar', () => {
   const base = { installed: '0.3.9', manifest: man('0.3.10'), central: {}, hhmm: '03:00' };
   assert.equal(shouldUpdate(base).update, true);
-  assert.equal(shouldUpdate({ ...base, hhmm: '14:00' }).update, false);
+  assert.equal(shouldUpdate({ ...base, hhmm: '14:00', central: { window: { start: '02:00', end: '05:00' } } }).update, false);
   assert.equal(shouldUpdate({ ...base, hhmm: '14:00', force: true }).update, true);
   assert.equal(shouldUpdate({ ...base, installed: '0.3.10' }).reason, 'em dia');
   assert.equal(shouldUpdate({ ...base, central: { pauseUpdates: true } }).update, false);
@@ -38,7 +38,9 @@ test('decide quando atualizar', () => {
   assert.equal(shouldUpdate({ ...base, failedVersion: '0.3.10' }).update, false);
   assert.equal(shouldUpdate({ ...base, failedVersion: '0.3.10', force: true }).update, true);
   assert.equal(shouldUpdate({ ...base, central: { window: null }, hhmm: '15:00' }).update, true);
-  assert.equal(normalizeCentral({}).window.start, '02:00');
+  assert.equal(normalizeCentral({}).window, null);
+  assert.equal(shouldUpdate({ ...base, central: {}, hhmm: '15:00' }).update, true);
+  assert.deepEqual(normalizeCentral({ window: { start: '02:00', end: '05:00' } }).window, { start: '02:00', end: '05:00' });
 });
 
 test('configuração central: só chaves permitidas e sem segredos', () => {
