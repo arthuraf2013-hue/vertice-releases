@@ -217,7 +217,10 @@ app.whenReady().then(() => {
         let tunnelToken = '';
         if (server.access === 'tunel' && !server.tunnelToken && mode !== 'atualizar') {
           onLine('Preparando o túnel da Cloudflare…');
-          tunnelToken = (await ensureTunnel({ apiToken: cfg.defaults.cloudflareToken, hostname: server.domain, name: server.name, onLine })).token;
+          tunnelToken = String((await ensureTunnel({ apiToken: cfg.defaults.cloudflareToken, hostname: server.domain, name: server.name, onLine })).token || '').trim();
+          let ok = false;
+          try { ok = /"t"\s*:/.test(Buffer.from(tunnelToken, 'base64').toString('utf8')); } catch { /* inválido */ }
+          onLine(`Cloudflare: token do túnel recebido (${tunnelToken.length} caracteres, formato ${ok ? 'ok' : 'INESPERADO'}).`);
         }
         const r = server.kind === 'local'
           ? await installLocal({ server, cfg, mode, payload: payload.file, onLine, tunnelToken })
