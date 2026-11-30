@@ -135,7 +135,6 @@ function DefinirEnv($arq, $k, $v, [switch]$SoSeFaltar) {
 function Servico($id, $nome, $exe, $argumentos, $pasta, $envArq) {
   $winsw = Join-Path $RAIZ 'winsw'
   $base = Join-Path $winsw $id
-  Copy-Item (Join-Path $winsw 'WinSW-x64.exe') "$base.exe" -Force
   $envs = ''
   if ($envArq -and (Test-Path $envArq)) {
     foreach ($l in Ler $envArq) {
@@ -160,9 +159,27 @@ $envs</service>
   $s = Get-Service -Name $id -ErrorAction SilentlyContinue
   # Reinstala para valer o .xml novo (configuração e caminhos).
   if ($s) {
-    if ($s.Status -ne 'Stopped') { Nativo "$base.exe" @('stop'); Start-Sleep -Seconds 2 }
+    if ($s.Status -ne 'Stopped') {
+      Nativo "$base.exe" @('stop')
+      Stop-Service -Name $id -Force -ErrorAction SilentlyContinue
+      Start-Sleep -Seconds 2
+    }
     Nativo "$base.exe" @('uninstall')
     Start-Sleep -Seconds 1
+  }
+  # O .exe do serviço não pode ser trocado enquanto roda: se ainda estiver preso, encerra o processo e tenta de novo.
+  $origem = Join-Path $winsw 'WinSW-x64.exe'
+  for ($t = 1; $t -le 5; $t++) {
+    try { Copy-Item $origem "$base.exe" -Force -ErrorAction Stop; break }
+    catch {
+      if ($t -eq 5) {
+        # Última saída: se o conteúdo já é igual, não precisa copiar.
+        if ((Test-Path "$base.exe") -and ((Get-FileHash $origem).Hash -eq (Get-FileHash "$base.exe").Hash)) { break }
+        throw "Não consegui atualizar $base.exe (em uso por outro programa): $($_.Exception.Message)"
+      }
+      Get-Process -Name $id -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+      Start-Sleep -Seconds (2 * $t)
+    }
   }
   Nativo "$base.exe" @('install') -OQue "Instalar o serviço $nome" -Exigir -Tentativas 3
   Nativo "$base.exe" @('start') -OQue "Ligar o serviço $nome" -Tentativas 3
