@@ -39,7 +39,7 @@ const toMin = (t) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 
-/** Dentro da janela de atualização (ex.: 02:00–05:00, pode virar a noite)? Sem janela = qualquer hora. */
+/** Dentro da janela de atualização (ex.: 02:00–05:00, pode virar a noite)? Sem janela = qualquer hora (assim que sair). */
 export function inWindow(win, hhmm) {
   const a = toMin(win?.start);
   const b = toMin(win?.end);
@@ -48,7 +48,7 @@ export function inWindow(win, hhmm) {
   return a < b ? t >= a && t < b : t >= a || t < b;
 }
 
-export const CENTRAL_DEFAULTS = { autoUpdate: true, pauseUpdates: false, window: { start: '02:00', end: '05:00' }, env: { midias: {}, alertas: {} }, pin: '' };
+export const CENTRAL_DEFAULTS = { autoUpdate: true, pauseUpdates: false, window: null, env: { midias: {}, alertas: {} }, pin: '' };
 
 /** Configuração central da Vetta (platformConfig/servers), com os padrões. */
 export function normalizeCentral(c = {}) {
@@ -56,7 +56,8 @@ export function normalizeCentral(c = {}) {
   return {
     autoUpdate: x.autoUpdate !== false,
     pauseUpdates: !!x.pauseUpdates,
-    window: x.window === null ? null : { start: x.window?.start || '02:00', end: x.window?.end || '05:00' },
+    // Padrão: atualiza assim que sai uma versão nova (sem janela). Com janela, só nela.
+    window: x.window?.start && x.window?.end ? { start: x.window.start, end: x.window.end } : null,
     env: { midias: { ...(x.env?.midias || {}) }, alertas: { ...(x.env?.alertas || {}) } },
     // Versão fixa (ex.: segurar todos numa versão enquanto testa a nova). Vazio = a mais nova.
     pin: /^\d+\.\d+\.\d+$/.test(x.pin || '') ? x.pin : '',

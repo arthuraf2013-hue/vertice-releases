@@ -590,7 +590,7 @@ function Fleet({ payload }) {
   const [data, setData] = useState(null);
   const [central, setCentral] = useState(null);
   const [msg, setMsg] = useState('');
-  const load = () => api.fleet().then((r) => { setData(r); if (r.central) setCentral({ autoUpdate: r.central.autoUpdate !== false, pauseUpdates: !!r.central.pauseUpdates, window: r.central.window || { start: '02:00', end: '05:00' }, pin: r.central.pin || '', env: r.central.env || { midias: {}, alertas: {} } }); });
+  const load = () => api.fleet().then((r) => { setData(r); if (r.central) setCentral({ autoUpdate: r.central.autoUpdate !== false, pauseUpdates: !!r.central.pauseUpdates, window: r.central.window?.start ? r.central.window : null, pin: r.central.pin || '', env: r.central.env || { midias: {}, alertas: {} } }); });
   useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, []);
   const latest = useMemo(() => payload?.version || data?.servers?.map((s) => s.available).filter(Boolean).sort((a, b) => cmpV(b, a))[0], [payload, data]);
   if (!data) return <div className="page"><h1>Instalações</h1><p className="faint">Carregando…</p></div>;
@@ -636,8 +636,13 @@ function Fleet({ payload }) {
         <Section title="Regras de atualização (vale para todos)" desc="O agente de cada servidor ouve estas regras em tempo real.">
           <label className="toggle"><input type="checkbox" checked={central.autoUpdate && !central.pauseUpdates} onChange={(e) => setCentral({ ...central, autoUpdate: e.target.checked, pauseUpdates: !e.target.checked })} /><span /><div><b>Atualizar sozinho quando sair versão nova</b><small>Desligado: só atualiza com "Atualizar agora" ou pelo instalador.</small></div></label>
           <div className="grid3">
-            <Field label="Janela: das"><input type="time" value={central.window.start} onChange={(e) => setCentral({ ...central, window: { ...central.window, start: e.target.value } })} /></Field>
-            <Field label="até as"><input type="time" value={central.window.end} onChange={(e) => setCentral({ ...central, window: { ...central.window, end: e.target.value } })} /></Field>
+            <Field label="Quando">
+              <select value={central.window ? 'janela' : 'sempre'} onChange={(e) => setCentral({ ...central, window: e.target.value === 'janela' ? { start: '02:00', end: '05:00' } : null })}>
+                <option value="sempre">Assim que sair (até 10 min)</option>
+                <option value="janela">Só num horário</option>
+              </select>
+            </Field>
+            {central.window && <Field label="Das / até as"><div className="row"><input type="time" value={central.window.start} onChange={(e) => setCentral({ ...central, window: { ...central.window, start: e.target.value } })} /><input type="time" value={central.window.end} onChange={(e) => setCentral({ ...central, window: { ...central.window, end: e.target.value } })} /></div></Field>}
             <Field label="Segurar todos na versão" hint="Vazio = sempre a mais nova."><input value={central.pin} placeholder={latest || '0.3.9'} onChange={(e) => setCentral({ ...central, pin: e.target.value.trim() })} /></Field>
           </div>
           <button type="button" className="btn primary" onClick={saveCentral}>Transmitir regras</button>
