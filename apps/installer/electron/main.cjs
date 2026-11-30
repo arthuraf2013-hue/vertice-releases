@@ -213,18 +213,47 @@ app.whenReady().then(() => {
       const onLine = (line) => { out.write(`${line}\n`); send('install:log', { id, line }); };
       send('install:status', { id, status: 'rodando' });
       try {
-        // Sem IP fixo: cria (ou reaproveita) o túnel da Cloudflare e liga o domínio a ele antes de instalar.
-        let tunnelToken = '';
-        if (server.access === 'tunel' && !server.tunnelToken && mode !== 'atualizar') {
-          onLine('Preparando o túnel da Cloudflare…');
-          tunnelToken = String((await ensureTunnel({ apiToken: cfg.defaults.cloudflareToken, hostname: server.domain, name: server.name, onLine })).token || '').trim();
-          let ok = false;
-          try { ok = /"t"\s*:/.test(Buffer.from(tunnelToken, 'base64').toString('utf8')); } catch { /* inválido */ }
-          onLine(`Cloudflare: token do túnel recebido (${tunnelToken.length} caracteres, formato ${ok ? 'ok' : 'INESPERADO'}).`);
+        /*
+         * Tenta até 3 vezes. Entre uma e outra o instalador lê o que deu errado e corrige sozinho:
+         *  - token do túnel inválido ou túnel quebrado → apaga o túnel na Cloudflare e cria de novo;
+         *  - falha passageira (rede, serviço ainda subindo, arquivo preso) → espera e repete.
+         */
+        const visto = [];
+        const registra = (line) => { visto.push(String(line)); if (visto.length > 400) visto.shift(); onLine(line); };
+        let recreate = false;
+        let r = null;
+        for (let tentativa = 1; tentativa <= 3; tentativa++) {
+          if (tentativa > 1) { visto.length = 0; await new Promise((res) => setTimeout(res, 15000)); }
+          try {
+            // Sem IP fixo: cria (ou reaproveita) o túnel da Cloudflare e liga o domínio a ele antes de instalar.
+            let tunnelToken = '';
+            if (server.access === 'tunel' && !server.tunnelToken && mode !== 'atualizar') {
+              registra('Preparando o túnel da Cloudflare…');
+              tunnelToken = String((await ensureTunnel({ apiToken: cfg.defaults.cloudflareToken, hostname: server.domain, name: server.name, onLine: registra, recreate })).token || '').trim();
+              let tokOk = false;
+              try { tokOk = /"t"\s*:/.test(Buffer.from(tunnelToken, 'base64').toString('utf8')); } catch { /* inválido */ }
+              registra(`Cloudflare: token do túnel recebido (${tunnelToken.length} caracteres, formato ${tokOk ? 'ok' : 'INESPERADO'}).`);
+              if (!tokOk && !recreate) { recreate = true; registra('Corrigindo sozinho: o token veio fora do formato; vou criar o túnel de novo.'); tentativa -= 1; continue; }
+            }
+            r = server.kind === 'local'
+              ? await installLocal({ server, cfg, mode, payload: payload.file, onLine: registra, tunnelToken })
+              : await installSsh({ server, cfg, mode, payload: payload.file, onLine: registra, tunnelToken });
+          } catch (e) {
+            if (/recusou o token|não está nesta conta|Já existe um registro|Informe o token/.test(e.message)) throw e; // não adianta repetir
+            r = { code: 1, ok: false, erro: e.message };
+            registra(`ERRO: ${e.message}`);
+          }
+          if (r.code === 0 && r.ok) break;
+          const texto = visto.join('\n');
+          if (r.code === 3) break; // o instalador voltou para a versão anterior de propósito
+          if (tentativa === 3) break;
+          if (/token do túnel|illegal base64|INVÁLIDO|tunnel token|Instalar o serviço do túnel/i.test(texto) && !recreate && server.access === 'tunel') {
+            recreate = true;
+            registra(`Corrigindo sozinho: o túnel da Cloudflare deu problema; vou apagar e criar de novo (tentativa ${tentativa + 1} de 3).`);
+          } else {
+            registra(`Corrigindo sozinho: tentando de novo em 15 segundos (tentativa ${tentativa + 1} de 3).`);
+          }
         }
-        const r = server.kind === 'local'
-          ? await installLocal({ server, cfg, mode, payload: payload.file, onLine, tunnelToken })
-          : await installSsh({ server, cfg, mode, payload: payload.file, onLine, tunnelToken });
         const ok = r.code === 0 && r.ok;
         results[id] = { ok, version: r.version || null, https: !!r.https, code: r.code, log: logFile };
         // Guarda a identidade do servidor (primeira conexão) e o resultado.

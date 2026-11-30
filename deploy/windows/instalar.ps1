@@ -55,18 +55,24 @@ function Passo($t) { Write-Host ''; Write-Host "== $t" }
   Quem decide se falhou é o código de saída. -Exigir: falha para a instalação; -OQue: só avisa.
 #>
 function Nativo {
-  param([Parameter(Mandatory)][string]$Exe, [string[]]$Argumentos = @(), [string]$OQue = '', [switch]$Exigir, [switch]$Mostrar)
+  param([Parameter(Mandatory)][string]$Exe, [string[]]$Argumentos = @(), [string]$OQue = '', [switch]$Exigir, [switch]$Mostrar, [int]$Tentativas = 1)
   $antes = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  $saida = @()
-  try {
-    $saida = @(& $Exe @Argumentos 2>&1 | ForEach-Object { "$_" })
-    $codigo = $LASTEXITCODE
-  } catch {
-    $saida += $_.Exception.Message
-    $codigo = -1
-  } finally { $ErrorActionPreference = $antes }
-  if ($null -eq $codigo) { $codigo = 0 }
+  # Falha passageira (antivírus segurando o arquivo, serviço ainda parando): tenta de novo sozinho.
+  for ($t = 1; $t -le $Tentativas; $t++) {
+    $saida = @()
+    try {
+      $saida = @(& $Exe @Argumentos 2>&1 | ForEach-Object { "$_" })
+      $codigo = $LASTEXITCODE
+    } catch {
+      $saida += $_.Exception.Message
+      $codigo = -1
+    }
+    if ($null -eq $codigo) { $codigo = 0 }
+    if ($codigo -eq 0) { break }
+    if ($t -lt $Tentativas) { Write-Host "Aviso: $OQue falhou (tentativa $t de $Tentativas), tentando de novo…"; Start-Sleep -Seconds (3 * $t) }
+  }
+  $ErrorActionPreference = $antes
   $script:UltimoCodigo = $codigo
   if ($Mostrar) { $saida | Where-Object { $_ } | ForEach-Object { Write-Host $_ } }
   if ($codigo -ne 0) {
@@ -158,8 +164,17 @@ $envs</service>
     Nativo "$base.exe" @('uninstall')
     Start-Sleep -Seconds 1
   }
-  Nativo "$base.exe" @('install') -OQue "Instalar o serviço $nome" -Exigir
-  Nativo "$base.exe" @('start') -OQue "Ligar o serviço $nome"
+  Nativo "$base.exe" @('install') -OQue "Instalar o serviço $nome" -Exigir -Tentativas 3
+  Nativo "$base.exe" @('start') -OQue "Ligar o serviço $nome" -Tentativas 3
+  # Conferência: serviço que não subiu é religado (3 vezes) antes de a instalação seguir.
+  for ($t = 1; $t -le 3; $t++) {
+    Start-Sleep -Seconds 2
+    $sv = Get-Service -Name $id -ErrorAction SilentlyContinue
+    if ($sv -and $sv.Status -eq 'Running') { break }
+    Start-Service -Name $id -ErrorAction SilentlyContinue
+  }
+  $sv = Get-Service -Name $id -ErrorAction SilentlyContinue
+  if (-not $sv -or $sv.Status -ne 'Running') { Write-Host "Aviso: o serviço $nome não ficou rodando (estado: $($sv.Status)). Veja C:\Vertice\logs." }
 }
 function PararServico($id) {
   $s = Get-Service -Name $id -ErrorAction SilentlyContinue
@@ -333,13 +348,33 @@ if ($Acesso -eq 'tunel') {
   New-Item -ItemType Directory -Force -Path "$RAIZ\cloudflared" | Out-Null
   if (-not (Test-Path $cf)) { Baixar 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' $cf }
   # Serviço com o token atual (troca se o túnel mudou).
-  if ((Test-Path "$SRC\segredos\tunel.token") -or -not (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue)) {
+  $temTunel = (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue) -or (Get-Service -Name 'vertice-tunel' -ErrorAction SilentlyContinue)
+  if ((Test-Path "$SRC\segredos\tunel.token") -or -not $temTunel) {
     Nativo $cf @('service', 'uninstall')
+    $velho = Get-Service -Name 'vertice-tunel' -ErrorAction SilentlyContinue
+    if ($velho) { PararServico 'vertice-tunel'; Nativo "$RAIZ\winsw\vertice-tunel.exe" @('uninstall') }
     Start-Sleep -Seconds 2
-    Nativo $cf @('service', 'install', $tokenTunel) -OQue 'Instalar o serviço do túnel (cloudflared)' -Exigir
+    $feito = $false
+    try {
+      Nativo $cf @('service', 'install', $tokenTunel) -OQue 'Instalar o serviço do túnel (cloudflared)' -Exigir -Tentativas 2
+      Start-Service 'cloudflared' -ErrorAction SilentlyContinue
+      Start-Sleep -Seconds 4
+      $feito = ((Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue).Status -eq 'Running')
+    } catch { Write-Host "Aviso: $($_.Exception.Message)" }
+    if (-not $feito) {
+      # Plano B: o túnel roda como serviço do próprio Vértice (WinSW), com o token em variável de ambiente.
+      Write-Host 'O serviço nativo do cloudflared não subiu. Instalando o túnel pelo serviço do Vértice…'
+      Nativo $cf @('service', 'uninstall')
+      Remove-Item "$env:ProgramData\cloudflared" -Recurse -Force -ErrorAction SilentlyContinue
+      $envTun = Join-Path $CFG 'tunel.env'
+      Escrever $envTun @("TUNNEL_TOKEN=$tokenTunel")
+      Servico 'vertice-tunel' 'Vertice Tunel (cloudflared)' $cf 'tunnel --no-autoupdate run' "$RAIZ\cloudflared" $envTun
+    }
   }
   Start-Service 'cloudflared' -ErrorAction SilentlyContinue
-  Write-Host "Túnel: $((Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue).Status)"
+  Start-Service 'vertice-tunel' -ErrorAction SilentlyContinue
+  $stT = if (Get-Service -Name 'vertice-tunel' -ErrorAction SilentlyContinue) { (Get-Service -Name 'vertice-tunel').Status } else { (Get-Service -Name 'cloudflared' -ErrorAction SilentlyContinue).Status }
+  Write-Host "Túnel: $stT"
   # Servidor em casa ou no escritório: não pode dormir.
   Nativo 'powercfg' @('/change', 'standby-timeout-ac', '0')
   Nativo 'powercfg' @('/change', 'hibernate-timeout-ac', '0')
