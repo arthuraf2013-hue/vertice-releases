@@ -9,7 +9,7 @@
     "build": "vite build && node electron/build.mjs",
     "start": "npm run build && electron .",
     "test": "node --test electron/segredos.test.cjs electron/clonar.test.cjs",
-    "electron:build": "npm run build && electron-builder --win portable --publish never"
+    "electron:build": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "@vertice/shared": "*",
@@ -46,7 +46,7 @@
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
@@ -58,8 +58,15 @@
     "electronVersion": "45.2.3",
     "npmRebuild": false,
     "publish": null,
-    "portable": {
-      "requestExecutionLevel": "admin",
+    "nsis": {
+      "oneClick": true,
+      "perMachine": true,
+      "runAfterFinish": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Vértice Servidor",
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
       "artifactName": "Vertice-Servidor-Instalador-${version}.${ext}"
     }
   }

@@ -95,6 +95,8 @@ function createWindow() {
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false },
   });
+  // Aberto pelo Windows no logon: fica minimizado, sem tomar a tela de quem chegou.
+  if (process.argv.includes('--iniciado-com-o-windows')) win.minimize();
   win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   win.webContents.once('did-finish-load', () => { windowLoaded = true; startLog('janela aberta', app.commandLine.hasSwitch('no-sandbox') ? '(sem sandbox)' : ''); });
   // Janela que não carrega em 20 s também é sinal do mesmo problema.
@@ -110,11 +112,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(() => {
-  // O app do servidor liga junto com o Windows (só instalado de verdade; o programa em desenvolvimento não mexe nisso).
-  // Os serviços (mídias, túnel, alertas) já sobem sozinhos; o app aberto mostra o estado e as instalações.
-  if (process.platform === 'win32' && app.isPackaged) {
-    try { app.setLoginItemSettings({ openAtLogin: true, path: process.execPath, args: ['--iniciado-com-o-windows'] }); } catch (e) { startLog('inicio com o Windows', e.message); }
-  }
+  // O instalador do programa cria a tarefa que abre o app quando o Windows liga (build/installer.nsh).
   ipcMain.handle('cfg:load', () => loadConfig());
   ipcMain.handle('cfg:save', (_e, cfg) => saveConfig(cfg));
   ipcMain.handle('cfg:warnings', (_e, cfg) => configWarnings(normalizeConfig(cfg).defaults));
