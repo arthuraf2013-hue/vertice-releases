@@ -10,6 +10,8 @@
  */
 
 export const GEMINI_DEFAULT_MODEL = 'gemini-flash-latest';
+/** Textos curtos (nomes, estimativas, resumos): o modelo "lite" é o mais rápido da camada gratuita. */
+export const GEMINI_DEFAULT_FAST_MODEL = 'gemini-flash-lite-latest';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 /** Qual provedor e modelos este servidor usa. null = sem IA configurada. */
@@ -17,7 +19,7 @@ export function llmConfig(env = {}) {
   const want = String(env.AI_PROVIDER || '').toLowerCase();
   const gemini = env.GEMINI_API_KEY ? {
     provider: 'gemini', key: env.GEMINI_API_KEY,
-    model: env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL, fast: env.GEMINI_FAST_MODEL || env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL,
+    model: env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL, fast: env.GEMINI_FAST_MODEL || env.GEMINI_MODEL || GEMINI_DEFAULT_FAST_MODEL,
   } : null;
   const anthropic = env.ANTHROPIC_API_KEY ? {
     provider: 'anthropic', key: env.ANTHROPIC_API_KEY,
@@ -83,7 +85,7 @@ export function geminiContents(messages = []) {
 }
 
 /** Pedido completo do Gemini. toolName = obriga a usar essa ferramenta. */
-export function geminiRequest({ system = '', tools = [], messages = [], max = 1500, toolName = null } = {}) {
+export function geminiRequest({ system = '', tools = [], messages = [], max = 1500, toolName = null, think = true } = {}) {
   return {
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
     contents: geminiContents(messages),
@@ -91,8 +93,9 @@ export function geminiRequest({ system = '', tools = [], messages = [], max = 15
       tools: [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 1200), parameters: geminiSchema(t.input_schema) })) }],
       toolConfig: { functionCallingConfig: toolName ? { mode: 'ANY', allowedFunctionNames: [toolName] } : { mode: 'AUTO' } },
     } : {}),
-    // Os modelos novos pensam antes de responder e o pensamento conta no limite: sobra espaço para ele.
-    generationConfig: { maxOutputTokens: max + 6000 },
+    // Os modelos novos pensam antes de responder, e pensar é o que mais demora. Texto curto: sem pensar.
+    // Conversa com ferramentas: um pouco de pensamento (qualidade das chamadas), sem exagero.
+    generationConfig: { maxOutputTokens: max + (think ? 1500 : 200), ...(think === true ? { thinkingConfig: { thinkingBudget: 512 } } : think === false ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
   };
 }
 
@@ -126,11 +129,17 @@ export async function callLLM({ env = {}, doFetch = fetch, system = '', tools = 
   if (!cfg) throw Object.assign(new Error('A IA não está configurada neste servidor.'), { code: 'NO_AI' });
   const useModel = model || (fast ? cfg.fast : cfg.model);
   if (cfg.provider === 'gemini') {
-    const r = await doFetch(`${GEMINI_URL}/${encodeURIComponent(useModel)}:generateContent`, {
+    const call = (think) => doFetch(`${GEMINI_URL}/${encodeURIComponent(useModel)}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
-      body: JSON.stringify(geminiRequest({ system, tools, messages, max, toolName })),
+      body: JSON.stringify(geminiRequest({ system, tools, messages, max, toolName, think })),
     });
+    let r = await call(fast && !tools.length ? false : true);
+    // Alguns modelos não aceitam limitar o pensamento (400): repete como antes, sem o limite.
+    if (r.status === 400) {
+      const first = await r.clone().text().catch(() => '');
+      if (/think/i.test(first)) r = await call(null);
+    }
     if (!r.ok) {
       const detail = await r.text().catch(() => '');
       throw Object.assign(new Error(`Gemini respondeu ${r.status}: ${detail.slice(0, 200)}`), { status: r.status });

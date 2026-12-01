@@ -60,7 +60,8 @@ describe('IA dos servidores (Gemini gratuito ou Anthropic)', () => {
     const fake = async (url, o) => { calls.push([url, o.headers, JSON.parse(o.body)]); return new Response(JSON.stringify(url.includes('google') ? { candidates: [{ content: { parts: [{ text: 'Oi' }] } }] } : { content: [{ type: 'text', text: 'Olá' }], stop_reason: 'end_turn' })); };
     const g = await callLLM({ env: { GEMINI_API_KEY: 'k' }, doFetch: fake, messages: [{ role: 'user', content: 'oi' }], fast: true });
     expect(llmText(g)).toBe('Oi');
-    expect(calls[0][0]).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent');
+    expect(calls[0][0]).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent');
+    expect(calls[0][2].generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
     expect(calls[0][1]['x-goog-api-key']).toBe('k');
     const a = await callLLM({ env: { ANTHROPIC_API_KEY: 'a' }, doFetch: fake, messages: [{ role: 'assistant', content: [{ type: 'tool_use', id: 't', name: 'x', input: {}, sig: 'S', gid: 'G' }] }] });
     expect(llmText(a)).toBe('Olá');
@@ -68,5 +69,19 @@ describe('IA dos servidores (Gemini gratuito ou Anthropic)', () => {
     await expect(callLLM({ env: {}, messages: [] })).rejects.toThrow('não está configurada');
     const err = async () => new Response('quota', { status: 429 });
     await expect(callLLM({ env: { GEMINI_API_KEY: 'k' }, doFetch: err, messages: [{ role: 'user', content: 'x' }] })).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('conversa com ferramentas pensa pouco; se o modelo recusa o limite, repete sem ele', async () => {
+    const bodies = [];
+    const fake = async (url, o) => {
+      const b = JSON.parse(o.body); bodies.push(b);
+      if (b.generationConfig.thinkingConfig) return new Response('thinkingConfig não é aceito neste modelo', { status: 400 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Oi' }] } }] }));
+    };
+    const out = await callLLM({ env: { GEMINI_API_KEY: 'k' }, doFetch: fake, messages: [{ role: 'user', content: 'oi' }], tools: [{ name: 'x', description: 'd', input_schema: { type: 'object', properties: {} } }] });
+    expect(llmText(out)).toBe('Oi');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].generationConfig.thinkingConfig).toEqual({ thinkingBudget: 512 });
+    expect(bodies[1].generationConfig.thinkingConfig).toBeUndefined();
   });
 });
