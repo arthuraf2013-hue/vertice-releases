@@ -51,6 +51,7 @@ export function Assistant() {
   const [msgs, setMsgs] = useState([]); // conversa no formato da API
   const [view, setView] = useState([]); // o que aparece na tela
   const [busy, setBusy] = useState(false);
+  const [live, setLive] = useState(false); // resposta chegando aos poucos
   const [pending, setPending] = useState(null); // { plan, resolve }
   const [input, setInput] = useState('');
   const [left, setLeft] = useState(null);
@@ -187,12 +188,36 @@ export function Assistant() {
   async function converse(history) {
     let h = history;
     for (let step = 0; step < MAX_STEPS; step++) {
-      const r = await api.aiAgent(companyId, { system, tools, messages: lighten(h) });
+      // O texto aparece conforme a IA escreve: uma mensagem "viva" que o fim da resposta só confirma.
+      let liveKey = null;
+      let acc = '';
+      const onText = (d) => {
+        acc += d;
+        if (!acc.trim()) return;
+        if (!liveKey) {
+          liveKey = `live-${Date.now()}-${Math.random()}`;
+          const k = liveKey;
+          setLive(true);
+          setView((v) => [...v, { k, who: 'bot', text: acc.trimStart() }]);
+        } else {
+          const k = liveKey;
+          const t = acc.trimStart();
+          setView((v) => v.map((m) => (m.k === k ? { ...m, text: t } : m)));
+        }
+      };
+      let r;
+      try { r = await api.aiAgent(companyId, { system, tools, messages: lighten(h) }, onText); } finally { setLive(false); }
       if (r.left != null) setLeft(r.left);
       const content = r.content || [];
       h = [...h, { role: 'assistant', content }];
       setMsgs(h);
-      for (const b of content) if (b.type === 'text' && b.text.trim()) show({ who: 'bot', text: b.text.trim() });
+      const finalText = content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+      if (liveKey) {
+        const k = liveKey;
+        setView((v) => (finalText ? v.map((m) => (m.k === k ? { ...m, text: finalText } : m)) : v.filter((m) => m.k !== k)));
+      } else {
+        for (const b of content) if (b.type === 'text' && b.text.trim()) show({ who: 'bot', text: b.text.trim() });
+      }
       const uses = content.filter((b) => b.type === 'tool_use');
       if (!uses.length) return;
       const results = [];
@@ -368,7 +393,7 @@ export function Assistant() {
                   )
             ))}
             {pending && <ConfirmCard plan={pending.plan} onAnswer={(ok) => pending.resolve(ok)} />}
-            {busy && !pending && <div className="vx-va-row"><VeraAvatar size={24} /><div className="vx-va-typing" aria-label={`${AGENT_PERSONA.name} está pensando`}><i /><i /><i /></div></div>}
+            {busy && !pending && !live && <div className="vx-va-row"><VeraAvatar size={24} /><div className="vx-va-typing" aria-label={`${AGENT_PERSONA.name} está pensando`}><i /><i /><i /></div></div>}
           </div>
           {files.length > 0 && (
             <div className="vx-va-attach" aria-label="Anexos">

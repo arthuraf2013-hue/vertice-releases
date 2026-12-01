@@ -369,15 +369,37 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     mediaServerUrl: mediaBase,
 
     /** Assistente de IA: manda a conversa e as ferramentas; o servidor chama a IA (a chave fica lá). */
-    async aiAgent(companyId, payload) {
+    async aiAgent(companyId, payload, onText) {
       if (!mediaBase) throw new Error('O assistente precisa do servidor de mídias configurado.');
       const res = await mfetch(`${mediaBase}/v1/ai/${companyId}/agente`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(onText ? { ...payload, stream: true } : payload),
       });
       if (!res.ok) throw new Error(await mediaError(res));
-      return res.json();
+      // Servidor antigo (sem fluxo) responde JSON de uma vez: segue igual.
+      if (!onText || !/ndjson/.test(res.headers.get('content-type') || '') || !res.body) return res.json();
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      let done = null;
+      const handle = (l) => {
+        if (!l.trim()) return;
+        let ev; try { ev = JSON.parse(l); } catch { return; }
+        if (ev.t === 'text') onText(ev.d);
+        else if (ev.t === 'done') done = ev;
+        else if (ev.t === 'error') throw new Error(ev.error || 'O assistente não respondeu agora.');
+      };
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i)); buf = buf.slice(i + 1); }
+      }
+      handle(buf);
+      if (!done) throw new Error('A resposta do assistente foi interrompida. Tente de novo.');
+      return done;
     },
 
     /** Audiência de uma tela: entorno (OpenStreetMap), população (IBGE) e estimativa da IA, pelo servidor de mídias. */

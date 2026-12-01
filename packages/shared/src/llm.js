@@ -14,9 +14,19 @@ export const GEMINI_DEFAULT_MODEL = 'gemini-flash-latest';
 export const GEMINI_DEFAULT_FAST_MODEL = 'gemini-flash-lite-latest';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-/** Qual provedor e modelos este servidor usa. null = sem IA configurada. */
-export function llmConfig(env = {}) {
-  const want = String(env.AI_PROVIDER || '').toLowerCase();
+export const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
+export const GROQ_DEFAULT_FAST_MODEL = 'openai/gpt-oss-20b';
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+
+/**
+ * Provedores disponíveis, na ordem em que são tentados. Sem AI_PROVIDER: Groq (o mais rápido, grátis),
+ * depois Gemini (grátis, limite maior), depois Anthropic (pago). AI_PROVIDER escolhe quem vai primeiro.
+ */
+export function llmChain(env = {}) {
+  const groq = env.GROQ_API_KEY ? {
+    provider: 'groq', key: env.GROQ_API_KEY,
+    model: env.GROQ_MODEL || GROQ_DEFAULT_MODEL, fast: env.GROQ_FAST_MODEL || env.GROQ_MODEL || GROQ_DEFAULT_FAST_MODEL,
+  } : null;
   const gemini = env.GEMINI_API_KEY ? {
     provider: 'gemini', key: env.GEMINI_API_KEY,
     model: env.GEMINI_MODEL || GEMINI_DEFAULT_MODEL, fast: env.GEMINI_FAST_MODEL || env.GEMINI_MODEL || GEMINI_DEFAULT_FAST_MODEL,
@@ -25,10 +35,15 @@ export function llmConfig(env = {}) {
     provider: 'anthropic', key: env.ANTHROPIC_API_KEY,
     model: env.AGENT_MODEL || 'claude-sonnet-5-5', fast: env.AI_MODEL || 'claude-haiku-5-5',
   } : null;
-  if (want === 'anthropic') return anthropic || gemini;
-  if (want === 'gemini') return gemini || anthropic;
-  return gemini || anthropic;
+  const all = { groq, gemini, anthropic };
+  const want = String(env.AI_PROVIDER || '').toLowerCase();
+  const order = ['groq', 'gemini', 'anthropic'];
+  if (all[want]) order.splice(order.indexOf(want), 1), order.unshift(want);
+  return order.map((k) => all[k]).filter(Boolean);
 }
+
+/** Qual provedor e modelos este servidor usa primeiro. null = sem IA configurada. */
+export const llmConfig = (env = {}) => llmChain(env)[0] || null;
 
 /* ---------------- Formato do Gemini ---------------- */
 
@@ -118,36 +133,161 @@ export function fromGemini(json, newId = () => `g${Math.random().toString(36).sl
   return { content, stop_reason: stop, blocked: !cand && json?.promptFeedback?.blockReason ? json.promptFeedback.blockReason : null };
 }
 
+/* ---------------- Formato OpenAI (Groq) ---------------- */
+
+const hasImages = (messages = []) => messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'image'));
+
+/** Mensagens no formato da Vera → mensagens do chat completions (Groq). */
+export function openaiMessages(messages = [], system = '') {
+  const out = system ? [{ role: 'system', content: system }] : [];
+  for (const m of messages) {
+    if (typeof m.content === 'string') { out.push({ role: m.role, content: m.content }); continue; }
+    const blocks = m.content || [];
+    if (m.role === 'assistant') {
+      const text = textOf(blocks);
+      const calls = blocks.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } }));
+      out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
+    } else {
+      // Resultados das ferramentas vêm logo depois da chamada; o texto da pessoa, depois deles.
+      for (const b of blocks) if (b.type === 'tool_result') out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: textOf(b.content) || (b.is_error ? 'Erro.' : 'ok') });
+      const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+      if (text) out.push({ role: 'user', content: text });
+    }
+  }
+  return out;
+}
+
+export function openaiRequest({ system = '', tools = [], messages = [], max = 1500, toolName = null, fast = false, model, stream = false } = {}) {
+  return {
+    model,
+    messages: openaiMessages(messages, system),
+    max_completion_tokens: max + 1500,
+    // Os modelos gpt-oss pensam; "low" mantém as chamadas de ferramenta boas sem esperar à toa.
+    reasoning_effort: 'low',
+    ...(stream ? { stream: true } : {}),
+    ...(tools.length ? {
+      tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: String(t.description || '').slice(0, 1200), parameters: t.input_schema } })),
+      tool_choice: toolName ? { type: 'function', function: { name: toolName } } : 'auto',
+    } : {}),
+  };
+}
+
+/** Resposta do chat completions → blocos no formato da Vera. */
+export function fromOpenAI(json) {
+  const ch = json?.choices?.[0];
+  const msg = ch?.message || {};
+  const content = [];
+  if (typeof msg.content === 'string' && msg.content) content.push({ type: 'text', text: msg.content });
+  for (const c of msg.tool_calls || []) {
+    let input = {};
+    try { input = JSON.parse(c.function?.arguments || '{}'); } catch { /* argumentos quebrados: ferramenta sem dados */ }
+    content.push({ type: 'tool_use', id: c.id, name: c.function?.name, input });
+  }
+  const stop = content.some((b) => b.type === 'tool_use') ? 'tool_use' : ch?.finish_reason === 'length' ? 'max_tokens' : 'end_turn';
+  return { content, stop_reason: stop };
+}
+
+/** Linhas "data: …" de uma resposta em fluxo (SSE). */
+async function* sseData(res) {
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).replace(/\r$/, '');
+      buf = buf.slice(i + 1);
+      if (line.startsWith('data:')) { const d = line.slice(5).trim(); if (d && d !== '[DONE]') yield d; }
+    }
+  }
+  const rest = buf.trim();
+  if (rest.startsWith('data:')) { const d = rest.slice(5).trim(); if (d && d !== '[DONE]') yield d; }
+}
+
+/** Lê o fluxo do Groq: manda cada pedaço de texto para onText e devolve a resposta inteira. */
+async function readOpenAIStream(res, onText) {
+  let text = '';
+  let finish = null;
+  const calls = [];
+  for await (const d of sseData(res)) {
+    let j; try { j = JSON.parse(d); } catch { continue; }
+    const ch = j.choices?.[0];
+    if (!ch) continue;
+    const delta = ch.delta || {};
+    if (delta.content) { text += delta.content; onText(delta.content); }
+    for (const t of delta.tool_calls || []) {
+      const c = (calls[t.index ?? 0] ||= { id: '', function: { name: '', arguments: '' } });
+      if (t.id) c.id = t.id;
+      if (t.function?.name) c.function.name += t.function.name;
+      if (t.function?.arguments) c.function.arguments += t.function.arguments;
+    }
+    if (ch.finish_reason) finish = ch.finish_reason;
+  }
+  return fromOpenAI({ choices: [{ message: { content: text, tool_calls: calls.filter(Boolean) }, finish_reason: finish }] });
+}
+
+/** Lê o fluxo do Gemini (streamGenerateContent?alt=sse), juntando as partes. */
+async function readGeminiStream(res, onText) {
+  const parts = [];
+  let finishReason; let blocked = null;
+  for await (const d of sseData(res)) {
+    let j; try { j = JSON.parse(d); } catch { continue; }
+    const cand = j.candidates?.[0];
+    if (!cand && j.promptFeedback?.blockReason) blocked = j.promptFeedback;
+    for (const p of cand?.content?.parts || []) {
+      parts.push(p);
+      if (!p.thought && typeof p.text === 'string' && p.text) onText(p.text);
+    }
+    if (cand?.finishReason) finishReason = cand.finishReason;
+  }
+  return fromGemini({ candidates: parts.length || finishReason ? [{ content: { parts }, finishReason }] : [], promptFeedback: blocked || undefined });
+}
+
 /* ---------------- Chamada ---------------- */
 
-/**
- * Chama a IA configurada. → { content, stop_reason } no formato da Vera.
- * fast = modelo rápido (textos curtos, nomes, estimativas). toolName = obriga essa ferramenta.
- */
-export async function callLLM({ env = {}, doFetch = fetch, system = '', tools = [], messages, max = 1500, fast = false, toolName = null, model = null }) {
-  const cfg = llmConfig(env);
-  if (!cfg) throw Object.assign(new Error('A IA não está configurada neste servidor.'), { code: 'NO_AI' });
+const httpError = async (name, r) => {
+  const detail = await r.text().catch(() => '');
+  return Object.assign(new Error(`${name} respondeu ${r.status}: ${detail.slice(0, 200)}`), { status: r.status });
+};
+/** Vale tentar o próximo provedor? Limite, instabilidade, rede fora do ar ou modelo/ferramentas não aceitos. */
+const canFallback = (e) => !e.status || e.status === 429 || e.status >= 500 || e.status === 400 || e.status === 404 || e.status === 413;
+
+async function callGemini(cfg, { doFetch, system, tools, messages, max, fast, toolName, model, onText }) {
   const useModel = model || (fast ? cfg.fast : cfg.model);
-  if (cfg.provider === 'gemini') {
-    const call = (think) => doFetch(`${GEMINI_URL}/${encodeURIComponent(useModel)}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
-      body: JSON.stringify(geminiRequest({ system, tools, messages, max, toolName, think })),
-    });
-    let r = await call(fast && !tools.length ? false : true);
-    // Alguns modelos não aceitam limitar o pensamento (400): repete como antes, sem o limite.
-    if (r.status === 400) {
-      const first = await r.clone().text().catch(() => '');
-      if (/think/i.test(first)) r = await call(null);
-    }
-    if (!r.ok) {
-      const detail = await r.text().catch(() => '');
-      throw Object.assign(new Error(`Gemini respondeu ${r.status}: ${detail.slice(0, 200)}`), { status: r.status });
-    }
-    const out = fromGemini(await r.json());
-    if (out.blocked) throw Object.assign(new Error(`Gemini recusou o pedido (${out.blocked}).`), { status: 400 });
-    return out;
+  const method = onText ? 'streamGenerateContent?alt=sse' : 'generateContent';
+  const call = (think) => doFetch(`${GEMINI_URL}/${encodeURIComponent(useModel)}:${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
+    body: JSON.stringify(geminiRequest({ system, tools, messages, max, toolName, think })),
+  });
+  let r = await call(fast && !tools.length ? false : true);
+  // Alguns modelos não aceitam limitar o pensamento (400): repete como antes, sem o limite.
+  if (r.status === 400) {
+    const first = await r.clone().text().catch(() => '');
+    if (/think/i.test(first)) r = await call(null);
   }
+  if (!r.ok) throw await httpError('Gemini', r);
+  const out = onText ? await readGeminiStream(r, onText) : fromGemini(await r.json());
+  if (out.blocked) throw Object.assign(new Error(`Gemini recusou o pedido (${out.blocked}).`), { status: 400 });
+  return out;
+}
+
+async function callGroq(cfg, { doFetch, system, tools, messages, max, fast, toolName, model, onText }) {
+  const useModel = model && /^(openai|qwen|meta-llama|llama)/.test(model) ? model : (fast ? cfg.fast : cfg.model);
+  const r = await doFetch(GROQ_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}` },
+    body: JSON.stringify(openaiRequest({ system, tools, messages, max, toolName, fast, model: useModel, stream: !!onText })),
+  });
+  if (!r.ok) throw await httpError('Groq', r);
+  return onText ? readOpenAIStream(r, onText) : fromOpenAI(await r.json());
+}
+
+async function callAnthropic(cfg, { doFetch, system, tools, messages, max, fast, toolName, model }) {
+  const useModel = model || (fast ? cfg.fast : cfg.model);
   const r = await doFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -158,12 +298,38 @@ export async function callLLM({ env = {}, doFetch = fetch, system = '', tools = 
       messages: messages.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.map(({ sig, gid, ...b }) => b) } : m)),
     }),
   });
-  if (!r.ok) {
-    const detail = await r.text().catch(() => '');
-    throw Object.assign(new Error(`Anthropic respondeu ${r.status}: ${detail.slice(0, 200)}`), { status: r.status });
-  }
+  if (!r.ok) throw await httpError('Anthropic', r);
   const j = await r.json();
   return { content: j.content || [], stop_reason: j.stop_reason };
+}
+
+const PROVIDERS = { groq: callGroq, gemini: callGemini, anthropic: callAnthropic };
+
+/**
+ * Chama a IA configurada. → { content, stop_reason } no formato da Vera.
+ * fast = modelo rápido (textos curtos, nomes, estimativas). toolName = obriga essa ferramenta.
+ * onText(pedaço) = recebe o texto conforme é escrito (a resposta inteira sai igual no fim).
+ * Vários provedores: tenta na ordem de llmChain e passa para o próximo se um estiver sem limite ou fora do ar.
+ */
+export async function callLLM({ env = {}, doFetch = fetch, system = '', tools = [], messages, max = 1500, fast = false, toolName = null, model = null, onText = null }) {
+  let chain = llmChain(env);
+  if (!chain.length) throw Object.assign(new Error('A IA não está configurada neste servidor.'), { code: 'NO_AI' });
+  // O Groq (gpt-oss) não lê imagens: conversa com imagem vai direto para quem lê.
+  if (hasImages(messages)) chain = chain.filter((c) => c.provider !== 'groq').concat(chain.filter((c) => c.provider === 'groq' && chain.length === 1));
+  let last;
+  for (let i = 0; i < chain.length; i++) {
+    const cfg = chain[i];
+    let sent = false;
+    const emit = onText ? (t) => { sent = true; onText(t); } : null;
+    try {
+      return await PROVIDERS[cfg.provider](cfg, { doFetch, system, tools, messages, max, fast, toolName, model: model && cfg.provider === (llmChain(env)[0]?.provider) ? model : null, onText: emit });
+    } catch (e) {
+      last = e;
+      // Já mandou texto para a tela: trocar de provedor agora repetiria a resposta.
+      if (sent || !canFallback(e) || i === chain.length - 1) throw e;
+    }
+  }
+  throw last;
 }
 
 /** Texto da resposta (junta os blocos de texto). */
