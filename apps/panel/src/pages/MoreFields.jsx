@@ -372,9 +372,48 @@ function QuizFields({ c, set }) {
 
 const RATINGS = ['L', '10', '12', '14', '16', '18'];
 
+/** Nome do filme a partir do título do vídeo do YouTube ("Filme - Trailer Oficial | Distribuidora" → "Filme"). */
+function cleanTrailerTitle(t = '') {
+  return String(t)
+    .replace(/\s*[\[(]?\s*(trailer|teaser|tr[aá]iler)\b.*$/i, '')
+    .replace(/\s*[|·–—-]\s*(oficial|official|dublado|legendado|filme|movie).*$/i, '')
+    .replace(/[\s|:–—-]+$/g, '')
+    .trim()
+    .slice(0, 60);
+}
+async function youtubeTitle(url) {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`);
+    if (!r.ok) return '';
+    return cleanTrailerTitle((await r.json()).title);
+  } catch { return ''; }
+}
+
 function CinemaFields({ c, set }) {
   const movies = Array.isArray(c.movies) ? c.movies : [];
   const upd = (i, p) => set({ movies: movies.map((m, k) => (k === i ? { ...m, ...p } : m)) });
+  const [paste, setPaste] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Colou um link e o nome está vazio: busca o nome sozinho.
+  const onUrl = async (i, raw) => {
+    const url = raw.trim();
+    upd(i, { url });
+    if (!movies[i]?.title && youtubeId(url)) {
+      const t = await youtubeTitle(url);
+      if (t) set({ movies: movies.map((m, k) => (k === i && !m.title ? { ...m, url, title: t } : m)) });
+    }
+  };
+  const addLinks = async () => {
+    const urls = [...new Set(paste.split(/\s+/).map((x) => x.trim()).filter((x) => youtubeId(x)))];
+    const room = 10 - movies.length;
+    if (!urls.length || room <= 0) return;
+    setBusy(true);
+    try {
+      const novos = await Promise.all(urls.slice(0, room).map(async (url) => ({ title: await youtubeTitle(url), url, rating: '', genre: '', info: '' })));
+      set({ movies: [...movies, ...novos] });
+      setPaste('');
+    } finally { setBusy(false); }
+  };
   return (
     <>
       <div className="vx-form-row">
@@ -383,11 +422,17 @@ function CinemaFields({ c, set }) {
       </div>
       <div className="vx-field">
         <span className="vx-label">Filmes (até 10)</span>
+        {movies.length < 10 && (
+          <div className="vx-cine-paste">
+            <textarea className="vx-input" rows={2} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="Cole aqui os links dos trailers do YouTube (um por linha). O nome do filme vem sozinho." aria-label="Links dos trailers" />
+            <Button size="sm" icon="plus" loading={busy} disabled={!paste.trim()} onClick={addLinks}>Adicionar links</Button>
+          </div>
+        )}
         {movies.map((m, i) => (
           <div key={i} className="vx-cine-row">
             <div className="vx-form-row">
               <Input label="Filme" value={m.title} maxLength={60} onChange={(e) => upd(i, { title: e.target.value })} />
-              <Input label="Trailer no YouTube" value={m.url} onChange={(e) => upd(i, { url: e.target.value.trim() })} placeholder="https://youtu.be/…" error={m.url && !youtubeId(m.url) ? 'Link do YouTube inválido' : undefined} />
+              <Input label="Trailer no YouTube" value={m.url} onChange={(e) => onUrl(i, e.target.value)} placeholder="https://youtu.be/…" error={m.url && !youtubeId(m.url) ? 'Link do YouTube inválido' : undefined} />
             </div>
             <div className="vx-form-row">
               <Select label="Classificação" value={m.rating || ''} onChange={(e) => upd(i, { rating: e.target.value })} options={[{ value: '', label: '—' }, ...RATINGS.map((r) => ({ value: r, label: r === 'L' ? 'Livre' : `${r} anos` }))]} />

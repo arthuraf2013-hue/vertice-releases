@@ -43,7 +43,7 @@ export async function inspectMedia(file) {
 /** Problema que impede o envio (ou null). `budget` = bytes livres no plano (null = sem limite). */
 export function mediaProblem(file, budget = null) {
   if (!MEDIA_ACCEPT.split(',').includes(file.type)) return 'Formato não suportado. Use JPG, PNG, WEBP, GIF, MP4 ou WEBM.';
-  if (file.size > MEDIA_MAX_BYTES) return 'Arquivo acima de 500 MB.';
+  if (file.size > MEDIA_MAX_BYTES) return `Arquivo acima de ${MEDIA_MAX_BYTES / 1048576} MB. Comprima o vídeo (MP4 H.264) e envie de novo.`;
   if (budget != null && file.size > budget) return 'Sem espaço no plano. Exclua mídias ou amplie o plano.';
   return null;
 }

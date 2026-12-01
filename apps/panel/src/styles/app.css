@@ -1324,7 +1324,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .vx-vera-dot { transform-origin: 32px 51.5px; }
 .vx-va-typing ~ .vx-vera .vx-vera-dot, .vx-va-row:has(.vx-va-typing) .vx-vera-dot { animation: vx-vera-pulse 1.2s ease-in-out infinite; }
 @keyframes vx-vera-pulse { 50% { transform: scale(1.5); opacity: .7; } }
-.vx-va-fab { position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 150; display: flex; align-items: center; gap: var(--space-2);
+.vx-va-fab { cursor: grab; user-select: none; position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 150; display: flex; align-items: center; gap: var(--space-2);
   height: 50px; padding: 0 var(--space-4) 0 10px; border-radius: var(--radius-pill); border: 1px solid rgba(232, 169, 58, .45);
   background: var(--vetta-navy); color: #fff; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; box-shadow: var(--shadow-pop); }
 .vx-va-fab:hover { background: var(--vetta-slate); }
@@ -1782,3 +1782,17 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-acad-lesson { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: var(--space-3); align-items: end; padding: 10px 0; border-top: 1px solid var(--line, #e3e7ee); }
 .vx-acad-badges { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-width: 800px) { .vx-acad-lesson { grid-template-columns: 1fr; } }
+
+/* Aplicativos: busca e favoritos */
+.vx-apps-main { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.vx-apps-search { flex: none; width: 100%; max-width: 420px; }
+.vx-apps-none { margin: 0; padding: var(--space-4) 0; }
+.vx-app-card-top { gap: var(--space-2); }
+.vx-app-card-top .vx-app-group, .vx-app-card-top .vx-chip { margin-left: auto; }
+.vx-app-fav { border: 0; background: transparent; cursor: pointer; font-size: 20px; line-height: 1; color: var(--ink-faint, #94a3b8); padding: 2px 4px; border-radius: var(--radius-sm, 6px); }
+.vx-app-fav:hover { color: var(--vetta-gold); }
+.vx-app-fav.is-on { color: var(--vetta-gold); }
+.vx-app-fav:focus-visible { outline: 3px solid var(--vetta-gold); outline-offset: 1px; }
+
+.vx-cine-paste { display: flex; gap: var(--space-2); align-items: flex-start; margin-bottom: var(--space-3); }
+.vx-cine-paste textarea { flex: 1; resize: vertical; min-height: 56px; }

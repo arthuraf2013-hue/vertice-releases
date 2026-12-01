@@ -54,6 +54,12 @@ export function createDevice(onChange) {
   let offCommand = null;
   const commandSubs = new Set();
 
+  /** Chamada ao Firebase que não responde (rede da TV bloqueando, DNS, hotspot) não pode travar a tela. */
+  const withTimeout = (promise, ms, what) => Promise.race([
+    promise,
+    new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error(`${what}: sem resposta em ${Math.round(ms / 1000)}s`), { code: 'timeout' })), ms)),
+  ]);
+
   async function start() {
     info = await initPlatform();
     watchNetwork((network) => set({ network }));
@@ -66,16 +72,26 @@ export function createDevice(onChange) {
     let uid;
     for (let attempt = 0; ; attempt++) {
       try {
-        uid = await ensureDeviceUser();
+        uid = await withTimeout(ensureDeviceUser(), 15_000, 'Entrar no servidor');
         break;
       } catch (e) {
-        // Primeiro boot sem internet: espera e tenta de novo.
-        if (!saved) set({ phase: 'error', error: 'offline' });
+        // Primeiro boot sem internet (ou servidor inalcançável): espera e tenta de novo.
+        console.warn('[vx] entrar', e.code || e.message || e);
+        if (!saved) set({ phase: 'error', error: e.code === 'timeout' ? 'timeout' : 'offline', errorDetail: String(e.code || e.message || e).slice(0, 120) });
         await new Promise((r) => setTimeout(r, Math.min(30_000, 3000 * (attempt + 1))));
       }
     }
     set({ uid });
     subscribeDevice();
+    // Sem resposta do servidor sobre este aparelho (rede lenta): não fica em "Preparando" para sempre.
+    if (!saved) setTimeout(() => { if (state.phase === 'boot') startPairing(); }, 12_000);
+  }
+
+  /** Esquece tudo deste aparelho (pareamento, manifesto, mídias) e gera um código novo. */
+  async function resetData() {
+    try { local.set('pairing', null); local.set('manifest', null); } catch {}
+    if (state.uid) await deleteDoc(doc(fb().db, 'devices', state.uid)).catch(() => {});
+    onUnpaired();
   }
 
   /**
@@ -124,7 +140,7 @@ export function createDevice(onChange) {
       const code = generatePairingCode();
       const expiresAt = Date.now() + PAIRING_TTL_MS;
       try {
-        await setDoc(doc(db, 'pairings', code), {
+        await withTimeout(setDoc(doc(db, 'pairings', code), {
           code,
           kind: PAIRING_KIND.SCREEN,
           uid: state.uid,
@@ -134,7 +150,7 @@ export function createDevice(onChange) {
           claimed: false,
           createdAt: serverTimestamp(),
           expiresAt: Timestamp.fromMillis(expiresAt),
-        });
+        }), 12_000, 'Gerar o código');
         set({ phase: 'pairing', code, codeExpiresAt: expiresAt, error: null });
         pairingTimer = setTimeout(async () => {
           await deleteDoc(doc(db, 'pairings', code)).catch(() => {});
@@ -144,7 +160,8 @@ export function createDevice(onChange) {
       } catch (e) {
         // Código já usado por outra TV (as regras recusam sobrescrever): tenta outro.
         if (e.code !== 'permission-denied') {
-          set({ phase: 'error', error: 'offline' });
+          console.warn('[vx] código', e.code || e.message || e);
+          set({ phase: 'error', error: e.code === 'timeout' ? 'timeout' : 'offline', errorDetail: String(e.code || e.message || e).slice(0, 120) });
           setTimeout(startPairing, 10_000);
           return;
         }
@@ -385,6 +402,8 @@ export function createDevice(onChange) {
 
   return {
     start,
+    resetData,
+    retry: () => { set({ error: null, errorDetail: null }); if (state.uid) startPairing(); else start(); },
     cache,
     getState: () => state,
     /** O player avisa o que está no ar (vai no próximo sinal de vida). */

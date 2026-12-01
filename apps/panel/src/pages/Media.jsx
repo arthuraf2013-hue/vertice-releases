@@ -11,7 +11,7 @@ import { MediaSettings } from './MediaSettings.jsx';
 import { MediaWhere } from './MediaWhere.jsx';
 import { mediaScreens } from '@vertice/shared';
 import { useSearchParams } from 'react-router-dom';
-import { MEDIA_ACCEPT, mediaProblem, uploadMedia } from '../data/mediaUpload.js';
+import { MEDIA_ACCEPT, MEDIA_MAX_BYTES, mediaProblem, uploadMedia } from '../data/mediaUpload.js';
 
 const ACCEPT = MEDIA_ACCEPT;
 const PICK = `${ACCEPT},application/pdf`;
@@ -355,6 +355,7 @@ export function Media() {
             <Button size="sm" variant="ghost" icon="plus" onClick={() => setFolderEdit({ name: '', color: FOLDER_COLORS[0] })}>Pasta em branco</Button>
           </div>
         )}
+        {can('editor') && <p className="vx-help vx-folders-tip">Limite: {MEDIA_MAX_BYTES / 1048576} MB por arquivo. JPG, PNG, WEBP, GIF, MP4 ou WEBM. Vídeos grandes enviam melhor comprimidos (MP4 H.264).</p>}
         {can('editor') && folders.length > 0 && <p className="vx-help vx-folders-tip">Arraste as mídias para uma pasta, ou selecione e use "Mover".</p>}
       </nav>
       <div className="vx-media-main">

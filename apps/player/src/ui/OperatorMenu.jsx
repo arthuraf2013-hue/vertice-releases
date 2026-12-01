@@ -15,7 +15,7 @@ const TECLAS_NAV = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
  *
  * @param {{ state: object, updater?: object, remote?: object, openSignal?: number, identifySignal?: number }} props
  */
-export function OperatorMenu({ state, updater, remote, openSignal = 0, identifySignal = 0 }) {
+export function OperatorMenu({ state, device, updater, remote, openSignal = 0, identifySignal = 0 }) {
   const [botao, setBotao] = useState(false);
   const [aberto, setAberto] = useState(false);
   const [identificar, setIdentificar] = useState(false);
@@ -149,6 +149,7 @@ function MenuPanel({ state, updater, remote, onClose }) {
   const [aviso, setAviso] = useState('');
   const [janela, setJanela] = useState({ fullscreen: true, monitores: 1 });
   const [confirmarSaida, setConfirmarSaida] = useState(false);
+  const [confirmarLimpar, setConfirmarLimpar] = useState(false);
   // Tela inicial padrão (Android) ou abrir junto com o Windows.
   const [inicial, setInicial] = useState(null);
   const lerInicial = useCallback(() => (can.launcher ? host.launcherState().then(setInicial).catch(() => setInicial(null)) : Promise.resolve()), []);
@@ -231,6 +232,9 @@ function MenuPanel({ state, updater, remote, onClose }) {
             <h3>Player</h3>
             <div className="vx-op-grid">
               <button type="button" className="vx-op-btn" onClick={() => executar(() => host.reload(), 'Recarregando…')}>Recarregar</button>
+              <button type="button" className={`vx-op-btn vx-op-danger ${confirmarLimpar ? 'is-armed' : ''}`}
+                onClick={() => (confirmarLimpar ? executar(() => device?.resetData(), 'Limpando e gerando novo código…') : setConfirmarLimpar(true))}
+              >{confirmarLimpar ? 'Toque de novo para limpar os dados' : 'Limpar dados e parear de novo'}</button>
               {can.restart && <button type="button" className="vx-op-btn" onClick={() => executar(() => host.restart(), 'Reiniciando…')}>Reiniciar o player</button>}
               {can.window && (janela.fullscreen
                 ? <button type="button" className="vx-op-btn" onClick={() => executar(() => host.setFullscreen(false))}>Sair da tela cheia</button>

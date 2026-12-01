@@ -4,7 +4,8 @@ import simbolo from '@vertice/shared/brand/vertice-simbolo-escuro.svg';
 import { APP_VERSION } from '../services/platform.js';
 
 /** Telas de sistema do player (PlayerScreen do design system): sempre escuras. */
-export function SystemScreen({ variant, code, codeExpiresAt, network, screenCode, companyName }) {
+export function SystemScreen({ variant, code, codeExpiresAt, network, screenCode, companyName, detail, onRetry, onReset }) {
+  const slow = useSlow(variant === 'boot' || variant === 'offline');
   const content = {
     boot: { over: 'INICIANDO', title: 'Preparando a tela', help: 'Só um instante.' },
     pairing: { over: 'PAREAMENTO', title: 'Conecte esta tela', help: <>No painel Vértice, abra <b>Telas › Parear tela</b> e digite o código:</> },
@@ -29,10 +30,32 @@ export function SystemScreen({ variant, code, codeExpiresAt, network, screenCode
           </>
         )}
         {variant === 'boot' && <div className="tv-loader"><i /></div>}
+        {(variant === 'offline' || (variant === 'boot' && slow)) && (
+          <div className="tv-diag">
+            {variant === 'boot' && <p>Está demorando mais que o normal. Confira se a rede da TV acessa a internet.</p>}
+            {detail && <p className="tv-diag-detail">Detalhe: {detail}</p>}
+            <div className="tv-diag-actions">
+              {onRetry && <button type="button" className="tv-btn" autoFocus onClick={onRetry}>Tentar de novo</button>}
+              {onReset && <button type="button" className="tv-btn tv-btn-soft" onClick={onReset}>Limpar dados e parear de novo</button>}
+            </div>
+          </div>
+        )}
       </div>
       <BottomBar network={network} screenCode={screenCode} />
     </div>
   );
+}
+
+/** Vira true depois de 15 s na mesma tela: hora de mostrar as saídas (tentar de novo, limpar dados). */
+function useSlow(active) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!active) return undefined;
+    const t = setTimeout(() => setSlow(true), 15_000);
+    return () => clearTimeout(t);
+  }, [active]);
+  return slow;
 }
 
 function ExpiresIn({ at }) {
