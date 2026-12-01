@@ -67,6 +67,16 @@ export function Apps() {
   const [group, setGroup] = useState(segment ? RAMO : 'Todos');
   const [edit, setEdit] = useState(null);
   const [iptv, setIptv] = useState(false);
+  const [q, setQ] = useState('');
+  const FAV = 'Favoritos';
+  const favKey = `vx-app-fav-${companyId}`;
+  const [favs, setFavs] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem(favKey) || '[]')); } catch { return new Set(); } });
+  const toggleFav = (kind) => setFavs((cur) => {
+    const n = new Set(cur);
+    if (n.has(kind)) n.delete(kind); else n.add(kind);
+    try { localStorage.setItem(favKey, JSON.stringify([...n])); } catch { /* sem armazenamento */ }
+    return n;
+  });
 
   const usage = useMemo(() => {
     const m = new Map();
@@ -76,9 +86,12 @@ export function Apps() {
 
   if (!media) return <Loading />;
   const mine = media.filter((m) => APP_KINDS[m.app?.kind] && !APP_KINDS[m.app.kind].managed).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  const catalog = CATALOG.filter((d) => group === 'Todos' || (group === RAMO ? forMe.has(d.kind) && !d.preset : d.group === group))
-    .sort((a, b) => (forMe.has(b.kind) && !b.preset) - (forMe.has(a.kind) && !a.preset));
-  const groups = segment ? [RAMO, ...GROUPS] : GROUPS;
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const term = norm(q.trim());
+  const inGroup = (d) => group === 'Todos' || (group === FAV ? favs.has(d.kind) : group === RAMO ? forMe.has(d.kind) && !d.preset : d.group === group);
+  const catalog = CATALOG.filter((d) => (term ? (norm(`${d.label} ${d.group}`).includes(term) || norm(d.desc).split(/[^a-z0-9]+/).some((w) => term.length >= 4 && w.startsWith(term))) : inGroup(d)))
+    .sort((a, b) => (favs.has(b.kind) - favs.has(a.kind)) || ((forMe.has(b.kind) && !b.preset) - (forMe.has(a.kind) && !a.preset)));
+  const groups = [FAV, ...(segment ? [RAMO, ...GROUPS] : GROUPS)];
 
   const open = (kind, existing, preset) => {
     const def = APP_KINDS[kind];
@@ -291,7 +304,7 @@ export function Apps() {
           <span className="vx-overline">Explorar por tipo</span>
           {groups.map((g) => (
             <button key={g} type="button" className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)} style={{ '--tone': look(g).tone }}>
-              <span className="vx-apps-group-name"><span className="vx-apps-group-ico"><Icon name={look(g).icon} /></span>{g}</span><span className="vx-num">{g === 'Todos' ? CATALOG.length : g === RAMO ? CATALOG.filter((d) => forMe.has(d.kind) && !d.preset).length : CATALOG.filter((d) => d.group === g).length}</span>
+              <span className="vx-apps-group-name"><span className="vx-apps-group-ico"><Icon name={look(g).icon} /></span>{g}</span><span className="vx-num">{g === 'Todos' ? CATALOG.length : g === FAV ? CATALOG.filter((d) => favs.has(d.kind)).length : g === RAMO ? CATALOG.filter((d) => forMe.has(d.kind) && !d.preset).length : CATALOG.filter((d) => d.group === g).length}</span>
             </button>
           ))}
           <div className="vx-apps-hint">
@@ -299,18 +312,23 @@ export function Apps() {
             <span>Tabela de preços fica em <a href="#/price">Price</a>; peças de oferta e aviso, no <a href="#/estudio">Estúdio</a>.</span>
           </div>
         </nav>
+        <div className="vx-apps-main">
+        <div className="vx-search vx-apps-search"><Icon name="search" /><input className="vx-input" placeholder={`Buscar entre ${CATALOG.length} aplicativos`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar aplicativo" /></div>
+        {!catalog.length && <p className="vx-faint vx-apps-none">{term ? 'Nenhum aplicativo com esse nome.' : group === FAV ? 'Marque a estrela de um aplicativo para ele aparecer aqui.' : 'Nada neste grupo.'}</p>}
         <div className="vx-apps-grid">
           {catalog.map((d) => (
             <div key={d.id} className="vx-card vx-app-card" style={{ '--tone': look(d.group).tone }}>
               <div className="vx-app-card-top">
                 {d.brand ? <span className="vx-tile vx-tile-brand" style={{ background: d.brand }}>{d.label.slice(0, 3)}</span> : <span className="vx-tile vx-app-ico"><Icon name={d.icon} /></span>}
                 {forMe.has(d.kind) && !d.preset ? <Chip tone="online">Para o seu ramo</Chip> : <span className="vx-app-group">{d.group}</span>}
+                <button type="button" className={`vx-app-fav ${favs.has(d.kind) ? 'is-on' : ''}`} onClick={() => toggleFav(d.kind)} aria-pressed={favs.has(d.kind)} aria-label={favs.has(d.kind) ? `Tirar ${d.label} dos favoritos` : `Favoritar ${d.label}`} title={favs.has(d.kind) ? 'Tirar dos favoritos' : 'Favoritar'}>{favs.has(d.kind) ? '★' : '☆'}</button>
               </div>
               <h3>{d.label}</h3>
               <p className="vx-faint">{d.desc}</p>
               {can('editor') && <Button size="sm" icon={d.action ? 'upload' : 'plus'} onClick={() => (d.action === 'iptv' ? setIptv(true) : open(d.kind, null, d.preset ? d : null))}>{d.action ? 'Importar lista' : 'Configurar'}</Button>}
             </div>
           ))}
+        </div>
         </div>
       </div>
 

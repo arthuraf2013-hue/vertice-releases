@@ -286,6 +286,7 @@ export function Assistant() {
     }
   }
   const uploading = files.some((f) => !f.media && !f.error);
+  const fabDrag = useDraggableFab();
 
   sendRef.current = send;
   const reset = () => { setMsgs([]); setView([]); setPending(null); setFiles((fs) => fs.filter((f) => f.media)); };
@@ -309,7 +310,7 @@ export function Assistant() {
         </div>
       )}
       {!open && !guideOn && (
-        <button type="button" className="vx-va-fab" onClick={() => setOpen(true)} aria-label={`Falar com a ${AGENT_PERSONA.name}, assistente de IA`}>
+        <button type="button" className="vx-va-fab" {...fabDrag.props(() => setOpen(true))} title="Arraste para mover" aria-label={`Falar com a ${AGENT_PERSONA.name}, assistente de IA`}>
           <VeraAvatar size={30} /><span>Fale com a {AGENT_PERSONA.name}</span>
         </button>
       )}
@@ -508,4 +509,54 @@ export function VeraAvatar({ size = 32 }) {
       <circle cx="47.5" cy="13.5" r="2.2" fill="#F3C566" />
     </svg>
   );
+}
+
+/**
+ * Botão flutuante que o usuário arrasta para onde não atrapalha (ele cobria outros botões).
+ * A posição fica salva neste navegador. Toque curto abre; arrastar move.
+ */
+const FAB_KEY = 'vx-vera-fab';
+function useDraggableFab() {
+  const [pos, setPos] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem(FAB_KEY) || 'null'); return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? v : null; } catch { return null; }
+  });
+  const st = useRef(null);
+  const clamp = (x, y, el) => {
+    const w = el?.offsetWidth || 60, h = el?.offsetHeight || 50;
+    return { x: Math.min(Math.max(8, x), window.innerWidth - w - 8), y: Math.min(Math.max(8, y), window.innerHeight - h - 8) };
+  };
+  useEffect(() => {
+    const onResize = () => setPos((p) => (p ? clamp(p.x, p.y) : p));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return {
+    props(onClick) {
+      return {
+        style: pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto', touchAction: 'none' } : { touchAction: 'none' },
+        onPointerDown: (e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          st.current = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false, el: e.currentTarget };
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        },
+        onPointerMove: (e) => {
+          const d = st.current;
+          if (!d) return;
+          const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+          if (!d.moved && Math.hypot(dx, dy) < 6) return;
+          d.moved = true;
+          setPos(clamp(d.ox + dx, d.oy + dy, d.el));
+        },
+        onPointerUp: (e) => {
+          const d = st.current;
+          st.current = null;
+          if (!d) return;
+          if (d.moved) { setPos((p) => { try { localStorage.setItem(FAB_KEY, JSON.stringify(p)); } catch { /* sem armazenamento */ } return p; }); return; }
+          onClick();
+        },
+        onClick: (e) => e.preventDefault(),
+        onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } },
+      };
+    },
+  };
 }

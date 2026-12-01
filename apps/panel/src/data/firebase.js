@@ -83,24 +83,45 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return `Servidor de mídias respondeu ${res.status}.`;
     }
   }
-  /** PUT com progresso (fetch não informa progresso de envio; XHR sim). */
+  /**
+   * PUT com progresso (fetch não informa progresso de envio; XHR sim).
+   * Se o envio ficar parado (sem nenhum byte novo por STALL_MS) ou a rede cair, aborta e tenta de novo
+   * (até 3 tentativas, com token novo). Antes o envio podia ficar parado em 37% para sempre, sem aviso.
+   */
+  const STALL_MS = 45_000;
+  const sendOnce = (path, file, onProgress, token) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let stall = null;
+    const arm = () => { clearTimeout(stall); stall = setTimeout(() => { xhr.abort(); reject(Object.assign(new Error('O envio parou de andar (a internet ou o servidor deixou de responder).'), { retry: true })); }, STALL_MS); };
+    xhr.open('PUT', `${mediaBase}/v1/files/${path}`);
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    if (file.type) xhr.setRequestHeader('Content-Type', file.type);
+    xhr.upload.onprogress = (e) => { arm(); if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
+    xhr.onload = () => {
+      clearTimeout(stall);
+      let body = {};
+      try { body = JSON.parse(xhr.responseText || '{}'); } catch { /* resposta vazia */ }
+      if (xhr.status >= 200 && xhr.status < 300 && body.url) return resolve({ url: body.url });
+      const msg = xhr.status === 413 ? (body.error || 'Arquivo grande demais para o servidor.') : (body.error || `Servidor de mídias respondeu ${xhr.status}.`);
+      reject(Object.assign(new Error(msg), { retry: xhr.status >= 500 || xhr.status === 408 || xhr.status === 429 }));
+    };
+    xhr.onerror = () => { clearTimeout(stall); reject(Object.assign(new Error('Não foi possível falar com o servidor de mídias. Confira o endereço e a internet.'), { retry: true })); };
+    arm();
+    xhr.send(file);
+  });
   async function uploadToMediaServer(path, file, onProgress) {
-    const token = await idToken();
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('PUT', `${mediaBase}/v1/files/${path}`);
-      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      if (file.type) xhr.setRequestHeader('Content-Type', file.type);
-      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-      xhr.onload = () => {
-        let body = {};
-        try { body = JSON.parse(xhr.responseText || '{}'); } catch { /* resposta vazia */ }
-        if (xhr.status >= 200 && xhr.status < 300 && body.url) resolve({ url: body.url });
-        else reject(new Error(body.error || `Servidor de mídias respondeu ${xhr.status}.`));
-      };
-      xhr.onerror = () => reject(new Error('Não foi possível falar com o servidor de mídias. Confira o endereço e a internet.'));
-      xhr.send(file);
-    });
+    let last;
+    for (let i = 0; i < 3; i++) {
+      try {
+        onProgress?.(0);
+        return await sendOnce(path, file, onProgress, await idToken());
+      } catch (e) {
+        last = e;
+        if (!e.retry) break;
+        await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+      }
+    }
+    throw new Error(`${last.message} Tentamos 3 vezes. Confira a internet e o tamanho do arquivo.`);
   }
 
   const snapDoc = (s) => (s.exists() ? { id: s.id, ...norm(s.data()) } : null);

@@ -115,8 +115,9 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   useAmbient(manifest?.ambient, { enabled: open && !alert && !state.licenseBlocked && phase !== 'pairing', duck: hasSound(nowItem), volume });
 
   let body;
-  if (phase === 'boot') body = <SystemScreen variant="boot" network={network} />;
-  else if (phase === 'error' && !manifest) body = <SystemScreen variant="offline" network={network} />;
+  const sair = { detail: state.errorDetail, onRetry: () => device?.retry(), onReset: () => device?.resetData() };
+  if (phase === 'boot') body = <SystemScreen variant="boot" network={network} {...sair} />;
+  else if (phase === 'error' && !manifest) body = <SystemScreen variant="offline" network={network} {...sair} />;
   else if (phase === 'pairing') body = <SystemScreen variant="pairing" code={state.code} codeExpiresAt={state.codeExpiresAt} network={network} />;
   else if (state.licenseBlocked) body = <SystemScreen variant="blocked" network={network} screenCode={manifest?.screen?.code} companyName={manifest?.company?.name} />;
   else if (!manifest) body = <SystemScreen variant={network?.online === false ? 'offline' : 'boot'} network={network} />;
@@ -160,7 +161,7 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
         {alert && phase !== 'pairing' && !state.licenseBlocked && <AlertScreen alert={alert} />}
         {calibrating && <Calibration display={display} screen={manifest?.screen} />}
       </div>
-      <OperatorMenu state={state} updater={updater} remote={remote} openSignal={signals?.open} identifySignal={signals?.identify} />
+      <OperatorMenu state={state} device={device} updater={updater} remote={remote} openSignal={signals?.open} identifySignal={signals?.identify} />
       {can.window && <WindowBar />}
     </div>
   );

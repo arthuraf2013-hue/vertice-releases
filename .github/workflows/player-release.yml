@@ -344,6 +344,22 @@ jobs:
             || rm -f anterior.json
           node scripts/player-manifest.mjs "$V" dist-release "${{ github.repository }}" "$NOTAS" anterior.json
 
+      - name: Manter um APK baixável (reaproveita o último se esta versão não gerou)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # O botão "Baixar APK" do painel aponta para releases/latest/download/Vertice-Player.apk.
+          # Se o APK não saiu nesta versão (chave ou Gradle), a release ficaria sem ele e o link daria 404.
+          # O conteúdo do player chega às TVs pelo pacote web; o APK antigo só serve para instalar.
+          if [ -f dist-release/Vertice-Player.apk ]; then exit 0; fi
+          for tag in $(gh release list --repo "${{ github.repository }}" --limit 15 --json tagName --jq '.[].tagName'); do
+            if gh release download "$tag" --repo "${{ github.repository }}" --pattern 'Vertice-Player.apk' --dir dist-release 2>/dev/null; then
+              echo "::warning::Esta versão não gerou APK novo; o link de download usa o APK de $tag."
+              exit 0
+            fi
+          done
+          echo "::warning::Nenhuma release anterior tem APK para reaproveitar."
+
       - name: Criar a release
         env:
           GH_TOKEN: ${{ github.token }}
