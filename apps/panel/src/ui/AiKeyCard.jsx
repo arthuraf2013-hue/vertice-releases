@@ -13,7 +13,7 @@ const SOURCE = {
 };
 
 /** scope = id da empresa, ou "_vetta" para a chave geral (console). */
-export function AiKeyCard({ scope, title = 'Chave da IA (Gemini, grátis)', canEdit = true, help }) {
+export function AiKeyCard({ scope, title = 'Chave da IA (Groq ou Gemini, grátis)', canEdit = true, help }) {
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
   const [st, setSt] = useState(null);
@@ -50,7 +50,7 @@ export function AiKeyCard({ scope, title = 'Chave da IA (Gemini, grátis)', canE
             <div>
               <b>{st.source ? SOURCE[st.source] : 'Sem chave: a Vera e os textos com IA estão desligados'}</b>
               <span className="vx-faint">
-                {st.source && st.last4 ? `Gemini, chave terminada em ${st.last4}${st.model ? `, modelo ${st.model}` : ''}.` : ''}
+                {st.source && st.last4 ? `${st.provider === 'groq' ? 'Groq' : 'Gemini'}, chave terminada em ${st.last4}${st.model ? `, modelo ${st.model}` : ''}.` : ''}
                 {st.source === 'vetta' && scope !== '_vetta' ? ' Para não dividir o limite gratuito com outras empresas, crie uma chave só desta empresa.' : ''}
               </span>
             </div>
@@ -64,6 +64,7 @@ export function AiKeyCard({ scope, title = 'Chave da IA (Gemini, grátis)', canE
               <div>
                 <b>Crie a chave no Google</b>
                 <p className="vx-help">Abre o AI Studio, a página oficial do Google. Entre com uma conta Google, clique em <b>Create API key</b> e copie a chave (começa com AIza). É grátis e não pede cartão.</p>
+                <p className="vx-help"><b>Mais rápido:</b> crie também uma chave grátis no <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">console do Groq</a> (começa com gsk_) e guarde aqui. A Vera passa a responder bem mais depressa e usa a do Gemini como reserva quando o limite do Groq acabar.</p>
                 <a className="vx-btn vx-btn-sm" href={STUDIO} target="_blank" rel="noreferrer"><Icon name="globe" />Abrir o Google AI Studio</a>
               </div>
             </div>
@@ -72,7 +73,7 @@ export function AiKeyCard({ scope, title = 'Chave da IA (Gemini, grátis)', canE
               <div>
                 <b>Cole aqui</b>
                 <div className="vx-form-row" style={{ gridTemplateColumns: '2fr 1fr' }}>
-                  <Input label="Chave do Gemini" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIza…" />
+                  <Input label="Chave da IA (Groq ou Gemini)" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="gsk_… (Groq) ou AIza… (Gemini)" />
                   <Input label="Modelo (opcional)" value={model} onChange={(e) => setModel(e.target.value)} placeholder="gemini-flash-latest" />
                 </div>
               </div>

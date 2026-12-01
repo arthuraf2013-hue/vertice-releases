@@ -96,9 +96,15 @@ export async function veraTurn({ messages, system, tools, ctx, settings, callMod
 export function aiEnvFor(env, cid) {
   const dir = env.AI_KEYS_DIR;
   const read = (n) => { try { return dir ? JSON.parse(fs.readFileSync(path.join(dir, `${n}.json`), 'utf8')) : null; } catch { return null; } };
-  const k = (cid && read(cid)?.key && read(cid)) || (read('_vetta')?.key && read('_vetta'));
-  if (!k) return env;
-  return { ...env, AI_PROVIDER: 'gemini', GEMINI_API_KEY: k.key, ...(k.model ? { GEMINI_MODEL: k.model, GEMINI_FAST_MODEL: k.model } : {}) };
+  const pick = (suf) => (cid && read(`${cid}${suf}`)?.key && read(`${cid}${suf}`)) || (read(`_vetta${suf}`)?.key && read(`_vetta${suf}`));
+  const g = pick('');
+  const q = pick('.groq');
+  if (!g && !q) return env;
+  return {
+    ...env,
+    ...(g ? { GEMINI_API_KEY: g.key, ...(g.model ? { GEMINI_MODEL: g.model, GEMINI_FAST_MODEL: g.model } : {}) } : {}),
+    ...(q ? { GROQ_API_KEY: q.key, ...(q.model ? { GROQ_MODEL: q.model, GROQ_FAST_MODEL: q.model } : {}) } : { AI_PROVIDER: 'gemini' }),
+  };
 }
 
 /** Chamada à IA configurada (Gemini gratuito ou Anthropic; veja llm.js). */

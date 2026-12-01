@@ -46,7 +46,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { createRemoteJWKSet, jwtVerify, decodeJwt } from 'jose';
 import { audienceQuery, parseAudienceOsm, audiencePrompt, normalizeAudienceAi, AUDIENCE_AI_TOOL } from '@vertice/shared/audience';
-import { llmConfig, callLLM, llmText } from '@vertice/shared/llm';
+import { llmConfig, llmChain, callLLM, llmText } from '@vertice/shared/llm';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(HERE, '.env'));
@@ -80,15 +80,25 @@ const AI_KEYS_DIR = path.resolve(process.env.AI_KEYS_DIR || path.join(DATA_DIR, 
 function readKeyFile(name) {
   try { return JSON.parse(fs.readFileSync(path.join(AI_KEYS_DIR, `${name}.json`), 'utf8')); } catch { return null; }
 }
-/** Variáveis de IA para esta empresa (com a chave dela ou da Vetta por cima do .env). */
+/** Variáveis de IA para esta empresa (com as chaves dela ou da Vetta por cima do .env). Groq e Gemini juntos: um é reserva do outro. */
 function aiEnv(cid) {
-  const own = cid && readKeyFile(cid);
-  const vetta = readKeyFile('_vetta');
-  const k = own?.key ? own : vetta?.key ? vetta : null;
-  if (!k) return process.env;
-  return { ...process.env, AI_PROVIDER: 'gemini', GEMINI_API_KEY: k.key, ...(k.model ? { GEMINI_MODEL: k.model, GEMINI_FAST_MODEL: k.model } : {}) };
+  const pick = (suffix) => {
+    const own = cid && readKeyFile(`${cid}${suffix}`);
+    const vetta = readKeyFile(`_vetta${suffix}`);
+    return own?.key ? own : vetta?.key ? vetta : null;
+  };
+  const g = pick('');
+  const q = pick('.groq');
+  if (!g && !q) return process.env;
+  return {
+    ...process.env,
+    ...(g ? { GEMINI_API_KEY: g.key, ...(g.model ? { GEMINI_MODEL: g.model, GEMINI_FAST_MODEL: g.model } : {}) } : {}),
+    ...(q ? { GROQ_API_KEY: q.key, ...(q.model ? { GROQ_MODEL: q.model, GROQ_FAST_MODEL: q.model } : {}) } : {}),
+    // Sem chave de Groq guardada, vale o que o painel escolheu antes (Gemini).
+    ...(q ? {} : { AI_PROVIDER: 'gemini' }),
+  };
 }
-const aiSource = (cid) => (readKeyFile(cid)?.key ? 'empresa' : readKeyFile('_vetta')?.key ? 'vetta' : llmConfig(process.env) ? 'servidor' : null);
+const aiSource = (cid) => (readKeyFile(cid)?.key || readKeyFile(`${cid}.groq`)?.key ? 'empresa' : readKeyFile('_vetta')?.key || readKeyFile('_vetta.groq')?.key ? 'vetta' : llmConfig(process.env) ? 'servidor' : null);
 const AI_DAILY = Number(process.env.AI_DAILY_LIMIT || 60);
 const AGENT_DAILY = Number(process.env.AGENT_DAILY_LIMIT || 300);
 const MEMBERS = new Set(['viewer', 'editor', 'admin', 'owner']);
@@ -786,20 +796,35 @@ async function handleAgent(req, res, cid) {
   if (!messages.length || messages[0].role !== 'user') return send(res, 400, { error: 'Conversa inválida.' });
   const system = ['Regra do servidor: responda só sobre o Vértice e a operação das telas desta empresa; recuse outros assuntos com educação.', String(input.system || '').slice(0, 6000)].join('\n');
   agentUse.set(key, used + 1);
+  // stream: o texto sai conforme é escrito (uma linha JSON por evento); sem stream, uma resposta só.
+  const stream = input.stream === true;
+  let started = false;
+  const line = (o) => {
+    if (!started) {
+      started = true;
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+    }
+    res.write(`${JSON.stringify(o)}\n`);
+  };
   let out;
   try {
-    out = await callLLM({ env: aiEnv(cid), max: 1500, system, tools, messages });
+    out = await callLLM({ env: aiEnv(cid), max: 1500, system, tools, messages, ...(stream ? { onText: (d) => line({ t: 'text', d }) } : {}) });
   } catch (e) {
     log('agente-erro', cid, e.status || 'rede', String(e.message).slice(0, 200));
-    return send(res, 502, { error: e.status === 429 ? 'A IA atingiu o limite de uso agora. Tente de novo em um minuto.' : 'O assistente não respondeu agora. Tente de novo em instantes.' });
+    const error = e.status === 429 ? 'A IA atingiu o limite de uso agora. Tente de novo em um minuto.' : 'O assistente não respondeu agora. Tente de novo em instantes.';
+    if (started) { line({ t: 'error', error }); return res.end(); }
+    return send(res, 502, { error });
   }
   log('agente', cid, auth.uid, used + 1, out.stop_reason);
-  send(res, 200, { content: out.content || [], stop_reason: out.stop_reason, left: AGENT_DAILY - used - 1 });
+  const body = { content: out.content || [], stop_reason: out.stop_reason, left: AGENT_DAILY - used - 1 };
+  if (stream) { line({ t: 'done', ...body }); return res.end(); }
+  send(res, 200, body);
 }
 
 /* ---------------- Chave da IA criada no painel ---------------- */
 
 const KEY_RE = /^[A-Za-z0-9_-]{30,80}$/;
+const GROQ_KEY_RE = /^gsk_[A-Za-z0-9]{30,80}$/;
 const MODEL_RE = /^[a-z0-9.-]{3,60}$/;
 
 /** A Vetta (master) cuida da chave de todas as empresas: confere pelo documento platformAdmins. */
@@ -832,13 +857,16 @@ async function handleAiKey(req, res, cid) {
   }
   const file = path.join(AI_KEYS_DIR, `${cid}.json`);
   if (req.method === 'GET') {
-    const own = readKeyFile(cid);
+    const first = (name) => (readKeyFile(name)?.key ? readKeyFile(name) : readKeyFile(`${name}.groq`));
+    const own = first(cid);
     const src = vetta ? (own?.key ? 'vetta' : llmConfig(process.env) ? 'servidor' : null) : aiSource(cid);
-    const k = src === 'empresa' || (vetta && src === 'vetta') ? own : src === 'vetta' ? readKeyFile('_vetta') : null;
-    return send(res, 200, { source: src, last4: k?.key ? k.key.slice(-4) : '', model: k?.model || '', at: k?.at || null, provider: llmConfig(aiEnv(vetta ? null : cid))?.provider || null });
+    const k = src === 'empresa' || (vetta && src === 'vetta') ? own : src === 'vetta' ? first('_vetta') : null;
+    const chain = llmChain(aiEnv(vetta ? null : cid)).map((c) => c.provider);
+    return send(res, 200, { source: src, last4: k?.key ? k.key.slice(-4) : '', model: k?.model || '', at: k?.at || null, provider: chain[0] || null, providers: chain });
   }
   if (req.method === 'DELETE') {
     await fsp.rm(file, { force: true });
+    await fsp.rm(path.join(AI_KEYS_DIR, `${cid}.groq.json`), { force: true });
     log('ia-chave-apagada', cid, auth.uid);
     return send(res, 200, { ok: true, source: vetta ? (llmConfig(process.env) ? 'servidor' : null) : aiSource(cid) });
   }
@@ -847,15 +875,19 @@ async function handleAiKey(req, res, cid) {
   try { input = await readJson(req, 4000); } catch { return send(res, 400, { error: 'Pedido inválido.' }); }
   const key = String(input.key || '').trim();
   const model = String(input.model || '').trim();
-  if (!KEY_RE.test(key)) return send(res, 400, { error: 'Essa não parece uma chave do Gemini. Copie a chave inteira (começa com AIza).' });
-  if (model && !MODEL_RE.test(model)) return send(res, 400, { error: 'Nome de modelo inválido.' });
+  const groq = GROQ_KEY_RE.test(key);
+  if (!groq && !KEY_RE.test(key)) return send(res, 400, { error: 'Não reconheci essa chave. Copie a chave inteira: a do Groq começa com gsk_ e a do Gemini com AIza.' });
+  if (model && !MODEL_RE.test(model.replace('/', '-'))) return send(res, 400, { error: 'Nome de modelo inválido.' });
   // Testa antes de guardar: uma pergunta curtinha.
   try {
-    const env = { ...process.env, AI_PROVIDER: 'gemini', GEMINI_API_KEY: key, ...(model ? { GEMINI_MODEL: model } : {}) };
+    const env = groq
+      ? { PATH: process.env.PATH, GROQ_API_KEY: key, ...(model ? { GROQ_MODEL: model } : {}) }
+      : { ...process.env, AI_PROVIDER: 'gemini', GEMINI_API_KEY: key, GROQ_API_KEY: '', ...(model ? { GEMINI_MODEL: model } : {}) };
     const out = await callLLM({ env, max: 20, messages: [{ role: 'user', content: 'Responda só: ok' }] });
     if (!llmText(out).trim()) throw new Error('resposta vazia');
   } catch (e) {
-    const msg = e.status === 400 || e.status === 403 ? 'O Google recusou essa chave. Confira se copiou inteira e se ela está ativa no AI Studio.'
+    const quem = groq ? 'O Groq' : 'O Google';
+    const msg = e.status === 400 || e.status === 401 || e.status === 403 ? `${quem} recusou essa chave. Confira se copiou inteira e se ela está ativa.`
       : e.status === 404 ? 'Esse modelo não existe para essa chave. Deixe o modelo em branco para usar o padrão.'
         : e.status === 429 ? 'A chave funciona, mas o limite gratuito dela acabou por agora. Tente de novo em alguns minutos.'
           : `Não consegui testar a chave agora (${String(e.message).slice(0, 120)}).`;
@@ -863,7 +895,7 @@ async function handleAiKey(req, res, cid) {
     return send(res, 400, { error: msg });
   }
   await fsp.mkdir(AI_KEYS_DIR, { recursive: true, mode: 0o700 });
-  await fsp.writeFile(file, JSON.stringify({ provider: 'gemini', key, model, at: Date.now(), by: auth.uid }), { mode: 0o600 });
+  await fsp.writeFile(groq ? path.join(AI_KEYS_DIR, `${cid}.groq.json`) : file, JSON.stringify({ provider: groq ? 'groq' : 'gemini', key, model, at: Date.now(), by: auth.uid }), { mode: 0o600 });
   log('ia-chave-salva', cid, auth.uid);
   send(res, 200, { ok: true, source: vetta ? 'vetta' : 'empresa', last4: key.slice(-4), model });
 }

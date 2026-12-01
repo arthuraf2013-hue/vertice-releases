@@ -84,4 +84,69 @@ describe('IA dos servidores (Gemini gratuito ou Anthropic)', () => {
     expect(bodies[0].generationConfig.thinkingConfig).toEqual({ thinkingBudget: 512 });
     expect(bodies[1].generationConfig.thinkingConfig).toBeUndefined();
   });
+
+  it('Groq vai primeiro quando há chave; ferramentas e resultados viram o formato OpenAI', async () => {
+    let body;
+    const fake = async (url, o) => {
+      expect(url).toContain('groq.com');
+      body = JSON.parse(o.body);
+      return new Response(JSON.stringify({ choices: [{ message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'listar', arguments: '{"a":1}' } }] }, finish_reason: 'tool_calls' }] }));
+    };
+    const env = { GROQ_API_KEY: 'gsk_x', GEMINI_API_KEY: 'g' };
+    expect(llmConfig(env).provider).toBe('groq');
+    const out = await callLLM({
+      env, doFetch: fake, system: 'sys',
+      tools: [{ name: 'listar', description: 'd', input_schema: { type: 'object', properties: {} } }],
+      messages: [
+        { role: 'user', content: 'oi' },
+        { role: 'assistant', content: [{ type: 'text', text: 'vou ver' }, { type: 'tool_use', id: 'c0', name: 'listar', input: {} }] },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c0', content: 'ok 3 telas' }] },
+      ],
+    });
+    expect(out.stop_reason).toBe('tool_use');
+    expect(out.content[0]).toMatchObject({ type: 'tool_use', name: 'listar', input: { a: 1 } });
+    expect(body.messages.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool']);
+    expect(body.messages[2].tool_calls[0].function.name).toBe('listar');
+    expect(body.messages[3]).toMatchObject({ tool_call_id: 'c0', content: 'ok 3 telas' });
+    expect(body.reasoning_effort).toBe('low');
+  });
+
+  it('sem limite no Groq (429), cai no Gemini; conversa com imagem pula o Groq', async () => {
+    const urls = [];
+    const fake = async (url) => {
+      urls.push(url);
+      if (url.includes('groq')) return new Response('limite', { status: 429 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Oi' }] } }] }));
+    };
+    const env = { GROQ_API_KEY: 'gsk_x', GEMINI_API_KEY: 'g' };
+    expect(llmText(await callLLM({ env, doFetch: fake, messages: [{ role: 'user', content: 'oi' }] }))).toBe('Oi');
+    expect(urls[0]).toContain('groq');
+    expect(urls[1]).toContain('generativelanguage');
+    urls.length = 0;
+    await callLLM({ env, doFetch: fake, messages: [{ role: 'user', content: [{ type: 'text', text: 'olha' }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AA' } }] }] });
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('generativelanguage');
+  });
+
+  it('texto em fluxo chega pedaço a pedaço (Groq e Gemini) e a resposta final fecha igual', async () => {
+    const sse = (...objs) => new Response(objs.map((o) => `data: ${JSON.stringify(o)}\n\n`).join('') + 'data: [DONE]\n\n');
+    const groq = async () => sse(
+      { choices: [{ delta: { content: 'Ol' } }] }, { choices: [{ delta: { content: 'á!' } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: 't1', function: { name: 'x', arguments: '{"k"' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: ':2}' } }] }, finish_reason: 'tool_calls' }] },
+    );
+    const parts = [];
+    const g = await callLLM({ env: { GROQ_API_KEY: 'k' }, doFetch: groq, messages: [{ role: 'user', content: 'oi' }], onText: (t) => parts.push(t) });
+    expect(parts).toEqual(['Ol', 'á!']);
+    expect(g.content[0]).toEqual({ type: 'text', text: 'Olá!' });
+    expect(g.content[1]).toMatchObject({ type: 'tool_use', id: 't1', name: 'x', input: { k: 2 } });
+
+    let url;
+    const gem = async (u) => { url = u; return sse({ candidates: [{ content: { parts: [{ text: 'Bom ' }] } }] }, { candidates: [{ content: { parts: [{ text: 'dia' }] }, finishReason: 'STOP' }] }); };
+    const p2 = [];
+    const r = await callLLM({ env: { GEMINI_API_KEY: 'k' }, doFetch: gem, messages: [{ role: 'user', content: 'oi' }], onText: (t) => p2.push(t) });
+    expect(url).toContain('streamGenerateContent?alt=sse');
+    expect(p2).toEqual(['Bom ', 'dia']);
+    expect(llmText(r)).toBe('Bom dia');
+  });
 });

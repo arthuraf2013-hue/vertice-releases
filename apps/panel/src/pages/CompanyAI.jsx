@@ -79,7 +79,7 @@ export function AssistantSettings() {
         </div>
       </Card>
 
-      <AiKeyCard scope={companyId} help={`A ${AGENT_PERSONA.name} e os textos com IA usam o Gemini, do Google, que tem uma camada gratuita. Com uma chave só desta empresa, o limite grátis não é dividido com ninguém.`} />
+      <AiKeyCard scope={companyId} help={`A ${AGENT_PERSONA.name} e os textos com IA usam o Groq (o mais rápido) e o Gemini, do Google, como reserva. Os dois têm camada gratuita. Com chaves só desta empresa, o limite grátis não é dividido com ninguém.`} />
 
       <VeraWhatsappCard s={s} setS={setS} save={save} />
 
