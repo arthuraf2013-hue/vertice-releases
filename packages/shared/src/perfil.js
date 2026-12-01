@@ -18,6 +18,28 @@ const UTEIS = [1, 2, 3, 4, 5];
 
 /** Os kits. blocks[].key é usado pelas faixas da grade (dayparts[].block) e pelo bloco reserva. */
 export const BUSINESS_PROFILES = {
+  publicidade: {
+    icon: 'megaphone',
+    pitch: [
+      'Vende espaço de tela para anunciantes e mostra a prova de exibição de cada campanha.',
+      'Monta a grade de cada cliente por horário e por tela, sem refazer nada à mão.',
+      'Mídia indoor em várias lojas, com o mesmo painel e o relatório pronto para enviar.',
+    ],
+    questions: ['Quantas telas e pontos de exibição vocês gerenciam?', 'Quais anunciantes e quantos spots por hora?', 'O cliente recebe relatório de exibição?'],
+    blocks: [
+      { key: 'campanhas', name: 'Campanhas dos anunciantes', notes: 'Spots pagos dos anunciantes, por cota de exibição.' },
+      { key: 'conteudo', name: 'Conteúdo do local', notes: 'Notícias, clima e utilidades que seguram a atenção entre os anúncios.' },
+      { key: 'casa', name: 'Institucional', notes: 'Anuncie aqui, contato comercial, redes sociais.' },
+    ],
+    dayparts: [
+      { days: TODOS, start: '08:00', end: '12:00', block: 'campanhas' },
+      { days: TODOS, start: '12:00', end: '18:00', block: 'conteudo' },
+    ],
+    fallback: 'casa',
+    ticker: 'Anuncie aqui · Fale com o nosso comercial',
+    apps: ['clock', 'weather', 'rss', 'highlight'],
+    demo: 'Mostre a grade de campanhas com a notícia do dia entre os anúncios.',
+  },
   padaria: {
     icon: 'cake',
     pitch: [
@@ -445,6 +467,7 @@ export const NAV_BY_PROFILE = {
   academia: ['/cronometro', '/aplicativos', '/comentarios'],
   clinica: ['/senhas', '/aplicativos'],
   salao: ['/aplicativos', '/leituras-qr', '/comentarios'],
+  publicidade: ['/anunciantes', '/midia-indoor', '/audiencia', '/biblioteca'],
   loja: ['/estudio', '/leituras-qr', '/aplicativos'],
   shopping: ['/anunciantes', '/audiencia', '/midia-indoor', '/mapa'],
   posto: ['/price', '/anunciantes', '/audiencia'],

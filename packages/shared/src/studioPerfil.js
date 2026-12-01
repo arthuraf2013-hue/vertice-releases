@@ -16,7 +16,7 @@ const event = (key, label, overline, title, date, time, place, block) => ({ key,
 
 /** Cor de cada ramo no Estúdio (um dos temas dos aplicativos). */
 export const STUDIO_THEME_BY_PROFILE = {
-  padaria: 'wine', restaurante: 'wine', lanchonete: 'night', mercadinho: 'green', farmacia: 'green', academia: 'night',
+  publicidade: 'night', padaria: 'wine', restaurante: 'wine', lanchonete: 'night', mercadinho: 'green', farmacia: 'green', academia: 'night',
   clinica: 'light', salao: 'wine', loja: 'night', igreja: 'brand', escola: 'brand', escritorio: 'brand', posto: 'night', hotel: 'green', outro: 'brand',
 };
 
@@ -86,6 +86,11 @@ export const STUDIO_BY_PROFILE = {
     list('calendario', 'Calendário', 'PRÓXIMAS DATAS', 'Calendário', 'Provas bimestrais | 02/12\nFeira de ciências | 09/12\nFérias | 19/12', 'Fique atento', 'recados'),
     notice('cantina', 'Cardápio da cantina', 'clock', 'CANTINA', 'Hoje tem suco natural', 'Lanche saudável a partir das 9h.', 'alunos'),
     offer('matricula', 'Matrícula aberta', 'MATRÍCULAS', 'Rematrícula 2027', 'Garanta a vaga com desconto', '', { block: 'casa' }),
+  ],
+  publicidade: [
+    offer('anuncie', 'Anuncie aqui', 'ANUNCIE', 'Sua marca nesta tela', 'Fale com o nosso comercial', '', { block: 'casa' }),
+    notice('cota', 'Cota de exibição', 'star', 'MÍDIA INDOOR', 'Alcance quem passa por aqui todos os dias', 'Pacotes por tela, por horário e por região.', 'campanhas'),
+    list('planos', 'Pacotes de mídia', 'PACOTES', 'Escolha o seu pacote', 'Básico | 1 tela\nLoja | 5 telas\nRede | 20 telas', 'Peça a tabela completa', 'casa'),
   ],
   escritorio: [
     notice('comunicado', 'Comunicado', 'info', 'COMUNICADO', 'Nova política de home office', 'Detalhes no e-mail do RH.', 'avisos'),

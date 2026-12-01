@@ -16,6 +16,7 @@
 
 /** Tipo de estabelecimento da unidade: fluxo típico de clientes por dia, permanência e público. */
 export const VENUE_SEGMENTS = {
+  publicidade: { label: 'Publicitária ou agência de mídia', visitors: 80, stayMin: 20, profile: { ab: 40, c: 45, de: 15 }, cpm: 1.0 },
   farmacia: { label: 'Farmácia', visitors: 250, stayMin: 6, profile: { ab: 25, c: 50, de: 25 }, cpm: 1.1 },
   supermercado: { label: 'Supermercado', visitors: 900, stayMin: 25, profile: { ab: 20, c: 50, de: 30 }, cpm: 1.0 },
   mercadinho: { label: 'Mercadinho ou mercearia', visitors: 300, stayMin: 10, profile: { ab: 10, c: 50, de: 40 }, cpm: 0.9 },
