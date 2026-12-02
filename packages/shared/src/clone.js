@@ -156,3 +156,67 @@ export function groupSaveOps({ groupId, memberIds = [], template, screens = [], 
   }
   return ops;
 }
+
+/* ---------------- Telas vinculadas ---------------- */
+
+/**
+ * Tela vinculada (`linkedTo` = id da tela modelo) segue a modelo para sempre: a cada recompilação dos
+ * manifestos, recebe de novo a configuração dela (grupos, grades diretas, layout, sobreposições,
+ * tarefas, posição, horário, som, pedidos, ajustes por mídia e mídias liberadas só para a modelo).
+ * Configura uma vez, na modelo, e as vinculadas acompanham. Nome, código, pareamento e unidade ficam.
+ */
+
+/** Modelo de uma tela vinculada (a raiz, se a modelo também estiver vinculada). null = não vinculada. */
+export function linkModelOf(screen, screens = []) {
+  let cur = screen;
+  const seen = new Set();
+  while (cur?.linkedTo && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    const next = screens.find((s) => s.id === cur.linkedTo);
+    if (!next) return null;
+    cur = next;
+  }
+  return cur && cur.id !== screen.id ? cur : null;
+}
+
+/** Telas vinculadas a uma modelo (direta ou indiretamente). */
+export function linkedFollowers(modelId, screens = []) {
+  return screens.filter((s) => s.id !== modelId && linkModelOf(s, screens)?.id === modelId);
+}
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * O que gravar para as vinculadas ficarem iguais às modelos (só o que mudou).
+ * `lists` = { schedules, layouts, overlays, deviceTasks } com TODOS os itens (rascunhos também).
+ * @returns {{ ops: object[], changed: string[] }}
+ */
+export function linkSyncPlan({ screens = [], lists = {}, media = null, base }) {
+  const byModel = new Map();
+  for (const s of screens) {
+    const m = s.linkedTo ? linkModelOf(s, screens) : null;
+    if (m) byModel.set(m.id, [...(byModel.get(m.id) || []), s]);
+  }
+  const ops = [];
+  const changed = new Set();
+  const work = Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, (v || []).map((x) => ({ ...x }))]));
+  const workMedia = media ? media.map((x) => ({ ...x })) : null;
+  for (const [modelId, followers] of byModel) {
+    const model = screens.find((s) => s.id === modelId);
+    const plan = cloneManyPlan({ source: model, targets: followers, lists: work, media: workMedia, base });
+    for (const t of plan.screens) {
+      const cur = screens.find((s) => s.id === t.id);
+      const diff = Object.fromEntries(Object.entries(t.data).filter(([k, v]) => !same(cur[k], v)));
+      if (Object.keys(diff).length) { ops.push({ op: 'update', path: `${base}/screens/${t.id}`, data: diff }); changed.add(t.id); }
+    }
+    for (const op of plan.ops) {
+      ops.push(op);
+      const [col, id] = op.path.slice(base.length + 1).split('/');
+      const arr = col === 'media' ? workMedia : work[col];
+      const it = arr?.find((x) => x.id === id);
+      if (it) Object.assign(it, op.data);
+      followers.forEach((f) => changed.add(f.id));
+    }
+  }
+  return { ops, changed: [...changed] };
+}

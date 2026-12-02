@@ -6,6 +6,7 @@ import { layoutForScreen, normalizeLayout, hoursFor, normalizeAlert } from './si
 import { overlaysForScreen } from './overlay.js';
 import { tasksForScreen, normalizeStayFront } from './launcher.js';
 import { audioKind } from './more.js';
+import { linkSyncPlan, linkedFollowers } from './clone.js';
 
 /**
  * O MANIFESTO é o que deixa o player leve: em vez de a TV ouvir telas, grades,
@@ -490,6 +491,23 @@ export async function rebuildManifestsWith(store, cid, { screenIds = null, now =
     store.getCol(`${base}/deviceTasks`),
   ]);
   if (licenseBlocked(company)) return 0;
+  // Telas vinculadas: antes de compilar, ficam iguais à tela modelo (grava só o que mudou).
+  if (screens.some((s) => s.linkedTo)) {
+    const all = await store.getCol(`${base}/schedules`);
+    const sync = linkSyncPlan({ screens, lists: { schedules: all, layouts, overlays, deviceTasks: tasks }, media, base });
+    if (sync.ops.length) {
+      for (let i = 0; i < sync.ops.length; i += 400) await store.batch(sync.ops.slice(i, i + 400));
+      const patch = (list, col) => list.forEach((it) => { const o = sync.ops.find((x) => x.path === `${base}/${col}/${it.id}`); if (o) Object.assign(it, o.data); });
+      patch(screens, 'screens'); patch(schedules, 'schedules'); patch(layouts, 'layouts'); patch(overlays, 'overlays'); patch(tasks, 'deviceTasks'); patch(media, 'media');
+      // Grade em que só a vinculada entrou agora (estava fora da lista de publicadas desta leitura).
+      for (const o of sync.ops) {
+        const id = o.path.startsWith(`${base}/schedules/`) ? o.path.split('/').pop() : null;
+        const g = id && all.find((x) => x.id === id);
+        if (g && g.status === 'published' && !schedules.some((x) => x.id === id)) schedules.push({ ...g, ...o.data });
+      }
+    }
+    if (screenIds) screenIds = [...new Set([...screenIds, ...sync.changed, ...screenIds.flatMap((id) => linkedFollowers(id, screens).map((f) => f.id))])];
+  }
   const targets = screenIds ? screens.filter((s) => screenIds.includes(s.id)) : screens;
   const ops = targets.map((screen) => ({
     op: 'set',

@@ -1801,3 +1801,18 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-reach-line.is-empty { color: #92400e; background: rgba(217, 119, 6, .1); }
 .vx-copy-review { display: grid; gap: 8px; font-size: 14px; }
 .vx-copy-review ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.vx-checklist { display: grid; gap: 10px; }
+.vx-checklist-bar { display: flex; gap: 8px; align-items: center; }
+.vx-checklist-bar .vx-input { flex: 1; }
+.vx-checklist-quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.vx-checklist-quick .vx-chip-btn { height: 28px; font-weight: 500; }
+.vx-checklist-quick .vx-chip-btn b { margin-left: 4px; color: var(--ink-muted); font-weight: 600; }
+.vx-checklist-list { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.vx-checklist-row { display: grid; grid-template-columns: 20px 1fr auto auto; gap: 12px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+.vx-checklist-row:last-child { border-bottom: 0; }
+.vx-checklist-row.is-on { background: rgba(217, 160, 40, .08); }
+.vx-checklist-row input { width: 16px; height: 16px; accent-color: var(--accent); }
+.vx-checklist-name { display: flex; gap: 8px; align-items: baseline; }
+.vx-checklist-name small { color: var(--ink-muted); font-size: 12px; }
+.vx-link-banner { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: var(--radius-md); background: rgba(37, 99, 235, .08); color: var(--ink); font-size: 13.5px; }
+.vx-link-banner > span { flex: 1; min-width: 240px; }

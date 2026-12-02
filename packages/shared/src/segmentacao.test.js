@@ -93,3 +93,53 @@ describe('copiar configuração para várias telas', () => {
     expect(() => cloneManyPlan({ source: src, targets: [src], lists, base })).toThrow(/destino/);
   });
 });
+
+import { linkModelOf, linkedFollowers, linkSyncPlan, rebuildManifestsWith } from './index.js';
+
+describe('telas vinculadas', () => {
+  const scr = [
+    { id: 'm', name: 'Modelo', groupIds: ['g1'], display: { rotation: 90 }, hoursMode: 'custom' },
+    { id: 'f1', name: 'F1', linkedTo: 'm', groupIds: [] },
+    { id: 'f2', name: 'F2', linkedTo: 'f1' },
+    { id: 'x', name: 'Solta' },
+  ];
+  it('acha a modelo (raiz) e as vinculadas', () => {
+    expect(linkModelOf(scr[2], scr).id).toBe('m');
+    expect(linkModelOf(scr[3], scr)).toBeNull();
+    expect(linkedFollowers('m', scr).map((s) => s.id)).toEqual(['f1', 'f2']);
+  });
+  it('sincroniza só o que mudou', () => {
+    const lists = { schedules: [{ id: 's1', screenIds: ['m'] }], layouts: [], overlays: [], deviceTasks: [] };
+    const r = linkSyncPlan({ screens: scr, lists, base });
+    expect(r.changed.sort()).toEqual(['f1', 'f2']);
+    expect(r.ops.find((o) => o.path.endsWith('/screens/f1')).data).toMatchObject({ groupIds: ['g1'], display: { rotation: 90 } });
+    expect(r.ops.find((o) => o.path.endsWith('/s1')).data.screenIds).toEqual(['m', 'f1', 'f2']);
+    // Já iguais: nada a gravar.
+    const synced = scr.map((s) => (s.linkedTo ? { ...s, ...Object.fromEntries(['groupIds', 'display', 'orientation', 'orderBoard', 'ambientMediaId', 'ambientVolume', 'mediaOverrides', 'hoursMode', 'hours', 'stayFront'].map((k) => [k, scr[0][k] ?? null])), groupIds: ['g1'] } : s));
+    const again = linkSyncPlan({ screens: synced, lists: { schedules: [{ id: 's1', screenIds: ['m', 'f1', 'f2'] }] }, base });
+    expect(again.ops).toEqual([]);
+  });
+  it('na recompilação, a vinculada recebe a grade da modelo', async () => {
+    const db = new Map(Object.entries({
+      [base]: {},
+      [`${base}/screens/m`]: { name: 'M' },
+      [`${base}/screens/f`]: { name: 'F', linkedTo: 'm' },
+      [`${base}/media/a`]: { name: 'A', type: 'image', url: 'u' },
+      [`${base}/playlists/p`]: { name: 'P', items: [{ mediaId: 'a' }] },
+      [`${base}/schedules/s`]: { name: 'S', status: 'published', screenIds: ['m'], slots: [], fallbackPlaylistId: 'p' },
+    }));
+    const store = {
+      async getDoc(p) { return db.has(p) ? { id: p.split('/').pop(), ...db.get(p) } : null; },
+      async getCol(p, q) {
+        let r = [...db.entries()].filter(([k]) => k.startsWith(`${p}/`) && !k.slice(p.length + 1).includes('/')).map(([k, v]) => ({ id: k.split('/').pop(), ...v }));
+        if (q?.where) r = r.filter((x) => q.where.every(([f, , v]) => x[f] === v));
+        return r;
+      },
+      async batch(ops) { for (const o of ops) db.set(o.path, o.op === 'set' ? o.data : { ...(db.get(o.path) || {}), ...o.data }); },
+    };
+    const n = await rebuildManifestsWith(store, 'c1', { screenIds: ['m'], now: 1 });
+    expect(n).toBe(2);
+    expect(db.get(`${base}/schedules/s`).screenIds).toEqual(['m', 'f']);
+    expect(db.get(`${base}/manifests/f`).fallback.map((i) => i.mediaId)).toEqual(['a']);
+  });
+});

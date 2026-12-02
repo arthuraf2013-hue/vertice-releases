@@ -4,7 +4,7 @@ import {
   networkSummary, screenStatus, ORIENTATIONS, ORDER_BOARD_MODES, ORDER_NAME_FORMATS, ORDER_BOARD_DEFAULTS,
   normalizePairingCode, isValidPairingCode, PAIRING_KIND, formatDateTime, timeAgo,
   screenDisplay, orientationOf, CALIBRATION_MS,
-  HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneManyPlan, cloneSummary, CLONE_LISTS, chosenScreens,
+  HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneManyPlan, cloneSummary, CLONE_LISTS, linkModelOf, linkedFollowers,
   normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN,
   GROUP_ASPECTS, normalizeGroupTemplate, groupTemplatePatch, groupSaveOps,
 } from '@vertice/shared';
@@ -22,7 +22,6 @@ import { ScreenMediaList } from './ScreenMediaAdjust.jsx';
 import { ScreenRemote } from './ScreenRemote.jsx';
 import { Units, HoursFields } from './CompanyExtra.jsx';
 import { ScreenSim } from './ScreenSim.jsx';
-import { Targets } from '../ui/Targets.jsx';
 
 export function Screens() {
   const { base, can, units } = useSession();
@@ -30,7 +29,7 @@ export function Screens() {
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState('overview');
   const [sim, setSim] = useState(null);
-  const [copyOpen, setCopyOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(null); // null = fechado; '' ou id da tela modelo
   const all = useCol(`${base}/screens`, { orderBy: ['code', 'asc'] });
   const screens = useUnitFilter(all);
   const groups = useCol(`${base}/groups`, { orderBy: ['name', 'asc'] });
@@ -56,7 +55,7 @@ export function Screens() {
       <PageHeader overline="OPERAÇÃO" title="Telas" subtitle="Cadastre, organize por grupo e unidade, e configure o que cada TV mostra."
         actions={<>
           <Button icon="eye" onClick={() => setSim('')}>Ver como na tela</Button>
-          {can('admin') && all.length > 1 && <Button icon="copy" onClick={() => setCopyOpen(true)}>Copiar configuração</Button>}
+          {can('admin') && all.length > 1 && <Button icon="link" onClick={() => setCopyOpen('')}>Telas iguais</Button>}
           {can('admin') && <Button variant="primary" icon="plus" data-guide="pair-open" onClick={() => setParam('parear', '1')}>Parear tela</Button>}
         </>} />
       {sim != null && <ScreenSim screenId={sim} onClose={() => setSim(null)} />}
@@ -98,6 +97,7 @@ export function Screens() {
               { key: 'name', label: 'Tela', render: (s) => <b>{s.name}</b> },
               { key: 'unit', label: 'Unidade', render: (s) => unitById.get(s.unitId)?.name || <span className="vx-faint">—</span> },
               { key: 'groups', label: 'Grupos', render: (s) => <div className="vx-row vx-row-tight">{(s.groupIds || []).map((g) => groupById.get(g) && <Chip key={g}>{groupById.get(g).name}</Chip>)}</div> },
+              { key: 'link', label: 'Igual a', render: (s) => { const m = linkModelOf(s, all); const n = linkedFollowers(s.id, all).length; return m ? <Chip>Segue {m.name}</Chip> : n ? <Chip>Modelo de {n}</Chip> : <span className="vx-faint">—</span>; } },
               { key: 'orders', label: 'Pedidos', render: (s) => s.orderBoard?.mode && s.orderBoard.mode !== 'off' ? ORDER_BOARD_MODES[s.orderBoard.mode] : <span className="vx-faint">—</span> },
               { key: 'status', label: 'Situação', render: (s) => <ScreenStatus screen={s} now={now} /> },
             ]} />
@@ -109,8 +109,9 @@ export function Screens() {
       {tab === 'units' && <Units />}
 
       <PairModal open={pairOpen} screens={all} onClose={() => setParam('parear', null)} onPaired={(id) => setParams({ tela: id }, { replace: true })} />
-      {copyOpen && <CopyConfig screens={all} groups={groups} units={units} onClose={() => setCopyOpen(false)} />}
-      {editing && <ScreenEditor key={editing.id} screen={editing} screens={all} groups={groups} now={now} mediaById={mediaById} onClose={() => setParam('tela', null)} />}
+      {copyOpen != null && <CopyConfig screens={all} groups={groups} units={units} initialSource={copyOpen} onClose={() => setCopyOpen(null)} />}
+      {editing && <ScreenEditor key={editing.id} screen={editing} screens={all} groups={groups} now={now} mediaById={mediaById} onClose={() => setParam('tela', null)}
+        onLink={can('admin') ? () => { setParam('tela', null); setCopyOpen(editing.id); } : null} />}
     </div>
   );
 }
@@ -123,6 +124,7 @@ function PairModal({ open, onClose, onPaired, screens = [] }) {
   const [name, setName] = useState('');
   const [unit, setUnit] = useState('');
   const [like, setLike] = useState('');
+  const [keepLinked, setKeepLinked] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -140,10 +142,12 @@ function PairModal({ open, onClose, onPaired, screens = [] }) {
     setError('');
     try {
       const { id } = await api.claimPairing({ companyId, code: norm, kind: PAIRING_KIND.SCREEN, name: name.trim(), unitId: unit || null });
-      const source = like && screens.find((x) => x.id === like);
-      if (source) await copyScreenConfig({ companyId, source, targets: [{ id }] });
+      const picked = like && screens.find((x) => x.id === like);
+      const source = picked ? linkModelOf(picked, screens) || picked : null;
+      if (source && keepLinked) await linkScreens({ companyId, model: source, targets: [{ id }] });
+      else if (source) await copyScreenConfig({ companyId, source, targets: [{ id }] });
       else await rebuildManifests(companyId, [id]);
-      toast(source ? `Tela conectada e configurada igual a "${source.name}". Ela já começa a baixar o conteúdo.` : 'Tela conectada. Ela já começa a baixar o conteúdo.');
+      toast(source ? `Tela conectada e igual a "${source.name}"${keepLinked ? ' (muda junto com ela)' : ''}. Ela já começa a baixar o conteúdo.` : 'Tela conectada. Ela já começa a baixar o conteúdo.');
       onPaired(id);
     } catch (err) {
       setError(err.message);
@@ -173,6 +177,7 @@ function PairModal({ open, onClose, onPaired, screens = [] }) {
             help="A TV nova já sai com os grupos, as grades, o layout, a posição na tela e o horário da escolhida."
             options={[{ value: '', label: 'Não, começar do zero' }, ...screens.map((x) => ({ value: x.id, label: `${x.name} (${x.code})` }))]} />
         )}
+        {like && <Toggle label="Manter vinculada: muda junto quando a outra tela mudar" checked={keepLinked} onChange={setKeepLinked} />}
         {error && <div className="vx-alert vx-alert-offline"><Icon name="alert" />{error}</div>}
       </form>
     </Modal>
@@ -200,7 +205,7 @@ function LauncherInfo({ screen }) {
 }
 
 /* ---------- Configurar tela ---------- */
-function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose }) {
+function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, onLink }) {
   const { base, companyId, units, can, company } = useSession();
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
@@ -323,6 +328,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
         </div>
 
         <ScreenRemote base={base} screen={screen} now={now} readOnly={readOnly} />
+        {onLink && <LinkInfo screen={screen} screens={screens} onManage={onLink} />}
 
         <div className="vx-form-row">
           <Input label="Nome da tela" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
@@ -379,7 +385,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose })
           </div>
         </div>
 
-        {!readOnly && <CloneFrom screen={screen} screens={screens} base={base} companyId={companyId} onDone={onClose} />}
+        {!readOnly && !screen.linkedTo && <CloneFrom screen={screen} screens={screens} base={base} companyId={companyId} onDone={onClose} />}
 
         <div className="vx-subsection">
           <h3 className="vx-subtitle"><Icon name="radio" />Som ambiente</h3>
@@ -637,7 +643,7 @@ function CloneFrom({ screen, screens, base, companyId, onDone }) {
   );
 }
 
-/* ---------- Copiar a configuração de uma tela para outras ---------- */
+/* ---------- Telas iguais: vincular (mudam junto) ou copiar uma vez ---------- */
 
 /** Lê o que aponta telas, monta o plano para todos os destinos, grava numa leva e atualiza as TVs. */
 async function copyScreenConfig({ companyId, source, targets, withUnit = false, dry = false }) {
@@ -652,17 +658,89 @@ async function copyScreenConfig({ companyId, source, targets, withUnit = false, 
   return plan;
 }
 
-function CopyConfig({ screens, groups, units, onClose }) {
+/**
+ * Vincula telas a uma modelo: a recompilação dos manifestos deixa cada uma igual à modelo e repete
+ * isso sempre que algo muda (veja linkSyncPlan). Unidade copiada só se pedido.
+ */
+async function linkScreens({ companyId, model, targets, withUnit = false }) {
+  const base = `companies/${companyId}`;
+  await api.batch(targets.map((t) => ({ op: 'update', path: `${base}/screens/${t.id}`, data: { linkedTo: model.id, ...(withUnit ? { unitId: model.unitId || null } : {}) } })));
+  await rebuildManifests(companyId, [model.id, ...targets.map((t) => t.id)]);
+}
+
+async function unlinkScreens({ companyId, ids }) {
+  const base = `companies/${companyId}`;
+  await api.batch(ids.map((id) => ({ op: 'update', path: `${base}/screens/${id}`, data: { linkedTo: null } })));
+}
+
+/**
+ * Lista para marcar telas: busca, marcar todas, atalhos por unidade e grupo. Mostra a unidade e se a
+ * tela já segue outra modelo. `value` = Set de ids.
+ */
+function ScreenChecklist({ screens, units = [], groups = [], value, onChange, all = [] }) {
+  const [q, setQ] = useState('');
+  const unitName = (id) => units.find((u) => u.id === id)?.name;
+  const term = q.trim().toLowerCase();
+  const shown = screens.filter((s) => !term || `${s.name} ${s.code} ${unitName(s.unitId) || ''}`.toLowerCase().includes(term));
+  const set = (ids, on) => { const n = new Set(value); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); onChange(n); };
+  const allOn = shown.length > 0 && shown.every((s) => value.has(s.id));
+  const quick = [
+    ...units.map((u) => ({ key: `u${u.id}`, label: u.name, ids: screens.filter((s) => s.unitId === u.id).map((s) => s.id) })),
+    ...groups.map((g) => ({ key: `g${g.id}`, label: g.name, ids: screens.filter((s) => (s.groupIds || []).includes(g.id)).map((s) => s.id) })),
+  ].filter((x) => x.ids.length);
+  return (
+    <div className="vx-checklist">
+      <div className="vx-checklist-bar">
+        <input className="vx-input" placeholder="Buscar tela, código ou unidade" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Button size="sm" onClick={() => set(shown.map((s) => s.id), !allOn)}>{allOn ? 'Desmarcar todas' : `Marcar ${term ? 'as encontradas' : 'todas'}`}</Button>
+      </div>
+      {quick.length > 0 && (
+        <div className="vx-checklist-quick">
+          <span className="vx-faint">Marcar de uma vez:</span>
+          {quick.map((x) => <button key={x.key} type="button" className="vx-chip-btn" onClick={() => set(x.ids, !x.ids.every((id) => value.has(id)))}>{x.label} <b>{x.ids.length}</b></button>)}
+        </div>
+      )}
+      <div className="vx-checklist-list">
+        {shown.map((s) => {
+          const model = s.linkedTo ? all.find((x) => x.id === s.linkedTo) : null;
+          return (
+            <label key={s.id} className={`vx-checklist-row ${value.has(s.id) ? 'is-on' : ''}`}>
+              <input type="checkbox" checked={value.has(s.id)} onChange={(e) => set([s.id], e.target.checked)} />
+              <span className="vx-checklist-name"><b>{s.name}</b><small className="vx-mono">{s.code}</small></span>
+              <span className="vx-faint">{unitName(s.unitId) || 'Sem unidade'}</span>
+              {model ? <Chip>Segue {model.name}</Chip> : <span />}
+            </label>
+          );
+        })}
+        {!shown.length && <p className="vx-help">Nenhuma tela com esse nome.</p>}
+      </div>
+      <p className="vx-reach-line">{value.size ? `${value.size} ${value.size === 1 ? 'tela marcada' : 'telas marcadas'}.` : 'Marque as telas que ficam iguais à modelo.'}</p>
+    </div>
+  );
+}
+
+function CopyConfig({ screens, groups, units, initialSource = '', onClose }) {
   const { companyId } = useSession();
   const toast = useToast();
-  const [src, setSrc] = useState('');
-  const [target, setTarget] = useState({ allScreens: false, unitIds: [], groupIds: [], screenIds: [] });
+  const [src, setSrc] = useState(initialSource);
+  const [picked, setPicked] = useState(() => new Set(initialSource ? linkedFollowers(initialSource, screens).map((s) => s.id) : []));
+  const [mode, setMode] = useState('link');
   const [withUnit, setWithUnit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState(null);
-  const source = screens.find((s) => s.id === src);
-  const dests = chosenScreens(target, screens).filter((s) => s.id !== src);
+  const chosen = screens.find((s) => s.id === src);
+  const source = chosen ? linkModelOf(chosen, screens) || chosen : null;
+  const dests = screens.filter((s) => picked.has(s.id) && s.id !== source?.id);
+  const before = source ? linkedFollowers(source.id, screens) : [];
+  const dropped = mode === 'link' ? before.filter((f) => !picked.has(f.id) && f.linkedTo === source.id) : [];
 
+  const pickSource = (id) => {
+    setSrc(id);
+    const s = screens.find((x) => x.id === id);
+    const root = s ? linkModelOf(s, screens) || s : null;
+    setPicked(new Set(root ? linkedFollowers(root.id, screens).map((x) => x.id) : []));
+    setPlan(null);
+  };
   const review = async () => {
     setBusy(true);
     try { setPlan(await copyScreenConfig({ companyId, source, targets: dests, withUnit, dry: true })); } catch (e) { toast(e.message, 'offline'); } finally { setBusy(false); }
@@ -670,8 +748,16 @@ function CopyConfig({ screens, groups, units, onClose }) {
   const run = async () => {
     setBusy(true);
     try {
-      await copyScreenConfig({ companyId, source, targets: dests, withUnit });
-      toast(`Configuração de "${source.name}" copiada para ${dests.length} ${dests.length === 1 ? 'tela' : 'telas'}. As TVs recebem em segundos.`);
+      if (mode === 'link') {
+        if (dropped.length) await unlinkScreens({ companyId, ids: dropped.map((d) => d.id) });
+        if (dests.length) await linkScreens({ companyId, model: source, targets: dests, withUnit });
+        toast(dests.length
+          ? `${dests.length} ${dests.length === 1 ? 'tela segue' : 'telas seguem'} "${source.name}". Mude a modelo e ${dests.length === 1 ? 'ela acompanha' : 'elas acompanham'}.`
+          : 'Vínculos removidos.');
+      } else {
+        await copyScreenConfig({ companyId, source, targets: dests, withUnit });
+        toast(`Configuração de "${source.name}" copiada para ${dests.length} ${dests.length === 1 ? 'tela' : 'telas'}. As TVs recebem em segundos.`);
+      }
       onClose();
     } catch (e) {
       toast(e.message, 'offline');
@@ -679,14 +765,17 @@ function CopyConfig({ screens, groups, units, onClose }) {
       setBusy(false);
     }
   };
+  const can = source && (dests.length || dropped.length);
 
   return (
-    <Modal open onClose={onClose} width={720} icon="copy" title="Copiar configuração"
-      subtitle="Deixe várias telas iguais a uma de uma vez. Cada uma mantém o nome, o código e o pareamento."
+    <Modal open onClose={onClose} width={760} icon="copy" title="Telas iguais"
+      subtitle="Configure uma tela e deixe as outras iguais a ela. Cada uma mantém o nome, o código e o pareamento."
       footer={plan ? (
-        <><Button onClick={() => setPlan(null)}>Voltar</Button><Button variant="primary" icon="copy" loading={busy} onClick={run}>Copiar para {dests.length} {dests.length === 1 ? 'tela' : 'telas'}</Button></>
+        <><Button onClick={() => setPlan(null)}>Voltar</Button><Button variant="primary" icon={mode === 'link' ? 'link' : 'copy'} loading={busy} onClick={run}>
+          {mode === 'link' ? (dests.length ? `Vincular ${dests.length} ${dests.length === 1 ? 'tela' : 'telas'}` : 'Salvar') : `Copiar para ${dests.length} ${dests.length === 1 ? 'tela' : 'telas'}`}
+        </Button></>
       ) : (
-        <><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!source || !dests.length} onClick={review}>Continuar</Button></>
+        <><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!can} onClick={() => (dests.length ? review() : run())}>Continuar</Button></>
       )}>
       {plan ? (
         <div className="vx-copy-review">
@@ -696,22 +785,59 @@ function CopyConfig({ screens, groups, units, onClose }) {
             <li>posição na TV, horário, som ambiente, painel de pedidos e ajustes por mídia</li>
             {withUnit && <li>a mesma unidade</li>}
           </ul>
+          {mode === 'link'
+            ? <p className="vx-help"><b>Vinculadas:</b> quando você mudar "{source.name}" (grade, layout, posição, horário…), {dests.length === 1 ? 'a outra muda' : 'as outras mudam'} junto. Para mexer numa só, desvincule ela.{dropped.length ? ` ${dropped.map((d) => d.name).join(', ')} ${dropped.length === 1 ? 'deixa' : 'deixam'} de seguir a modelo.` : ''}</p>
+            : <p className="vx-help"><b>Cópia única:</b> fica igual agora; depois cada tela segue o caminho dela.</p>}
           <p className="vx-help">O que só essas telas tinham sai. Nome, código e pareamento ficam{withUnit ? '' : ', e cada uma continua na unidade dela'}.</p>
         </div>
       ) : (
         <>
           <section className="vx-where-sec">
-            <h3><span>1</span>Tela modelo</h3>
-            <Select label="Copiar de" value={src} onChange={(e) => setSrc(e.target.value)}
-              options={[{ value: '', label: 'Escolha a tela que já está certa' }, ...screens.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))]} />
+            <h3><span>1</span>Tela modelo (a que você configura)</h3>
+            <Select label="Modelo" value={src} onChange={(e) => pickSource(e.target.value)}
+              options={[{ value: '', label: 'Escolha a tela que já está certa' }, ...screens.filter((s) => !s.linkedTo).map((s) => ({ value: s.id, label: `${s.name} (${s.code})${linkedFollowers(s.id, screens).length ? ` · ${linkedFollowers(s.id, screens).length} vinculadas` : ''}` }))]} />
           </section>
-          <section className="vx-where-sec">
-            <h3><span>2</span>Para quais telas</h3>
-            <Targets value={target} onChange={setTarget} units={units} groups={groups} screens={screens.filter((s) => s.id !== src)} />
-            <Toggle label="Também a unidade da tela modelo" checked={withUnit} onChange={setWithUnit} />
-          </section>
+          {source && (
+            <>
+              <section className="vx-where-sec">
+                <h3><span>2</span>Telas que ficam iguais</h3>
+                <ScreenChecklist screens={screens.filter((s) => s.id !== source.id)} all={screens} units={units} groups={groups} value={picked} onChange={setPicked} />
+              </section>
+              <section className="vx-where-sec">
+                <h3><span>3</span>Como</h3>
+                <Segmented value={mode} onChange={setMode} options={[{ value: 'link', label: 'Vincular (mudam junto)' }, { value: 'copy', label: 'Copiar uma vez' }]} />
+                <p className="vx-help">{mode === 'link' ? 'Recomendado para muitas telas: configure só a modelo e as vinculadas acompanham sozinhas.' : 'Fica igual agora e cada tela segue independente depois.'}</p>
+                <Toggle label="Também a unidade da tela modelo" checked={withUnit} onChange={setWithUnit} />
+              </section>
+            </>
+          )}
         </>
       )}
     </Modal>
+  );
+}
+
+/** No editor da tela: de quem ela segue, ou quem segue ela. */
+function LinkInfo({ screen, screens, onManage }) {
+  const { companyId } = useSession();
+  const toast = useToast();
+  const model = linkModelOf(screen, screens);
+  const followers = linkedFollowers(screen.id, screens);
+  if (model) {
+    return (
+      <div className="vx-link-banner">
+        <Icon name="link" />
+        <span>Esta tela segue <b>{model.name}</b>: grades, layout, posição, horário e o resto vêm de lá. Mude na modelo e ela acompanha.</span>
+        <Button size="sm" onClick={async () => { await unlinkScreens({ companyId, ids: [screen.id] }); toast(`"${screen.name}" desvinculada. A configuração atual fica, e agora ela segue o caminho dela.`); }}>Desvincular</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="vx-subsection">
+      <h3 className="vx-subtitle"><Icon name="link" />Telas iguais a esta</h3>
+      <p className="vx-help">{followers.length ? `${followers.length} ${followers.length === 1 ? 'tela segue' : 'telas seguem'} esta: o que você muda aqui vale para ${followers.length === 1 ? 'ela' : 'elas'} também.` : 'Marque outras telas para ficarem iguais a esta e mudarem junto. Bom quando são muitas telas com a mesma função.'}</p>
+      {followers.length > 0 && <div className="vx-row vx-row-tight">{followers.map((f) => <Chip key={f.id}>{f.name}</Chip>)}</div>}
+      <div><Button icon="link" onClick={onManage}>{followers.length ? 'Escolher as telas iguais' : 'Vincular telas'}</Button></div>
+    </div>
   );
 }
