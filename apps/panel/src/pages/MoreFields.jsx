@@ -1,6 +1,7 @@
 // Campos do editor dos aplicativos do catálogo ampliado (loterias, quiz, cinema, agro, aniversariante,
 // aulas, fitness, sala, pesquisa, Power BI, HTML e rádio).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSoundtrack } from '../ui/Soundtrack.jsx';
 import {
   LOTTERY_GAMES, AGRO_PRODUCTS, TRIBUTE_TEMPLATES, FITNESS_BACKS, parseQuiz, parseClasses, powerBiUrl, powerBiPages,
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
@@ -315,6 +316,8 @@ export function MoreAppFields({ kind, c, set }) {
       );
     case 'spotify':
       return <SpotifyFields c={c} set={set} />;
+    case 'nowplaying':
+      return <NowPlayingFields c={c} set={set} />;
     case 'radio':
       return (
         <>
@@ -338,6 +341,27 @@ export function MoreAppFields({ kind, c, set }) {
  * Playlist do Spotify: cola o link e o nome e a capa vêm sozinhos (oEmbed público, sem chave).
  * Não toca: o Spotify não pode ser tocado em estabelecimento comercial.
  */
+/** Tocando agora: a zona de som da Soundtrack e, se quiser, o QR do Pedido de música. */
+function NowPlayingFields({ c, set }) {
+  const { companyId, base } = useSession();
+  const { st } = useSoundtrack(companyId);
+  const songApps = (useCol(base ? `${base}/media` : null) || []).filter((m) => m.app?.kind === 'songs' && m.app?.config?.link);
+  useEffect(() => { if (!c.server && api.mediaServerUrl) set({ server: api.mediaServerUrl }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!st) return <p className="vx-help">Carregando a Soundtrack…</p>;
+  if (!st.connected) return <p className="vx-help vx-help-warn"><Icon name="alert" />Ligue a Soundtrack (música licenciada) em Empresa › Integrações para escolher a zona de som.</p>;
+  return (
+    <>
+      <Select label="Zona de som" value={c.zoneId} onChange={(e) => { const z = st.zones.find((x) => x.id === e.target.value); set({ zoneId: e.target.value, zoneName: z?.name || '', server: api.mediaServerUrl || c.server }); }}
+        options={[{ value: '', label: 'Escolha a zona' }, ...st.zones.map((z) => ({ value: z.id, label: `${z.name}${z.location ? ` · ${z.location}` : ''}` }))]} />
+      <Input label="Título" value={c.title} maxLength={30} onChange={(e) => set({ title: e.target.value })} />
+      <Select label="QR do Pedido de música (opcional)" value={c.requestLink} onChange={(e) => set({ requestLink: e.target.value })}
+        help={songApps.length ? 'O cliente vê a música e já pode pedir a próxima.' : 'Crie um app Pedido de música para mostrar o QR aqui.'}
+        options={[{ value: '', label: 'Sem QR' }, ...songApps.map((m) => ({ value: m.app.config.link, label: m.name }))]} />
+      <p className="vx-help">A TV pergunta ao servidor do Vértice a cada 20 segundos. O som toca no player da Soundtrack, no local.</p>
+    </>
+  );
+}
+
 function SpotifyFields({ c, set }) {
   const [state, setState] = useState('');
   const load = async (raw) => {
@@ -378,7 +402,7 @@ function SpotifyFields({ c, set }) {
         <Input label="Texto do QR" value={c.subtitle} maxLength={60} onChange={(e) => set({ subtitle: e.target.value })} />
       </div>
       <PhotoField c={c} set={set} label="Capa própria (opcional)" help="Se escolher uma foto, ela entra no lugar da capa do Spotify e aparece mesmo sem internet." />
-      <p className="vx-help vx-help-warn"><Icon name="alert" />A TV mostra a playlist, mas não toca: o Spotify é só para uso pessoal e não pode ser tocado em lojas, bares e restaurantes. Para som ambiente, use uma rádio ou serviço de música licenciado para empresas (Som ambiente da tela), com o ECAD em dia.</p>
+      <p className="vx-help vx-help-warn"><Icon name="alert" />A TV mostra a playlist, mas não toca: o Spotify é só para uso pessoal e não pode ser tocado em lojas, bares e restaurantes. Para som ambiente, ligue a Soundtrack (música licenciada) em Empresa › Integrações ou use uma rádio licenciada, com o ECAD em dia.</p>
     </>
   );
 }
@@ -619,6 +643,7 @@ export function validateMoreApp(kind, c) {
   }
   if (kind === 'powerbi' && !powerBiUrl(c.url)) return 'Cole o link de "Publicar na Web" do Power BI (app.powerbi.com/view?r=…).';
   if (kind === 'html' && !String(c.code || '').trim()) return 'Cole o código.';
+  if (kind === 'nowplaying' && !c.zoneId) return 'Escolha a zona de som da Soundtrack.';
   if (kind === 'spotify' && !spotifyLink(c.url)) return 'Cole o link da playlist do Spotify (open.spotify.com/playlist/…).';
   if (kind === 'radio' && !audioKind(c.url)) return 'Cole o link direto do áudio da rádio (começando com https://).';
   if (kind === 'youtube') {

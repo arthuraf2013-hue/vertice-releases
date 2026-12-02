@@ -6,12 +6,12 @@ import { qrMatrix, qrPath, qrContent } from '../qr.js';
 import { studioFields, studioLines, studioColors } from '../studio.js';
 import {
   Rain, Air, SunMoon, Matches, Standings, Headlines, Currency, Indicators, Holidays, Agenda, Countdown, Birthdays,
-  OnThisDay, WorldClock, Quote, Comments,
+  OnThisDay, WorldClock, Quote, Comments, Songs,
 } from './DataApps.jsx';
 import { QueueView, TimerView, PollView, PhotoWallView, StreamView, DriveView } from './LiveApps.jsx';
 import {
   LotteryView, HoroscopeView, QuizView, CinemaView, AgroView, TributeView, ClassesView, FitnessView, RoomView, SurveyView,
-  PowerBiView, HtmlView, RadioView, SafetyView, HighlightView, SpotifyView,
+  PowerBiView, HtmlView, RadioView, SafetyView, HighlightView, SpotifyView, NowPlayingView,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
 import { youtubeSourceUrl, clockDate, sheetSeries } from '../more.js';
@@ -75,6 +75,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'worldclock' && <WorldClock c={c} now={now} portrait={portrait} />}
           {app.kind === 'quote' && <Quote c={c} now={now} />}
           {app.kind === 'comments' && <Comments c={c} comments={comments} now={now} portrait={portrait} />}
+          {app.kind === 'songs' && <Songs c={c} comments={comments} now={now} portrait={portrait} />}
           {app.kind === 'photowall' && <PhotoWallView c={c} comments={comments} now={now} portrait={portrait} />}
           {app.kind === 'poll' && <PollView c={c} d={data} portrait={portrait} />}
           {app.kind === 'queue' && <QueueView c={c} d={data} portrait={portrait} />}
@@ -93,6 +94,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'survey' && <SurveyView c={c} now={now} portrait={portrait} />}
           {app.kind === 'radio' && <RadioView c={c} image={image} preview={preview} />}
           {app.kind === 'spotify' && <SpotifyView c={c} image={image} portrait={portrait} />}
+          {app.kind === 'nowplaying' && <NowPlayingView c={c} d={data} status={status} portrait={portrait} />}
           {app.kind === 'notices' && <NoticesView c={c} now={now} portrait={portrait} preview={preview} />}
         </div>
       )}

@@ -7,6 +7,7 @@ import {
 import { local } from './platform.js';
 import { host } from './host.js';
 import { watchComments } from './comments.js';
+import { fb, hasFirebase } from './firebase.js';
 import { watchLive } from './live.js';
 import { clockOffset } from './clock.js';
 import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig } from '@vertice/shared';
@@ -100,6 +101,13 @@ export function useAppData(app) {
       });
       return () => { alive = false; off(); };
     }
+    if (kind === 'nowplaying') {
+      if (demo) { done({ data: { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }, status: null }); return () => { alive = false; }; }
+      const load = () => loadNowPlaying(app.config).then((data) => done({ data, status: null }), () => done({ status: 'error' }));
+      load();
+      const t = setInterval(load, 20_000);
+      return () => { alive = false; clearInterval(t); };
+    }
     if (kind === 'timer') {
       if (demo) { done({ data: { demoElapsed: 10 + 7 * 60 + 23 }, status: null }); return () => { alive = false; }; }
       const off = watchLive('timers', app.config.timerId, (state) => done({ data: { state: state || {}, offset: clockOffset() }, status: null }));
@@ -115,8 +123,8 @@ export function useAppData(app) {
       const off = watchComments(app.config.boardId, (comments) => done({ comments, status: null }));
       return () => { alive = false; off(); };
     }
-    if (kind === 'comments') {
-      const off = watchComments(app.config.boardId, (comments) => done({ comments, status: null }));
+    if (kind === 'comments' || kind === 'songs') {
+      const off = watchComments(app.config.boardId, (comments) => done({ comments, status: null }), { songs: kind === 'songs' });
       return () => { alive = false; off(); };
     }
     if (APP_SOURCES[kind]) {
@@ -134,4 +142,17 @@ export function useAppData(app) {
     return () => { alive = false; };
   }, [kind, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return s;
+}
+
+/** Tocando agora (Soundtrack): pergunta ao servidor da empresa, com a identidade da TV. */
+async function loadNowPlaying(c) {
+  const server = safeHttpUrl(c.server);
+  const companyId = local.get('pairing')?.companyId;
+  if (!server || !c.zoneId || !companyId || !hasFirebase) throw new Error('sem configuração');
+  const user = fb().auth.currentUser;
+  const token = user ? await user.getIdToken() : '';
+  const res = await fetch(`${server.replace(/\/$/, '')}/v1/musica/${encodeURIComponent(companyId)}/agora?zona=${encodeURIComponent(c.zoneId)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error(String(res.status));
+  const body = await res.json();
+  return { now: body.now || null };
 }

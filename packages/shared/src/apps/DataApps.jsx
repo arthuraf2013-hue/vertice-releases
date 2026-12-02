@@ -435,6 +435,38 @@ function SmallQr({ text, size }) {
   );
 }
 
+/** Pedido de música: os pedidos aprovados, mais novos primeiro, com quem pediu. */
+export function Songs({ c, comments, now, portrait }) {
+  const t = useNow(30_000, now);
+  const list = (comments || []).slice(0, Math.max(1, Math.min(portrait ? 7 : 6, Number(c.maxShown) || 5)));
+  const shortLink = String(c.link || '').replace(/^https?:\/\//, '').replace(/\?.*$/, '');
+  return (
+    <div className={`vxa-wall vxa-songs ${portrait ? 'col' : ''}`}>
+      <aside className="vxa-wall-side">
+        <div className="vxa-over">PEDIDOS DE MÚSICA</div>
+        <div className="vxa-wall-question">{c.title || 'Peça sua música'}</div>
+        {c.question && <div className="vxa-songs-q">{c.question}</div>}
+        {c.showQr !== false && c.link && (
+          <div className="vxa-wall-qr">
+            <SmallQr text={c.link} size={portrait ? 280 : 300} />
+            <span>Aponte a câmera e peça{shortLink ? <small>{shortLink}</small> : null}</span>
+          </div>
+        )}
+      </aside>
+      <ol className="vxa-songs-list">
+        {list.length ? list.map((m, i) => (
+          <li key={m.id} className={i === 0 ? 'is-next' : ''}>
+            <span className="vxa-songs-n">{i === 0 ? '▶' : String(i + 1).padStart(2, '0')}</span>
+            <span className="vxa-songs-body"><b>{m.text}</b><small>pedido por {m.name || 'um cliente'}{m.at ? ` · ${timeAgo(m.at, t)}` : ''}</small></span>
+          </li>
+        )) : (
+          <li className="vxa-wall-empty"><b>Nenhum pedido ainda</b><span className="vxa-muted">Peça a sua pelo QR Code. Ela aparece aqui depois que a casa aprovar.</span></li>
+        )}
+      </ol>
+    </div>
+  );
+}
+
 export function Comments({ c, comments, now, portrait }) {
   const t = useNow(1000, now);
   const list = comments || [];

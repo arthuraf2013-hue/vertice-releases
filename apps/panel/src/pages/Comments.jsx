@@ -17,7 +17,7 @@ import { Icon } from '../ui/Icon.jsx';
 export function Comments() {
   const { base, companyId, can } = useSession();
   const boards = useCol(`${base}/media`, { where: [['type', '==', 'app']] });
-  const list = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'comments' || m.app?.kind === 'photowall').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), [boards]);
+  const list = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'comments' || m.app?.kind === 'photowall' || m.app?.kind === 'songs').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), [boards]);
   const polls = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'poll'), [boards]);
   const surveys = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'survey'), [boards]);
   const [picked, setPicked] = useState(null);
@@ -26,7 +26,7 @@ export function Comments() {
   const board = list.find((b) => b.id === picked) || list[0];
   return (
     <div className="vx-page">
-      <PageHeader overline="CONTEÚDO" title="Interação" subtitle="Comentários, fotos e votos do público. Só o que você aprovar aparece nas telas." />
+      <PageHeader overline="CONTEÚDO" title="Interação" subtitle="Comentários, fotos, pedidos de música e votos do público. Só o que você aprovar aparece nas telas." />
       {(polls.length > 0 || surveys.length > 0) && (
         <Tabs value={view} onChange={setView} tabs={[
           { id: 'murais', label: 'Murais', count: list.length },
@@ -83,6 +83,9 @@ function Board({ media, base, companyId, canEdit }) {
     return c;
   }, [comments]);
   const shown = (comments || []).filter((x) => x.status === tab);
+  const songs = media.app?.kind === 'songs';
+  const noun = songs ? 'pedido' : 'comentário';
+  const nouns = songs ? 'pedidos' : 'comentários';
 
   const setStatus = (ids, status) => api.batch(ids.map((id) => ({ op: 'update', path: `${base}/commentBoards/${media.id}/comments/${id}`, data: { status, moderatedAt: api.NOW } })));
   const act = async (fn, msg) => {
@@ -90,13 +93,13 @@ function Board({ media, base, companyId, canEdit }) {
     try { await fn(); if (msg) toast(msg); } catch { toast('Não foi possível salvar. Confira a internet.'); } finally { setBusy(false); }
   };
   const remove = async (c) => {
-    const ok = await confirm({ title: 'Apagar este comentário?', message: 'Ele some da TV e do histórico. Use também quando alguém pedir a exclusão.', confirmLabel: 'Apagar', danger: true });
+    const ok = await confirm({ title: `Apagar este ${noun}?`, message: 'Ele some da TV e do histórico. Use também quando alguém pedir a exclusão.', confirmLabel: 'Apagar', danger: true });
     if (!ok) return;
     const file = /\/m\/[^/]+\/([^/?#]+)$/.exec(c.photo || '')?.[1];
     act(async () => {
       await api.remove(`${base}/commentBoards/${media.id}/comments/${c.id}`);
       if (file) await api.deleteFile(`${base}/media/${file}`).catch(() => {});
-    }, c.photo ? 'Foto apagada.' : 'Comentário apagado.');
+    }, c.photo ? 'Foto apagada.' : songs ? 'Pedido apagado.' : 'Comentário apagado.');
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); toast('Link copiado.'); } catch { toast(link); }
@@ -105,7 +108,7 @@ function Board({ media, base, companyId, canEdit }) {
 
   return (
     <div className="vx-comments">
-      <Card title={media.name} icon="message"
+      <Card title={media.name} icon={songs ? 'music' : 'message'}
         actions={canEdit && <Link className="vx-btn vx-btn-sm" to="/aplicativos"><Icon name="edit" />Configurar</Link>}>
         <div className="vx-comments-board">
           <SmallQr text={link} />
@@ -116,12 +119,12 @@ function Board({ media, base, companyId, canEdit }) {
               <IconButton icon="copy" label="Copiar link" onClick={copy} />
               <a className="vx-icon-btn" href={link} target="_blank" rel="noreferrer" aria-label="Abrir a página do mural"><Icon name="link" /></a>
             </div>
-            <p className="vx-help">O QR Code aparece na TV junto com os comentários. Também dá para imprimir este ou mandar o link no WhatsApp e no Instagram.</p>
+            <p className="vx-help">O QR Code aparece na TV junto com os {nouns}. Também dá para imprimir este ou mandar o link no WhatsApp e no Instagram.</p>
             {canEdit && (
-              <Toggle label="Recebendo comentários" help={open ? 'O público consegue enviar agora.' : 'Fechado: a página mostra "Mural fechado".'}
+              <Toggle label={`Recebendo ${nouns}`} help={open ? 'O público consegue enviar agora.' : 'Fechado: a página mostra "Mural fechado".'}
                 checked={open} onChange={(v) => act(() => api.update(`${base}/commentBoards/${media.id}`, { open: v, updatedAt: api.NOW }), v ? 'Mural aberto.' : 'Mural fechado.')} />
             )}
-            {media.app?.config?.autoApprove && <p className="vx-help vx-help-warn"><Icon name="alert" />Aprovação automática ligada: os comentários vão direto para a TV (menos os com palavras bloqueadas).</p>}
+            {media.app?.config?.autoApprove && <p className="vx-help vx-help-warn"><Icon name="alert" />Aprovação automática ligada: os {nouns} vão direto para a TV (menos os com palavras bloqueadas).</p>}
           </div>
         </div>
       </Card>
@@ -130,12 +133,12 @@ function Board({ media, base, companyId, canEdit }) {
         <div className="vx-comments-bar">
           <Tabs value={tab} onChange={setTab} tabs={['pending', 'approved', 'hidden'].map((id) => ({ id, label: { pending: 'Aguardando', approved: 'Aprovados', hidden: 'Ocultos' }[id], count: counts[id] }))} />
           {canEdit && tab === 'pending' && counts.pending > 1 && (
-            <Button size="sm" icon="check" loading={busy} onClick={() => act(() => setStatus(shown.map((x) => x.id), 'approved'), `${shown.length} comentários aprovados.`)}>Aprovar todos</Button>
+            <Button size="sm" icon="check" loading={busy} onClick={() => act(() => setStatus(shown.map((x) => x.id), 'approved'), `${shown.length} ${nouns} aprovados.`)}>Aprovar todos</Button>
           )}
         </div>
         {!comments ? <Loading /> : shown.length === 0 ? (
-          <EmptyState icon="message" title={{ pending: 'Nada esperando aprovação', approved: 'Nenhum comentário aprovado', hidden: 'Nenhum comentário oculto' }[tab]}>
-            {tab === 'pending' ? 'Os comentários novos aparecem aqui assim que chegam.' : null}
+          <EmptyState icon="message" title={{ pending: 'Nada esperando aprovação', approved: `Nenhum ${noun} aprovado`, hidden: `Nenhum ${noun} oculto` }[tab]}>
+            {tab === 'pending' ? `Os ${nouns} novos aparecem aqui assim que chegam.${songs ? ' Aprovou, coloque a música para tocar no som da casa.' : ''}` : null}
           </EmptyState>
         ) : (
           <ul className="vx-comments-list">

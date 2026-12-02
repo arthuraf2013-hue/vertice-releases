@@ -179,6 +179,17 @@ export const APP_KINDS = {
       autoApprove: false, blockedWords: '', boardId: '', link: '', layout: 'mosaic', theme: 'night',
     },
   },
+  songs: {
+    label: 'Pedido de música',
+    icon: 'music',
+    group: 'Interação',
+    desc: 'O cliente pede a música pelo QR Code; você aprova e os pedidos aparecem na tela para a casa tocar.',
+    defaultSec: 20,
+    defaults: {
+      title: 'Peça sua música', question: 'Qual música você quer ouvir?', showQr: true, maxShown: 5,
+      autoApprove: false, blockedWords: '', boardId: '', link: '', theme: 'night',
+    },
+  },
   poll: {
     label: 'Enquete',
     icon: 'chart',
@@ -387,6 +398,14 @@ export const APP_KINDS = {
     desc: 'Uma rádio pelo link direto, com nome e logo na tela. Também pode tocar de fundo nas telas.',
     defaultSec: 300,
     defaults: { url: '', name: '', slogan: '', imageMediaId: '', theme: 'night' },
+  },
+  nowplaying: {
+    label: 'Tocando agora',
+    icon: 'volume',
+    group: 'Interação',
+    desc: 'A música que está tocando no ambiente (Soundtrack, música licenciada), com capa, nome e artista.',
+    defaultSec: 15,
+    defaults: { zoneId: '', zoneName: '', server: '', title: 'Tocando agora', requestLink: '', theme: 'night' },
   },
   spotify: {
     label: 'Playlist do Spotify',

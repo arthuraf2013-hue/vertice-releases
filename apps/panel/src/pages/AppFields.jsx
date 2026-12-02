@@ -200,6 +200,8 @@ export function NewAppFields({ kind, c, set }) {
       return <CommentFields c={c} set={set} />;
     case 'photowall':
       return <PhotoFields c={c} set={set} />;
+    case 'songs':
+      return <SongFields c={c} set={set} />;
     case 'poll':
       return <PollFields c={c} set={set} />;
     case 'queue':
@@ -254,6 +256,27 @@ function CommentFields({ c, set }) {
         <span className="vx-help">Comentário com uma delas nunca entra direto: fica esperando a sua aprovação. {words.length ? `${words.length} palavra(s).` : ''}</span>
       </label>
       <p className="vx-help">Cada pessoa envia até {COMMENT_LIMITS.perWindow} comentários a cada {COMMENT_LIMITS.windowMin} minutos, com até {COMMENT_LIMITS.text} letras. Depois de salvar, o link e a moderação ficam em <b>Comentários</b>.</p>
+    </>
+  );
+}
+
+function SongFields({ c, set }) {
+  const words = blockedWordList(c.blockedWords);
+  return (
+    <>
+      <div className="vx-form-row">
+        <Input label="Título" value={c.title} maxLength={60} onChange={(e) => set({ title: e.target.value })} />
+        <Select label="Pedidos na tela" value={String(c.maxShown)} onChange={(e) => set({ maxShown: Number(e.target.value) })} options={opt([3, 4, 5, 6])} />
+      </div>
+      <Input label="Pergunta para o público" value={c.question} maxLength={140} onChange={(e) => set({ question: e.target.value })} placeholder="Qual música você quer ouvir?" />
+      <Toggle label="Mostrar o QR Code na tela" checked={c.showQr !== false} onChange={(v) => set({ showQr: v })} />
+      <Toggle label="Aprovar sozinho" help="Desligado (recomendado), cada pedido espera a aprovação da equipe em Interação. Aprovou, a equipe coloca a música para tocar." checked={!!c.autoApprove} onChange={(v) => set({ autoApprove: v })} />
+      <label className="vx-field">
+        <span className="vx-label">Palavras bloqueadas</span>
+        <textarea className="vx-input vx-textarea" rows={2} value={c.blockedWords} onChange={(e) => set({ blockedWords: e.target.value })} placeholder="Separadas por vírgula ou uma por linha" />
+        <span className="vx-help">Pedido com uma delas nunca entra direto. {words.length ? `${words.length} palavra(s).` : ''}</span>
+      </label>
+      <p className="vx-help">Cada pessoa pede até {COMMENT_LIMITS.perWindow} músicas a cada {COMMENT_LIMITS.windowMin} minutos. Os pedidos chegam em <b>Interação</b>; a música toca no som da casa (rádio ou serviço licenciado), a TV só mostra a fila.</p>
     </>
   );
 }

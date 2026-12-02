@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   APP_KINDS, APP_THEMES, TICKER_SPEEDS, normalizeApp, appDefaultSeconds, geocodeUrl, weatherUrl, summarizeWeather,
   youtubeId, safeHttpUrl, formatDateTime, sheetCsvUrl, sheetTable, qrContent, parsePrice,
-  APP_SOURCES, sampleComments, commentLink, blockPattern, blockedWordList,
+  APP_SOURCES, sampleComments, sampleSongs, commentLink, blockPattern, blockedWordList,
   voteLink, pollOptions, normalizeQueueConfig, sampleQueue, sampleTally, samplePhotos,
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
 } from '@vertice/shared';
@@ -108,7 +108,7 @@ export function Apps() {
       defaultDurationSec: Number(e.seconds) || null,
       updatedAt: api.NOW,
     };
-    if (e.kind === 'comments' || e.kind === 'photowall') return saveBoard(e, data);
+    if (e.kind === 'comments' || e.kind === 'photowall' || e.kind === 'songs') return saveBoard(e, data);
     if (e.kind === 'poll') return savePoll(e, data);
     if (e.kind === 'queue' || e.kind === 'timer') return saveLive(e, data);
     if (e.kind === 'survey') return saveSurvey(e, data);
@@ -139,14 +139,14 @@ export function Apps() {
         path: `${base}/commentBoards/${id}`,
         data: {
           title: (c.title || 'Comentários').slice(0, 60), question: (c.question || '').slice(0, 140), autoApprove: !!c.autoApprove,
-          companyName: company?.name || '', theme: c.theme || 'brand', kind: e.kind === 'photowall' ? 'photos' : 'comments', updatedAt: api.NOW, ...(e.id ? {} : { open: true }),
+          companyName: company?.name || '', theme: c.theme || 'brand', kind: e.kind === 'photowall' ? 'photos' : e.kind === 'songs' ? 'songs' : 'comments', updatedAt: api.NOW, ...(e.id ? {} : { open: true }),
         },
       },
       { op: 'set', path: `${base}/commentSettings/${id}`, data: { autoApprove: !!c.autoApprove, words, blockPattern: blockPattern(words) } },
     ];
     await api.batch(ops);
     if (usage.has(id)) await rebuildManifests(companyId);
-    toast(e.id ? 'Mural salvo.' : `Mural criado. Coloque numa playlist e acompanhe ${e.kind === 'photowall' ? 'as fotos' : 'os comentários'} em Interação.`);
+    toast(e.id ? 'Mural salvo.' : `Mural criado. Coloque numa playlist e acompanhe ${e.kind === 'photowall' ? 'as fotos' : e.kind === 'songs' ? 'os pedidos de música' : 'os comentários'} em Interação.`);
     setEdit(null);
   };
 
@@ -231,13 +231,13 @@ export function Apps() {
     const used = usage.get(m.id);
     const ok = await confirm({
       title: `Excluir "${m.name}"?`,
-      message: `${used ? `Ele sai das playlists: ${[...used].join(', ')}.` : 'Ele não está em nenhuma playlist.'}${m.app?.kind === 'comments' ? ' Os comentários do mural também são apagados.' : m.app?.kind === 'photowall' ? ' As fotos enviadas também são apagadas.' : m.app?.kind === 'poll' ? ' Os votos também são apagados.' : m.app?.kind === 'survey' ? ' As respostas também são apagadas.' : ''}`,
+      message: `${used ? `Ele sai das playlists: ${[...used].join(', ')}.` : 'Ele não está em nenhuma playlist.'}${m.app?.kind === 'comments' || m.app?.kind === 'songs' ? ` Os ${m.app?.kind === 'songs' ? 'pedidos' : 'comentários do mural'} também são apagados.` : m.app?.kind === 'photowall' ? ' As fotos enviadas também são apagadas.' : m.app?.kind === 'poll' ? ' Os votos também são apagados.' : m.app?.kind === 'survey' ? ' As respostas também são apagadas.' : ''}`,
       confirmLabel: 'Excluir',
       danger: true,
     });
     if (!ok) return;
     const ops = [{ op: 'delete', path: `${base}/media/${m.id}` }];
-    if (m.app?.kind === 'comments' || m.app?.kind === 'photowall') {
+    if (m.app?.kind === 'comments' || m.app?.kind === 'photowall' || m.app?.kind === 'songs') {
       // O mural sai junto: comentários (e fotos), moderação e a página pública.
       const comments = await api.getCol(`${base}/commentBoards/${m.id}/comments`);
       for (const cm of comments) {
@@ -529,10 +529,18 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
   const feed = app.kind === 'rss' ? { source: c.source || 'Notícias', items: SAMPLE_NEWS } : null;
   // Apps de dados: a fonte de verdade quando o navegador deixa ler; senão, exemplo.
   const src = useSourcePreview(app.kind, c);
-  const shown = (app.kind === 'comments' || app.kind === 'photowall') && !c.link ? { ...app, config: { ...c, link: `${siteBase()}comentar` } }
+  const shown = (app.kind === 'comments' || app.kind === 'photowall' || app.kind === 'songs') && !c.link ? { ...app, config: { ...c, link: `${siteBase()}comentar` } }
     : app.kind === 'poll' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}votar` } }
       : app.kind === 'survey' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}pesquisa` } } : app;
-  const live = app.kind === 'queue' ? sampleQueue() : app.kind === 'timer' ? { demoElapsed: 10 + 4 * 60 + 37 } : app.kind === 'poll' ? { tally: sampleTally(pollOptions(c.options).length || 3) } : null;
+  const [np, setNp] = useState(null);
+  const { companyId: npCid } = useSession();
+  useEffect(() => {
+    if (app.kind !== 'nowplaying' || !c.zoneId) { setNp(null); return undefined; }
+    let alive = true;
+    api.soundtrackNow(npCid, c.zoneId).then((r) => alive && setNp({ now: r.now || null })).catch(() => alive && setNp({ now: null }));
+    return () => { alive = false; };
+  }, [app.kind, c.zoneId, npCid]);
+  const live = app.kind === 'nowplaying' ? (np || { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }) : app.kind === 'queue' ? sampleQueue() : app.kind === 'timer' ? { demoElapsed: 10 + 4 * 60 + 37 } : app.kind === 'poll' ? { tally: sampleTally(pollOptions(c.options).length || 3) } : null;
   return (
     <div className="vx-app-preview">
       <div className="vx-section-head">
@@ -540,7 +548,7 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
         <Segmented value={portrait ? 'p' : 'l'} onChange={(v) => setPortrait(v === 'p')} options={[{ value: 'l', label: 'Deitada' }, { value: 'p', label: 'Em pé' }]} />
       </div>
       <div className={`vx-app-screen ${portrait ? 'is-portrait' : ''}`}>
-        <AppView app={shown} weather={weather} feed={feed} table={table} data={live || src.data} comments={app.kind === 'comments' ? sampleComments() : app.kind === 'photowall' ? samplePhotos() : null} imageSrc={imageSrc} status={src.status || status} preview />
+        <AppView app={shown} weather={weather} feed={feed} table={table} data={live || src.data} comments={app.kind === 'comments' ? sampleComments() : app.kind === 'photowall' ? samplePhotos() : app.kind === 'songs' ? sampleSongs() : null} imageSrc={imageSrc} status={src.status || status} preview />
       </div>
       {app.kind === 'rss' && <p className="vx-help">Na prévia aparecem manchetes de exemplo. A TV mostra as do feed.</p>}
       {app.kind === 'sheet' && table && !table.real && <p className="vx-help">O navegador não deixou ler a planilha daqui; a prévia mostra uma tabela de exemplo. A TV lê a planilha direto.</p>}

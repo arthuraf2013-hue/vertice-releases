@@ -579,7 +579,7 @@ service cloud.firestore {
         allow list: if isMember(cid);
         allow create, update: if hasRole(cid, 'editor')
           && request.resource.data.keys().hasOnly(['title', 'question', 'open', 'autoApprove', 'companyName', 'theme', 'kind', 'updatedAt'])
-          && request.resource.data.get('kind', 'comments') in ['comments', 'photos']
+          && request.resource.data.get('kind', 'comments') in ['comments', 'photos', 'songs']
           && request.resource.data.title is string && request.resource.data.title.size() <= 60
           && request.resource.data.question is string && request.resource.data.question.size() <= 140
           && request.resource.data.open is bool;

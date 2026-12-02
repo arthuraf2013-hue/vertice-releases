@@ -254,6 +254,27 @@ export function createDemoBackend() {
       return own ? { source: cid === '_vetta' ? 'vetta' : 'empresa', last4: own, provider: 'gemini' } : { source: cid === '_vetta' ? null : 'vetta', last4: '', provider: 'gemini' };
     },
     async qrStats() { await new Promise((r) => setTimeout(r, 300)); return demoQrStats(); },
+    /** Soundtrack na demonstração: zonas e faixas de exemplo, nada sai do navegador. */
+    async soundtrack(cid, method = 'GET', body = null) {
+      await new Promise((r) => setTimeout(r, 500));
+      const k = `demo-st-${cid}`;
+      const zones = [{ id: 'zona-salao', name: 'Salão', location: 'Boa Viagem', paired: true }, { id: 'zona-varanda', name: 'Varanda', location: 'Boa Viagem', paired: true }, { id: 'zona-cf', name: 'Loja', location: 'Casa Forte', paired: false }];
+      if (method === 'PUT') {
+        if (String(body?.token || '').trim().length < 20) throw new Error('Não reconheci esse token. Copie o token de API inteiro da Soundtrack.');
+        sessionStorage.setItem(k, body.token.trim().slice(-4));
+        return { ok: true, connected: true, last4: body.token.trim().slice(-4), zones };
+      }
+      if (method === 'DELETE') { sessionStorage.removeItem(k); return { ok: true }; }
+      if (method === 'POST') return { ok: true, ...(body?.action === 'volume' ? { volume: body.volume } : {}) };
+      const last4 = sessionStorage.getItem(k);
+      return last4 ? { connected: true, last4, zones } : { connected: false, zones: [] };
+    },
+    async soundtrackNow(cid, zone) {
+      await new Promise((r) => setTimeout(r, 300));
+      const list = [['Águas de Março', 'Elis Regina & Tom Jobim'], ['Mas Que Nada', 'Jorge Ben Jor'], ['O Barquinho', 'Nara Leão']];
+      const [title, artist] = list[Math.floor(Date.now() / 180_000) % list.length];
+      return sessionStorage.getItem(`demo-st-${cid}`) ? { connected: true, now: { title, artist, image: null, zone } } : { connected: false, now: null };
+    },
     async audienceEstimate(cid, input) { await new Promise((r) => setTimeout(r, 900)); return demoAudience(input); },
     /** IA na demonstração: três sugestões fixas, montadas com o que foi digitado. */
     async aiText(cid, input) {

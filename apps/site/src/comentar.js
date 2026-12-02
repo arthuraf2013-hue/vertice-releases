@@ -30,6 +30,7 @@ const sendBtn = $('.cm-send');
 let fb = null;
 let board = null;
 let photos = false; // mural de fotos (Foto no telão)
+let songs = false; // pedido de música
 const MEDIA = (env.VITE_MEDIA_SERVER_URL || '').replace(/\/$/, '');
 const photoInput = form.elements.photo;
 const photoPreview = $('[data-photo-preview]');
@@ -72,7 +73,9 @@ function closed(msg) {
 
 async function load() {
   if (demo) {
-    board = params.get('demo') === 'fotos'
+    board = params.get('demo') === 'musica'
+      ? { title: 'Peça sua música', question: 'Qual música você quer ouvir?', companyName: 'Bar do Centro', open: true, kind: 'songs' }
+      : params.get('demo') === 'fotos'
       ? { title: 'Sua foto no telão', question: 'Mande sua foto e apareça no telão!', companyName: 'Festa de 10 anos', open: true, kind: 'photos' }
       : { title: 'Deixe seu recado', question: 'O que você achou do nosso atendimento?', companyName: 'Padaria Boa Massa', open: true, autoApprove: false };
   } else {
@@ -92,6 +95,15 @@ async function load() {
   if (!board.open) return closed();
   $('[data-question]').textContent = board.question || board.title || 'Deixe seu comentário';
   photos = board.kind === 'photos';
+  songs = board.kind === 'songs';
+  if (songs) {
+    $('[data-text-label]').textContent = 'Música e artista';
+    text.rows = 2;
+    text.placeholder = 'Ex.: Evidências – Chitãozinho & Xororó';
+    sendBtn.textContent = 'Pedir música';
+    $('.cm-done h1').textContent = 'Pedido enviado';
+    $('.cm-legal').firstChild.textContent = 'Seu pedido e seu nome podem aparecer na TV da loja. A casa escolhe o que toca. Para pedir a exclusão, fale com a loja. ';
+  }
   if (photos) {
     $('[data-photo]').hidden = false;
     $('[data-text-label]').textContent = 'Legenda (opcional)';
@@ -111,7 +123,7 @@ function fail(msg) {
   errBox.textContent = msg;
   errBox.hidden = false;
   sendBtn.disabled = false;
-  sendBtn.textContent = photos ? 'Enviar foto' : 'Enviar comentário';
+  sendBtn.textContent = photos ? 'Enviar foto' : songs ? 'Pedir música' : 'Enviar comentário';
 }
 
 async function send(status) {
@@ -158,7 +170,7 @@ form.addEventListener('submit', async (e) => {
   errBox.hidden = true;
   const { text: body } = cleanComment({ text: text.value });
   if (photos && !photoInput.files?.[0]) return fail('Escolha ou tire uma foto.');
-  if (!photos && body.length < 2) return fail('Escreva o seu comentário.');
+  if (!photos && body.length < 2) return fail(songs ? 'Escreva a música e o artista.' : 'Escreva o seu comentário.');
   sendBtn.disabled = true;
   sendBtn.textContent = 'Enviando…';
   // Robô preencheu o campo invisível: finge que deu certo e não envia nada.
@@ -172,7 +184,7 @@ form.addEventListener('submit', async (e) => {
     await send('pending');
     done(false);
   } catch (err) {
-    if (err.message === 'limite') return fail(`Você já enviou ${COMMENT_LIMITS.perWindow} comentários. Tente de novo em ${err.waitMin} min.`);
+    if (err.message === 'limite') return fail(`Você já enviou ${COMMENT_LIMITS.perWindow} ${songs ? 'pedidos' : 'comentários'}. Tente de novo em ${err.waitMin} min.`);
     if (err.upload) return fail(`A foto não foi enviada: ${err.message === 'upload' ? 'tente de novo.' : err.message}`);
     if (err.code === 'permission-denied') return fail('O mural não aceitou o envio agora. Ele pode ter sido fechado pela loja.');
     fail('Não foi possível enviar. Confira a internet e tente de novo.');
@@ -181,16 +193,18 @@ form.addEventListener('submit', async (e) => {
 
 function done(live) {
   const who = firstName(form.elements.name.value);
-  const what = photos ? 'Sua foto' : 'Seu comentário';
-  $('[data-done-text]').textContent = live
-    ? `Obrigado${who ? `, ${who}` : ''}! ${what} já está na TV.`
-    : `Obrigado${who ? `, ${who}` : ''}! A equipe da loja vai ver e, se aprovar, ${photos ? 'ela' : 'ele'} aparece na TV.`;
+  const what = photos ? 'Sua foto' : songs ? 'Seu pedido' : 'Seu comentário';
+  $('[data-done-text]').textContent = songs
+    ? `Obrigado${who ? `, ${who}` : ''}! ${live ? 'Seu pedido já está na fila da TV.' : 'A equipe da casa vai ver o seu pedido.'} Se der, ela toca já já.`
+    : live
+      ? `Obrigado${who ? `, ${who}` : ''}! ${what} já está na TV.`
+      : `Obrigado${who ? `, ${who}` : ''}! A equipe da loja vai ver e, se aprovar, ${photos ? 'ela' : 'ele'} aparece na TV.`;
   form.reset();
   photoPreview.hidden = true;
   $('[data-photo-label]').textContent = 'Tirar ou escolher foto';
   $('[data-count]').textContent = `0 de ${COMMENT_LIMITS.text}`;
   sendBtn.disabled = false;
-  sendBtn.textContent = photos ? 'Enviar foto' : 'Enviar comentário';
+  sendBtn.textContent = photos ? 'Enviar foto' : songs ? 'Pedir música' : 'Enviar comentário';
   show('done');
 }
 $('[data-again]').addEventListener('click', () => show('form'));

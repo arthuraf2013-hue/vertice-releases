@@ -115,7 +115,7 @@ describe('telas vinculadas', () => {
     expect(r.ops.find((o) => o.path.endsWith('/screens/f1')).data).toMatchObject({ groupIds: ['g1'], display: { rotation: 90 } });
     expect(r.ops.find((o) => o.path.endsWith('/s1')).data.screenIds).toEqual(['m', 'f1', 'f2']);
     // Já iguais: nada a gravar.
-    const synced = scr.map((s) => (s.linkedTo ? { ...s, ...Object.fromEntries(['groupIds', 'display', 'orientation', 'orderBoard', 'ambientMediaId', 'ambientVolume', 'mediaOverrides', 'hoursMode', 'hours', 'stayFront'].map((k) => [k, scr[0][k] ?? null])), groupIds: ['g1'] } : s));
+    const synced = scr.map((s) => (s.linkedTo ? { ...s, ...Object.fromEntries(['groupIds', 'display', 'orientation', 'orderBoard', 'ambientMediaId', 'ambientVolume', 'soundtrackZone', 'mediaOverrides', 'hoursMode', 'hours', 'stayFront'].map((k) => [k, scr[0][k] ?? null])), groupIds: ['g1'] } : s));
     const again = linkSyncPlan({ screens: synced, lists: { schedules: [{ id: 's1', screenIds: ['m', 'f1', 'f2'] }] }, base });
     expect(again.ops).toEqual([]);
   });

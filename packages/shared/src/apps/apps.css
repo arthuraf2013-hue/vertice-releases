@@ -836,3 +836,16 @@
 .vxa-sp-qr .vxa-qr-box { flex: none; border-radius: 18px; overflow: hidden; }
 .vxa-sp.col .vxa-sp-qr { flex-direction: column; gap: 24px; }
 .vxa-sp.has-tracks .vxa-sp-headline { font-size: 80px; }
+
+/* Pedido de música */
+.vxa-songs-q { font-size: 40px; opacity: .8; line-height: 1.25; }
+.vxa-songs-list { list-style: none; margin: 0; padding: 60px 80px; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.vxa-songs-list li { display: flex; align-items: center; gap: 32px; padding: 24px 34px; border-radius: 28px; background: color-mix(in srgb, var(--vxa-fg) 7%, transparent); min-width: 0; }
+.vxa-songs-list li.is-next { background: color-mix(in srgb, var(--vxa-accent) 22%, transparent); box-shadow: inset 0 0 0 3px var(--vxa-accent); }
+.vxa-songs-n { flex: none; width: 64px; text-align: center; font-size: 42px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--vxa-accent); }
+.vxa-songs-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.vxa-songs-body b { font-size: 50px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vxa-songs-body small { font-size: 30px; opacity: .65; }
+.vxa-songs-list .vxa-wall-empty { flex-direction: column; align-items: flex-start; background: none; }
+.vxa-sp-disc.is-still { animation-play-state: paused; }
+.vxa-np .vxa-eq { margin-top: 10px; }

@@ -437,6 +437,28 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return res.json();
     },
 
+    /**
+     * Música licenciada (Soundtrack): o token fica no servidor de mídias. GET = ligada? e zonas;
+     * PUT { token } testa e guarda; DELETE desliga; POST { action, zone, volume } controla.
+     */
+    async soundtrack(companyId, method = 'GET', body = null) {
+      if (!mediaBase) throw new Error('A música licenciada fica no servidor do Vértice, que ainda não está configurado neste painel.');
+      const res = await mfetch(`${mediaBase}/v1/musica/${companyId}/soundtrack`, {
+        method,
+        headers: { Authorization: `Bearer ${await idToken()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+    /** O que está tocando numa zona da Soundtrack. */
+    async soundtrackNow(companyId, zone) {
+      if (!mediaBase) return { connected: false, now: null };
+      const res = await mfetch(`${mediaBase}/v1/musica/${companyId}/agora?zona=${encodeURIComponent(zone)}`, { headers: { Authorization: `Bearer ${await idToken()}` } });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+
     /** Textos de peça com IA (servidor de mídias; a chave fica lá). */
     async aiText(companyId, input) {
       if (!mediaBase) throw new Error('A IA precisa do servidor de mídias configurado.');

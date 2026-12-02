@@ -18,6 +18,7 @@ import { Icon } from '../ui/Icon.jsx';
 import { CompanyHours, Activity } from './CompanyExtra.jsx';
 import { BusinessProfile } from './BusinessProfile.jsx';
 import { PlanPicker, planFormFrom, planFormPatch } from '../ui/PlanPicker.jsx';
+import { SoundtrackCard } from '../ui/Soundtrack.jsx';
 
 export function Company() {
   const [params, setParams] = useSearchParams();
@@ -187,6 +188,7 @@ function Integrations() {
 
   return (
     <>
+      <SoundtrackCard companyId={companyId} canEdit={can('admin')} />
       <Card title="GerenciaAI" icon="receipt" actions={can('admin') && <Button size="sm" variant="primary" icon="plug" onClick={() => { setPair({ code: '', name: '', unitId: units[0]?.id || '' }); setError(''); }}>Conectar caixa</Button>}>
         <p className="vx-help vx-mb-4">
           No GerenciaAI, abra <b>Configurações › Vértice</b> e clique em <b>Gerar código</b>. Digite o código aqui.

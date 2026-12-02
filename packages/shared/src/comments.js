@@ -110,6 +110,14 @@ export function commentPage(list, perPage, everySec, now = Date.now()) {
 }
 
 /** Exemplos para a prévia do painel e para a TV de demonstração. */
+/** Pedidos de música de exemplo (prévia do Pedido de música). */
+export function sampleSongs(now = Date.now()) {
+  return [
+    ['Mariana', 'Evidências – Chitãozinho & Xororó', 3], ['João', 'Garota de Ipanema – Tom Jobim', 12], ['Carla', 'Anunciação – Alceu Valença', 25],
+    ['Pedro', 'Tempo Perdido – Legião Urbana', 41], ['Bia', 'Flor de Lis – Djavan', 58],
+  ].map(([name, text, min], i) => ({ id: `sg${i}`, name, text, at: now - min * 60_000 }));
+}
+
 export function sampleComments(now = Date.now()) {
   return [
     { id: 's1', name: 'Mariana', text: 'Atendimento nota 10! O café da manhã de domingo é o melhor da cidade.', at: now - 4 * 60_000 },

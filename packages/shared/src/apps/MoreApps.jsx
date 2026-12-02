@@ -458,6 +458,39 @@ function RadioIcon() {
   );
 }
 
+/* ---------------- Tocando agora (Soundtrack) ---------------- */
+
+/** A música do ambiente: capa, nome e artista; com o QR do Pedido de música, se escolhido. */
+export function NowPlayingView({ c, d, status, portrait }) {
+  const now = d?.now || null;
+  return (
+    <div className={`vxa-sp vxa-np ${portrait ? 'col' : ''}`}>
+      <div className="vxa-sp-art">
+        <div className={`vxa-sp-disc ${now ? '' : 'is-still'}`} aria-hidden><i /></div>
+        <div className="vxa-sp-cover">{now?.image ? <img src={now.image} alt="" /> : <div className="vxa-sp-cover-empty"><NoteIcon /></div>}</div>
+      </div>
+      <div className="vxa-sp-text">
+        <div className="vxa-over">{(c.title || 'Tocando agora').toUpperCase()}</div>
+        {now ? (
+          <>
+            <div className="vxa-sp-headline">{now.title}</div>
+            {now.artist && <div className="vxa-sp-title">{now.artist}</div>}
+            <div className={`vxa-eq is-on`} aria-hidden>{Array.from({ length: 9 }, (_, k) => <i key={k} style={{ animationDelay: `${(k * 137) % 700}ms` }} />)}</div>
+          </>
+        ) : (
+          <div className="vxa-sp-title vxa-muted">{status === 'error' ? 'Sem conexão com a música agora.' : status === 'loading' ? 'Carregando…' : 'A música está pausada.'}</div>
+        )}
+        {c.requestLink && (
+          <div className="vxa-sp-qr">
+            <Qr text={c.requestLink} size={portrait ? 240 : 230} />
+            <span>Quer ouvir outra? Aponte a câmera e peça a sua</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- Playlist do Spotify ---------------- */
 
 /**
