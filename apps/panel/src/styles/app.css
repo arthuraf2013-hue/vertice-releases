@@ -1621,6 +1621,7 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-where-row small { color: var(--ink-muted); font-size: 12.5px; }
 .vx-where-warn { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-md); background: rgba(217, 119, 6, .1); color: #92400e; font-size: 13.5px; }
 .vx-where-warn > span { flex: 1; min-width: 220px; }
+.vx-where-warn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .vx-where-others { margin-top: 12px; }
 .vx-where-others summary { cursor: pointer; color: var(--ink-muted); font-size: 13.5px; }
 .vx-where-sum { flex: 1; display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--status-online); font-weight: 600; }
@@ -1796,3 +1797,7 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 
 .vx-cine-paste { display: flex; gap: var(--space-2); align-items: flex-start; margin-bottom: var(--space-3); }
 .vx-cine-paste textarea { flex: 1; resize: vertical; min-height: 56px; }
+.vx-reach-line { margin: 2px 0 0; padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface-2, rgba(15, 23, 42, .04)); color: var(--ink-muted); font-size: 13px; }
+.vx-reach-line.is-empty { color: #92400e; background: rgba(217, 119, 6, .1); }
+.vx-copy-review { display: grid; gap: 8px; font-size: 14px; }
+.vx-copy-review ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }

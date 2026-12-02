@@ -21,8 +21,8 @@ import { healthIssue } from './health.js';
 import { ALERT_PRESETS, ALERT_THEMES, alertReach } from './signage.js';
 import { STUDIO_TEMPLATES, studioFields } from './studio.js';
 import { APP_THEMES, parsePrice, formatMoney } from './apps.js';
-import { normalizeDaypart, daypartLabel, normalizeMediaQr, QR_POSITIONS, QR_SIZES, mediaSeconds } from './manifest.js';
-import { blocksForScreens } from './ativacao.js';
+import { normalizeDaypart, daypartLabel, normalizeMediaQr, QR_POSITIONS, QR_SIZES, mediaSeconds, normalizeOnlyAt, mediaAllowedOn } from './manifest.js';
+import { blocksForScreens, mediaScreens, quickPathOps, QUICK_BLOCK_NAME, QUICK_GRADE_NAME } from './ativacao.js';
 
 export const ROLE_RANK = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 const rankOf = (r) => ROLE_RANK[r] ?? -1;
@@ -169,7 +169,7 @@ export const AGENT_TOOLS = [
   },
   {
     name: 'midia_nas_telas', title: 'Mídia nas telas', group: 'conteudo', minRole: 'editor',
-    description: 'Põe uma mídia para passar em telas pela programação que elas já seguem: a mídia entra no bloco (playlist) que essas telas passam. Ex.: "adicione essa mídia às telas Parrilha Grill e Parrilha Grill 2". Se as telas passam mais de um bloco, a ferramenta devolve a lista numerada: pergunte em qual bloco entra e chame de novo com "bloco". Se as telas ainda não têm grade, ela avisa; aí ofereça programar_midia.',
+    description: 'Põe uma mídia para passar em telas pela programação que elas já seguem: a mídia entra no bloco (playlist) que essas telas passam. Ex.: "adicione essa mídia às telas Parrilha Grill e Parrilha Grill 2". Se as telas passam mais de um bloco, a ferramenta devolve a lista numerada: pergunte em qual bloco entra e chame de novo com "bloco". Só passa nas telas pedidas, mesmo que o bloco vá para outras. Se as telas ainda não têm grade, ela põe a mídia para passar o dia todo nelas (bloco Principal).',
     input_schema: { type: 'object', properties: {
       midia: { type: 'string', description: 'Nome da mídia ou [id:...] de um anexo.' },
       telas: { type: 'array', items: { type: 'string' }, description: 'Telas (nome ou código).' },
@@ -721,7 +721,28 @@ const PLANNERS = {
     const target = t.groupIds.length ? { groupIds: t.groupIds } : { screenIds: t.screenIds };
     const r = blocksForScreens(target, { screens, schedules, playlists });
     if (!r.screens.length) fail(`Não há telas em ${t.where}.`);
-    if (!r.blocks.length) fail(`${t.where} ainda não ${r.screens.length === 1 ? 'tem' : 'têm'} grade publicada, então nenhum bloco passa ali. Posso programar a mídia direto nessas telas (programar_midia, por exemplo todos os dias das 00:00 às 24:00).`);
+    // Segmentação: onde a mídia passa hoje + as telas pedidas (só quando o bloco vazaria para outras).
+    const now = mediaScreens(m.id, { screens, schedules, playlists, media }).map((s) => s.id);
+    const wanted = r.screens.map((s) => s.id);
+    const widen = (blockId) => {
+      if (input.todas) return m.onlyAt ? null : undefined;
+      const all = blocksForScreens({ allScreens: true }, { screens, schedules, playlists });
+      const reachAll = blockId ? (all.blocks.find((b) => b.id === blockId)?.reach || 0) : 0;
+      const leaks = !blockId || reachAll > wanted.length;
+      if (!m.onlyAt && !leaks) return undefined;
+      const prev = normalizeOnlyAt(m.onlyAt);
+      return normalizeOnlyAt({ ...(prev || {}), screenIds: [...new Set([...(prev ? prev.screenIds : now), ...wanted])] });
+    };
+    if (!r.blocks.length) {
+      return {
+        summary: `Passar "${m.name}" o dia todo em ${t.where}`,
+        details: [
+          `${r.noGrade.length === 1 ? 'A tela ainda não tem' : `As ${r.noGrade.length} telas ainda não têm`} grade: a mídia entra no bloco ${QUICK_BLOCK_NAME} e a "${QUICK_GRADE_NAME}" passa ele todos os dias, o dia inteiro.`,
+          'Depois dá para ajustar os horários em Programação. As telas recebem em segundos.',
+        ],
+        plan: { quick: true, mediaId: m.id, name: m.name, screenIds: r.noGrade.map((s) => s.id), where: t.where, onlyAt: widen(null) },
+      };
+    }
     let block;
     if (input.bloco) {
       const n = /^\s*(\d{1,2})\s*$/.exec(String(input.bloco));
@@ -733,7 +754,8 @@ const PLANNERS = {
       fail(`As telas passam ${r.blocks.length} blocos. Em qual a mídia entra?\n${r.blocks.map((b, i) => `${i + 1}. ${b.name} (${b.reach} de ${r.screens.length} ${r.screens.length === 1 ? 'tela' : 'telas'})`).join('\n')}\nPergunte à pessoa (ela pode responder com o número) e chame de novo com "bloco".`);
     }
     const pl = playlists.find((p) => p.id === block.id);
-    if ((pl.items || []).some((i) => i.mediaId === m.id)) fail(`"${m.name}" já está no bloco "${pl.name}".`);
+    const inBlock = (pl.items || []).some((i) => i.mediaId === m.id);
+    if (inBlock && r.screens.every((sc) => mediaAllowedOn(m, sc))) fail(`"${m.name}" já está no bloco "${pl.name}".`);
     const reach = r.blocks.find((b) => b.id === pl.id)?.reach || 0;
     const secs = input.segundos && m.type !== 'video' ? Math.round(input.segundos) : null;
     const missing = r.screens.length - reach;
@@ -743,9 +765,9 @@ const PLANNERS = {
         `Passa em ${reach} de ${r.screens.length} ${r.screens.length === 1 ? 'tela' : 'telas'}: ${r.screens.map(scrLabel).join(', ')}.`,
         ...(missing > 0 ? [`${missing} ${missing === 1 ? 'tela não passa' : 'telas não passam'} esse bloco${r.noGrade.length ? ` (${r.noGrade.length} sem grade)` : ''}.`] : []),
         ...(secs ? [`${secs} s na tela.`] : []),
-        'Entra no fim do bloco. As telas recebem em segundos.',
+        ...(inBlock ? ['Já estava no bloco: passa a valer também nessas telas.'] : ['Entra no fim do bloco. As telas recebem em segundos.']),
       ],
-      plan: { mediaId: m.id, name: m.name, playlistId: pl.id, block: pl.name, seconds: secs, reach, where: t.where },
+      plan: { mediaId: m.id, name: m.name, playlistId: pl.id, block: pl.name, seconds: secs, reach, where: t.where, onlyAt: widen(pl.id), inBlock },
     };
   },
 
@@ -963,11 +985,27 @@ const EXEC = {
     return p.daypart ? `Pronto: "${p.name}" só passa ${daypartLabel(p.daypart)}. As telas já receberam.` : `Pronto: "${p.name}" volta a passar a qualquer hora.`;
   },
   async midia_nas_telas(p, ctx) {
-    const path = `companies/${ctx.cid}/playlists/${p.playlistId}`;
+    const base = `companies/${ctx.cid}`;
+    const seg = async () => { if (p.onlyAt !== undefined) await ctx.store.update(`${base}/media/${p.mediaId}`, { onlyAt: p.onlyAt }); };
+    if (p.quick) {
+      const [playlists, schedules] = await Promise.all([ctx.store.getCol(`${base}/playlists`), ctx.store.getCol(`${base}/schedules`)]);
+      const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+      const r = quickPathOps({ mediaIds: [p.mediaId], screenIds: p.screenIds, playlists, schedules, base, newId, NOW: ctx.NOW });
+      for (const op of r.ops) {
+        if (op.op === 'set') await ctx.store.set(op.path, { ...op.data, ...(op.data.publishedAt ? { publishedAt: ctx.now() } : {}) });
+        else await ctx.store.update(op.path, op.data);
+      }
+      await seg();
+      await ctx.rebuild(null);
+      return `Pronto: "${p.name}" passa o dia todo em ${p.where} (bloco ${QUICK_BLOCK_NAME}, ${QUICK_GRADE_NAME}). Os horários dá para ajustar em Programação.`;
+    }
+    const path = `${base}/playlists/${p.playlistId}`;
     const pl = await ctx.store.getDoc(path);
     if (!pl) return `O bloco "${p.block}" não existe mais. Nada foi mudado.`;
-    if ((pl.items || []).some((i) => i.mediaId === p.mediaId)) return `"${p.name}" já estava no bloco "${p.block}".`;
-    await ctx.store.update(path, { items: [...(pl.items || []), { mediaId: p.mediaId, durationSec: p.seconds || null, validFrom: null, validTo: null }], updatedAt: ctx.NOW });
+    const has = (pl.items || []).some((i) => i.mediaId === p.mediaId);
+    if (has && !p.inBlock) return `"${p.name}" já estava no bloco "${p.block}".`;
+    if (!has) await ctx.store.update(path, { items: [...(pl.items || []), { mediaId: p.mediaId, durationSec: p.seconds || null, validFrom: null, validTo: null }], updatedAt: ctx.NOW });
+    await seg();
     await ctx.rebuild(null);
     return `Pronto: "${p.name}" entrou no bloco "${p.block}" e já vai para ${p.reach} ${p.reach === 1 ? 'tela' : 'telas'}.`;
   },

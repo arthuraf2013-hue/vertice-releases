@@ -251,16 +251,38 @@ function guessExt(m) {
  * @param {object[]} p.media  mídias da empresa
  * @param {object} [p.company]
  */
+/**
+ * Segmentação da mídia: `onlyAt` diz em quais telas ela pode passar ({ unitIds, groupIds, screenIds }).
+ * Sem `onlyAt` (ou vazio), passa em toda tela que o bloco alcança. Assim um bloco só serve a rede
+ * toda e cada mídia diz onde entra.
+ */
+export function normalizeOnlyAt(o) {
+  if (!o || typeof o !== 'object') return null;
+  const arr = (v) => (Array.isArray(v) ? v.filter(Boolean).map(String) : []);
+  const out = { unitIds: arr(o.unitIds), groupIds: arr(o.groupIds), screenIds: arr(o.screenIds) };
+  return out.unitIds.length || out.groupIds.length || out.screenIds.length ? out : null;
+}
+
+export function mediaAllowedOn(media, screen) {
+  const o = normalizeOnlyAt(media?.onlyAt);
+  if (!o || !screen) return true;
+  return o.screenIds.includes(screen.id)
+    || (!!screen.unitId && o.unitIds.includes(screen.unitId))
+    || (screen.groupIds || []).some((g) => o.groupIds.includes(g));
+}
+
 export function buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks }) {
   const mediaById = new Map((media || []).map((m) => [m.id, m]));
   const priceById = new Map((priceLists || []).map((l) => [l.id, l]));
   const playlistById = new Map((playlists || []).map((p) => [p.id, p]));
   const applicable = schedulesForScreen(screen, schedules);
+  // Só as mídias que podem passar nesta tela (segmentação por mídia).
+  const expand = (pl) => expandPlaylist(pl, mediaById, priceById).filter((it) => mediaAllowedOn(mediaById.get(it.mediaId), screen));
 
   const slots = [];
   for (const s of applicable) {
     for (const [i, slot] of (s.slots || []).entries()) {
-      const items = expandPlaylist(playlistById.get(slot.playlistId), mediaById, priceById);
+      const items = expand(playlistById.get(slot.playlistId));
       if (!items.length) continue;
       slots.push({
         id: `${s.id}:${i}`,
@@ -277,7 +299,7 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
 
   const fallbackSchedule = applicable.find((s) => s.fallbackPlaylistId && playlistById.get(s.fallbackPlaylistId));
   let fallback = fallbackSchedule
-    ? expandPlaylist(playlistById.get(fallbackSchedule.fallbackPlaylistId), mediaById, priceById)
+    ? expand(playlistById.get(fallbackSchedule.fallbackPlaylistId))
     : [];
 
   // Video wall: a tela mostra só a playlist do wall (a programação dela fica parada enquanto estiver no wall).
@@ -313,7 +335,7 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     const nl = normalizeLayout(lay);
     const zones = {};
     for (const [z, cfg] of Object.entries(nl.zones)) {
-      zones[z] = expandPlaylist(playlistById.get(cfg.playlistId), mediaById, priceById).map(applyOverride);
+      zones[z] = expand(playlistById.get(cfg.playlistId)).map(applyOverride);
     }
     let bar = null;
     if (nl.bar.enabled) {

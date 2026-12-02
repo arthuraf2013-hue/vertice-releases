@@ -14,6 +14,7 @@ export function Targets({ value, onChange, units = [], groups = [], screens = []
           <PillGroup label="Telas" value={v.screenIds} onChange={(screenIds) => set({ screenIds })} options={screens.map((s) => ({ value: s.id, label: s.name }))} />
         </>
       )}
+      {screens.length > 0 && <ReachLine value={v} screens={screens} />}
     </div>
   );
 }
@@ -27,3 +28,15 @@ export function reachCount(t, screens) {
 }
 
 export const WEEKDAY_OPTIONS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((label, value) => ({ value, label }));
+
+/** "Alcança 3 de 8 telas: Caixa, Vitrine e Centro." — para conferir a escolha sem abrir nada. */
+function ReachLine({ value, screens }) {
+  const list = value.allScreens !== false ? screens : screens.filter((s) => (value.screenIds || []).includes(s.id)
+    || (!!s.unitId && (value.unitIds || []).includes(s.unitId))
+    || (value.groupIds || []).some((g) => (s.groupIds || []).includes(g)));
+  const names = list.slice(0, 4).map((s) => s.name);
+  const rest = list.length - names.length;
+  const text = !list.length ? 'Nenhuma tela escolhida ainda.'
+    : `Alcança ${list.length} de ${screens.length} ${screens.length === 1 ? 'tela' : 'telas'}: ${names.join(', ')}${rest > 0 ? ` e mais ${rest}` : ''}.`;
+  return <p className={`vx-reach-line ${list.length ? '' : 'is-empty'}`}>{text}</p>;
+}

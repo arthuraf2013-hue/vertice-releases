@@ -80,7 +80,7 @@ export function Media() {
   const reach = useMemo(() => {
     const m = new Map();
     if (!media || !schedules || !screensAll || !playlists) return m;
-    for (const x of media) m.set(x.id, mediaScreens(x.id, { screens: screensAll, schedules, playlists }).length);
+    for (const x of media) m.set(x.id, mediaScreens(x.id, { screens: screensAll, schedules, playlists, media }).length);
     return m;
   }, [media, schedules, screensAll, playlists]);
   const orphans = media && reach.size ? media.filter((m) => !reach.get(m.id)).length : 0;
@@ -421,7 +421,7 @@ export function Media() {
                   <div className="vx-media-foot">
                     <button type="button" className={`vx-media-use ${reach.get(m.id) ? '' : 'is-unused'}`} disabled={!can('editor')} onClick={() => setWhere([m.id])}
                       title={lists.length ? `Blocos: ${lists.join(', ')}` : 'Fora dos blocos'}>
-                      <Icon name="monitor" />{reach.get(m.id) ? `Passa em ${reach.get(m.id)} ${reach.get(m.id) > 1 ? 'telas' : 'tela'}` : lists.length ? 'Bloco sem tela' : 'Não passa ainda'}
+                      <Icon name="monitor" />{reach.get(m.id) ? `Passa em ${reach.get(m.id)} ${reach.get(m.id) > 1 ? 'telas' : 'tela'}` : lists.length ? 'Bloco sem tela' : 'Não passa ainda'}{m.onlyAt ? ' · segmentada' : ''}
                     </button>
                     {can('editor') && <IconButton icon="trash" label="Excluir" variant="danger" onClick={() => removeMany([m])} />}
                   </div>

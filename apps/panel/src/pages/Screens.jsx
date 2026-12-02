@@ -4,7 +4,7 @@ import {
   networkSummary, screenStatus, ORIENTATIONS, ORDER_BOARD_MODES, ORDER_NAME_FORMATS, ORDER_BOARD_DEFAULTS,
   normalizePairingCode, isValidPairingCode, PAIRING_KIND, formatDateTime, timeAgo,
   screenDisplay, orientationOf, CALIBRATION_MS,
-  HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneSummary, CLONE_LISTS,
+  HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneManyPlan, cloneSummary, CLONE_LISTS, chosenScreens,
   normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN,
   GROUP_ASPECTS, normalizeGroupTemplate, groupTemplatePatch, groupSaveOps,
 } from '@vertice/shared';
@@ -22,6 +22,7 @@ import { ScreenMediaList } from './ScreenMediaAdjust.jsx';
 import { ScreenRemote } from './ScreenRemote.jsx';
 import { Units, HoursFields } from './CompanyExtra.jsx';
 import { ScreenSim } from './ScreenSim.jsx';
+import { Targets } from '../ui/Targets.jsx';
 
 export function Screens() {
   const { base, can, units } = useSession();
@@ -29,6 +30,7 @@ export function Screens() {
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState('overview');
   const [sim, setSim] = useState(null);
+  const [copyOpen, setCopyOpen] = useState(false);
   const all = useCol(`${base}/screens`, { orderBy: ['code', 'asc'] });
   const screens = useUnitFilter(all);
   const groups = useCol(`${base}/groups`, { orderBy: ['name', 'asc'] });
@@ -54,6 +56,7 @@ export function Screens() {
       <PageHeader overline="OPERAÇÃO" title="Telas" subtitle="Cadastre, organize por grupo e unidade, e configure o que cada TV mostra."
         actions={<>
           <Button icon="eye" onClick={() => setSim('')}>Ver como na tela</Button>
+          {can('admin') && all.length > 1 && <Button icon="copy" onClick={() => setCopyOpen(true)}>Copiar configuração</Button>}
           {can('admin') && <Button variant="primary" icon="plus" data-guide="pair-open" onClick={() => setParam('parear', '1')}>Parear tela</Button>}
         </>} />
       {sim != null && <ScreenSim screenId={sim} onClose={() => setSim(null)} />}
@@ -105,24 +108,26 @@ export function Screens() {
         help="Opcional. Grupos juntam telas para publicar e configurar todas de uma vez (ex.: Caixas, Vitrines). Sem grupo, escolha as telas direto nas grades, nas sobreposições e em Mídias › Onde passa." />}
       {tab === 'units' && <Units />}
 
-      <PairModal open={pairOpen} onClose={() => setParam('parear', null)} onPaired={(id) => setParams({ tela: id }, { replace: true })} />
+      <PairModal open={pairOpen} screens={all} onClose={() => setParam('parear', null)} onPaired={(id) => setParams({ tela: id }, { replace: true })} />
+      {copyOpen && <CopyConfig screens={all} groups={groups} units={units} onClose={() => setCopyOpen(false)} />}
       {editing && <ScreenEditor key={editing.id} screen={editing} screens={all} groups={groups} now={now} mediaById={mediaById} onClose={() => setParam('tela', null)} />}
     </div>
   );
 }
 
 /* ---------- Parear tela ---------- */
-function PairModal({ open, onClose, onPaired }) {
+function PairModal({ open, onClose, onPaired, screens = [] }) {
   const { companyId, units, unitId } = useSession();
   const toast = useToast();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [unit, setUnit] = useState('');
+  const [like, setLike] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     if (open) {
-      setCode(''); setName(''); setError('');
+      setCode(''); setName(''); setError(''); setLike('');
       setUnit(unitId !== 'all' ? unitId : units[0]?.id || '');
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -135,8 +140,10 @@ function PairModal({ open, onClose, onPaired }) {
     setError('');
     try {
       const { id } = await api.claimPairing({ companyId, code: norm, kind: PAIRING_KIND.SCREEN, name: name.trim(), unitId: unit || null });
-      await rebuildManifests(companyId, [id]);
-      toast('Tela conectada. Ela já começa a baixar o conteúdo.');
+      const source = like && screens.find((x) => x.id === like);
+      if (source) await copyScreenConfig({ companyId, source, targets: [{ id }] });
+      else await rebuildManifests(companyId, [id]);
+      toast(source ? `Tela conectada e configurada igual a "${source.name}". Ela já começa a baixar o conteúdo.` : 'Tela conectada. Ela já começa a baixar o conteúdo.');
       onPaired(id);
     } catch (err) {
       setError(err.message);
@@ -161,6 +168,11 @@ function PairModal({ open, onClose, onPaired }) {
           <Select label="Unidade" value={unit} onChange={(e) => setUnit(e.target.value)}
             options={[{ value: '', label: 'Sem unidade' }, ...units.map((u) => ({ value: u.id, label: u.name }))]} />
         </div>
+        {screens.length > 0 && (
+          <Select label="Configurar igual a (opcional)" value={like} onChange={(e) => setLike(e.target.value)}
+            help="A TV nova já sai com os grupos, as grades, o layout, a posição na tela e o horário da escolhida."
+            options={[{ value: '', label: 'Não, começar do zero' }, ...screens.map((x) => ({ value: x.id, label: `${x.name} (${x.code})` }))]} />
+        )}
         {error && <div className="vx-alert vx-alert-offline"><Icon name="alert" />{error}</div>}
       </form>
     </Modal>
@@ -588,7 +600,8 @@ function CloneFrom({ screen, screens, base, companyId, onDone }) {
     try {
       const lists = {};
       for (const col of Object.keys(CLONE_LISTS)) lists[col] = await api.getCol(`${base}/${col}`);
-      const plan = clonePlan({ source, target: screen, lists, base, withUnit });
+      const media = await api.getCol(`${base}/media`);
+      const plan = clonePlan({ source, target: screen, lists, media, base, withUnit });
       const ok = await confirm({
         title: `Copiar a configuração de "${source.name}"?`,
         message: `"${screen.name}" continua com o nome, o código e o pareamento${withUnit ? '' : ' e a unidade'}, e passa a ter: ${cloneSummary(plan.counts)}, além da posição na TV, dos ajustes por mídia, do som ambiente, do painel de pedidos e do horário. O que só esta tela tinha sai.`,
@@ -621,5 +634,84 @@ function CloneFrom({ screen, screens, base, companyId, onDone }) {
       </div>
       {confirmDialog}
     </div>
+  );
+}
+
+/* ---------- Copiar a configuração de uma tela para outras ---------- */
+
+/** Lê o que aponta telas, monta o plano para todos os destinos, grava numa leva e atualiza as TVs. */
+async function copyScreenConfig({ companyId, source, targets, withUnit = false, dry = false }) {
+  const base = `companies/${companyId}`;
+  const lists = {};
+  for (const col of Object.keys(CLONE_LISTS)) lists[col] = await api.getCol(`${base}/${col}`);
+  const media = await api.getCol(`${base}/media`);
+  const plan = cloneManyPlan({ source, targets, lists, media, base, withUnit });
+  if (dry) return plan;
+  await api.batch([...plan.screens.map((x) => ({ op: 'update', path: `${base}/screens/${x.id}`, data: x.data })), ...plan.ops]);
+  await rebuildManifests(companyId, plan.screens.map((x) => x.id));
+  return plan;
+}
+
+function CopyConfig({ screens, groups, units, onClose }) {
+  const { companyId } = useSession();
+  const toast = useToast();
+  const [src, setSrc] = useState('');
+  const [target, setTarget] = useState({ allScreens: false, unitIds: [], groupIds: [], screenIds: [] });
+  const [withUnit, setWithUnit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState(null);
+  const source = screens.find((s) => s.id === src);
+  const dests = chosenScreens(target, screens).filter((s) => s.id !== src);
+
+  const review = async () => {
+    setBusy(true);
+    try { setPlan(await copyScreenConfig({ companyId, source, targets: dests, withUnit, dry: true })); } catch (e) { toast(e.message, 'offline'); } finally { setBusy(false); }
+  };
+  const run = async () => {
+    setBusy(true);
+    try {
+      await copyScreenConfig({ companyId, source, targets: dests, withUnit });
+      toast(`Configuração de "${source.name}" copiada para ${dests.length} ${dests.length === 1 ? 'tela' : 'telas'}. As TVs recebem em segundos.`);
+      onClose();
+    } catch (e) {
+      toast(e.message, 'offline');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} width={720} icon="copy" title="Copiar configuração"
+      subtitle="Deixe várias telas iguais a uma de uma vez. Cada uma mantém o nome, o código e o pareamento."
+      footer={plan ? (
+        <><Button onClick={() => setPlan(null)}>Voltar</Button><Button variant="primary" icon="copy" loading={busy} onClick={run}>Copiar para {dests.length} {dests.length === 1 ? 'tela' : 'telas'}</Button></>
+      ) : (
+        <><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!source || !dests.length} onClick={review}>Continuar</Button></>
+      )}>
+      {plan ? (
+        <div className="vx-copy-review">
+          <p><b>{dests.map((d) => d.name).join(', ')}</b> {dests.length === 1 ? 'fica igual' : 'ficam iguais'} a <b>{source.name}</b>:</p>
+          <ul>
+            <li>{cloneSummary(plan.counts)}</li>
+            <li>posição na TV, horário, som ambiente, painel de pedidos e ajustes por mídia</li>
+            {withUnit && <li>a mesma unidade</li>}
+          </ul>
+          <p className="vx-help">O que só essas telas tinham sai. Nome, código e pareamento ficam{withUnit ? '' : ', e cada uma continua na unidade dela'}.</p>
+        </div>
+      ) : (
+        <>
+          <section className="vx-where-sec">
+            <h3><span>1</span>Tela modelo</h3>
+            <Select label="Copiar de" value={src} onChange={(e) => setSrc(e.target.value)}
+              options={[{ value: '', label: 'Escolha a tela que já está certa' }, ...screens.map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))]} />
+          </section>
+          <section className="vx-where-sec">
+            <h3><span>2</span>Para quais telas</h3>
+            <Targets value={target} onChange={setTarget} units={units} groups={groups} screens={screens.filter((s) => s.id !== src)} />
+            <Toggle label="Também a unidade da tela modelo" checked={withUnit} onChange={setWithUnit} />
+          </section>
+        </>
+      )}
+    </Modal>
   );
 }

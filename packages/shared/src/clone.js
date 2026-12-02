@@ -21,10 +21,10 @@ export const CLONE_LISTS = {
 
 /**
  * Plano da cópia (não grava nada).
- * @param {{ source: object, target: object, lists: Record<string, object[]>, base: string, withUnit?: boolean }} p
+ * @param {{ source: object, target: object, lists: Record<string, object[]>, media?: object[], base: string, withUnit?: boolean }} p
  * @returns {{ screen: object, ops: {op:'update', path:string, data:object}[], counts: Record<string, number> }}
  */
-export function clonePlan({ source, target, lists = {}, base, withUnit = false }) {
+export function clonePlan({ source, target, lists = {}, media: mediaList = null, base, withUnit = false }) {
   if (!source?.id || !target?.id) throw new Error('Escolha a tela de origem.');
   if (source.id === target.id) throw new Error('A tela de origem é a própria tela.');
   const screen = {};
@@ -45,7 +45,48 @@ export function clonePlan({ source, target, lists = {}, base, withUnit = false }
     }
     counts[col] = n;
   }
+  // Mídias segmentadas por tela: onde a origem está liberada, a cópia também fica.
+  if (mediaList) {
+    let n = 0;
+    for (const m of mediaList) {
+      const ids = Array.isArray(m.onlyAt?.screenIds) ? m.onlyAt.screenIds : [];
+      const hasSrc = ids.includes(source.id);
+      const hasDst = ids.includes(target.id);
+      if (hasSrc) n += 1;
+      if (hasSrc && !hasDst) ops.push({ op: 'update', path: `${base}/media/${m.id}`, data: { onlyAt: { ...m.onlyAt, screenIds: [...ids, target.id] } } });
+      else if (!hasSrc && hasDst) ops.push({ op: 'update', path: `${base}/media/${m.id}`, data: { onlyAt: { ...m.onlyAt, screenIds: ids.filter((x) => x !== target.id) } } });
+    }
+    counts.media = n;
+  }
   return { screen, ops, counts };
+}
+
+/**
+ * Copia uma tela para várias de uma vez. As listas são atualizadas entre um destino e outro, para
+ * cada grade (ou mídia) receber todos os destinos numa gravação só.
+ * @returns {{ screens: {id:string, data:object}[], ops: object[], counts: Record<string, number> }}
+ */
+export function cloneManyPlan({ source, targets = [], lists = {}, media = null, base, withUnit = false }) {
+  const work = Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, (v || []).map((x) => ({ ...x }))]));
+  const workMedia = media ? media.map((x) => ({ ...x })) : null;
+  const byPath = new Map();
+  const screens = [];
+  let counts = {};
+  const dests = targets.filter((t) => t?.id && t.id !== source?.id);
+  if (!dests.length) throw new Error('Escolha pelo menos uma tela de destino.');
+  for (const target of dests) {
+    const plan = clonePlan({ source, target, lists: work, media: workMedia, base, withUnit });
+    screens.push({ id: target.id, data: plan.screen });
+    counts = plan.counts;
+    for (const op of plan.ops) {
+      byPath.set(op.path, op);
+      const [col, id] = op.path.slice(base.length + 1).split('/');
+      const arr = col === 'media' ? workMedia : work[col];
+      const it = arr?.find((x) => x.id === id);
+      if (it) Object.assign(it, op.data);
+    }
+  }
+  return { screens, ops: [...byPath.values()], counts };
 }
 
 /** Resumo do que vem junto ("3 grupos, 2 grades, 1 layout"). */
@@ -57,6 +98,7 @@ export function cloneSummary(counts = {}) {
   add(counts.layouts, 'layout', 'layouts');
   add(counts.overlays, 'sobreposição', 'sobreposições');
   add(counts.deviceTasks, 'tarefa', 'tarefas');
+  add(counts.media, 'mídia só desta tela', 'mídias só desta tela');
   return parts.length ? parts.join(', ') : 'só os ajustes da tela';
 }
 
