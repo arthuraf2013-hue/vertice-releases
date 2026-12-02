@@ -391,6 +391,9 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     layout,
     // Expediente e volume por horário (null = sempre ligada, volume normal).
     hours: hours.enabled || hours.volumes.length || hours.volume !== 100 ? hours : null,
+    // Mídia fixada que não está na programação desta tela (ex.: quiz ao vivo colocado na TV agora).
+    pinItem: screen.pin?.mediaId && Number(screen.pin.until) > 0 && mediaById.has(screen.pin.mediaId)
+      ? expandPlaylist({ id: 'pin', items: [{ mediaId: screen.pin.mediaId }] }, mediaById, priceById)[0] || null : null,
     // Alerta urgente: só se for para esta tela (a TV confere o prazo).
     alert: alert && (!alert.screenIds || alert.screenIds.includes(screen.id)) ? alert : null,
     ambient,

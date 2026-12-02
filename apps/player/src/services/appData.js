@@ -8,9 +8,9 @@ import { local } from './platform.js';
 import { host } from './host.js';
 import { watchComments } from './comments.js';
 import { fb, hasFirebase } from './firebase.js';
-import { watchLive } from './live.js';
+import { watchLive, watchList } from './live.js';
 import { clockOffset } from './clock.js';
-import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig } from '@vertice/shared';
+import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig, sampleLiveQuiz } from '@vertice/shared';
 import { dingDong, speak } from './speak.js';
 
 // Open-Meteo pede chave para uso comercial (servidor "customer-"). Vem do PLAYER_ENV na publicação.
@@ -100,6 +100,24 @@ export function useAppData(app) {
         done({ data: q || {}, status: null });
       });
       return () => { alive = false; off(); };
+    }
+    if (kind === 'livequiz') {
+      if (demo) { done({ data: sampleLiveQuiz('question'), status: null }); return () => { alive = false; }; }
+      const id = app.config.quizId;
+      let quiz = null; let players = []; let answered = 0;
+      let offP = () => {}; let offA = () => {}; let keyP = ''; let keyA = '';
+      const push = () => done({ data: { quiz, players, answered, offset: clockOffset() }, status: null });
+      const offQ = watchLive('liveQuizzes', id, (q) => {
+        quiz = q;
+        const st = q?.state || {};
+        const r = Number(st.round) || 0;
+        // Jogadores da rodada e respostas da pergunta atual: troca a escuta quando a rodada ou a pergunta mudam.
+        if (keyP !== String(r)) { keyP = String(r); offP(); players = []; offP = watchList(['liveQuizzes', id, 'players'], [['round', '==', r]], (l) => { players = l; push(); }); }
+        const kA = `${r}:${st.q}`;
+        if (keyA !== kA) { keyA = kA; offA(); answered = 0; offA = st.phase === 'lobby' ? () => {} : watchList(['liveQuizzes', id, 'answers'], [['round', '==', r], ['q', '==', Number(st.q) || 0]], (l) => { answered = l.length; push(); }); }
+        push();
+      });
+      return () => { alive = false; offQ(); offP(); offA(); };
     }
     if (kind === 'nowplaying') {
       if (demo) { done({ data: { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }, status: null }); return () => { alive = false; }; }

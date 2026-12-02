@@ -1830,3 +1830,27 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-st-vol { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink-muted); }
 .vx-st-vol svg { width: 18px; height: 18px; }
 .vx-self-end { align-self: flex-end; }
+/* Quiz ao vivo: editor e apresentador */
+.vx-lq-check { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 12px; font-size: 13.5px; }
+.vx-lq-check summary { cursor: pointer; font-weight: 600; }
+.vx-lq-check ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.vx-lq-right { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--c); color: #fff; font-size: 12px; font-weight: 600; }
+.vx-lqh { display: grid; gap: 16px; }
+.vx-lqh-tv, .vx-lqh-stage { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.vx-lqh-row { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+.vx-lqh-phase { font-size: 18px; }
+.vx-lqh-clock { font: 800 22px/1 var(--font-display, inherit); color: var(--accent); font-variant-numeric: tabular-nums; }
+.vx-lqh-q { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.25; }
+.vx-lqh-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vx-lqh-opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--c); color: #fff; font-weight: 600; opacity: .55; }
+.vx-lqh-opt.is-right { opacity: 1; box-shadow: 0 0 0 3px var(--bg-card), 0 0 0 5px var(--c); }
+.vx-lqh-opt > span { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: rgba(255,255,255,.25); font-size: 12px; }
+.vx-lqh-opt b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.vx-lqh-opt svg { width: 18px; height: 18px; }
+.vx-lqh-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.vx-lqh-names span { padding: 4px 12px; border-radius: 99px; background: var(--surface-2, rgba(15,23,42,.06)); font-weight: 600; font-size: 13.5px; }
+.vx-lqh-rank { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.vx-lqh-rank li { display: grid; grid-template-columns: 36px 1fr auto; gap: 8px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2, rgba(15,23,42,.04)); font-size: 14px; }
+.vx-lqh-rank li b { color: var(--accent); }
+.vx-lqh-rank li span { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .vx-lqh-opts { grid-template-columns: 1fr; } }

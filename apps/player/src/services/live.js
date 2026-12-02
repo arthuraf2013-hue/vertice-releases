@@ -1,6 +1,6 @@
 // Documentos "ao vivo" que alguns apps escutam (fila de senhas, cronômetro, placar da enquete).
 // Guarda a última versão no aparelho: sem internet, a TV mostra o que já tinha.
-import { doc, onSnapshot, Timestamp } from 'firebase/firestore';
+import { doc, onSnapshot, Timestamp, collection, query, where } from 'firebase/firestore';
 import { fb, hasFirebase } from './firebase.js';
 import { local } from './platform.js';
 
@@ -38,4 +38,16 @@ export function watchLive(col, id, cb) {
   };
   listen();
   return () => { stopped = true; clearTimeout(retry); off?.(); };
+}
+
+/**
+ * Escuta uma subcoleção da empresa com filtros simples (ex.: jogadores da rodada do quiz).
+ * `cb(lista)` com { id, ...dados }. Sem cache: é contagem ao vivo.
+ */
+export function watchList(segments, filters, cb) {
+  const companyId = local.get('pairing')?.companyId;
+  if (!hasFirebase || !companyId || segments.some((x) => x == null || x === '')) return () => {};
+  const { db } = fb();
+  const q = query(collection(db, 'companies', companyId, ...segments.map(String)), ...filters.map(([f, op, v]) => where(f, op, v)));
+  return onSnapshot(q, (s) => cb(s.docs.map((d) => ({ id: d.id, ...toPlain(d.data()) }))), (e) => console.warn('[vx] lista', segments.join('/'), e.code || e));
 }

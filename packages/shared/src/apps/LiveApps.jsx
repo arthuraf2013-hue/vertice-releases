@@ -5,6 +5,7 @@ import { normalizeQueueConfig, timerAt, timerElapsed, normalizeTimer, wodLines, 
 import { driveImageUrl, streamKind, HLS_CDN } from '../extras.js';
 import { wodForDay } from '../more.js';
 import { timeAgo } from '../format.js';
+import { LIVEQUIZ_CHOICES, questionClock } from '../livequiz.js';
 import { useNow, Waiting } from './DataApps.jsx';
 
 /**
@@ -249,6 +250,118 @@ export function DriveView({ c, d, status, now }) {
       {f.demo ? <div className="vxa-photo-demo" style={{ background: f.demo }}><span>{f.name}</span></div> : <img key={f.id} src={driveImageUrl(f.id)} alt={f.name} />}
       {/* Pré-carrega a próxima. */}
       {!f.demo && files.length > 1 && <link rel="prefetch" href={driveImageUrl(files[(i + 1) % files.length].id)} />}
+    </div>
+  );
+}
+
+/* ---------------- Quiz ao vivo ---------------- */
+
+export function ChoiceShape({ shape }) {
+  return (
+    <svg viewBox="0 0 24 24" className="vxa-lq-shape" aria-hidden>
+      {shape === 'triangle' && <path d="M12 3 22 20H2z" />}
+      {shape === 'diamond' && <path d="M12 2 22 12 12 22 2 12z" />}
+      {shape === 'circle' && <circle cx="12" cy="12" r="10" />}
+      {shape === 'square' && <rect x="3" y="3" width="18" height="18" rx="2" />}
+    </svg>
+  );
+}
+
+/**
+ * Quiz ao vivo na TV: sala de espera (QR e quem entrou), pergunta com o tempo e quantos responderam,
+ * resposta certa com quantos marcaram cada uma e o ranking, e o pódio no fim.
+ */
+export function LiveQuizView({ c, d, now, portrait }) {
+  const t = useNow(250, now) + (Number(d?.offset) || 0);
+  const quiz = d?.quiz || null;
+  const st = quiz?.state || {};
+  const players = d?.players || [];
+  const nq = (quiz?.questions || []).length;
+  const q = quiz?.questions?.[st.q] || null;
+  const link = c.link;
+  const phase = quiz?.open === false ? 'closed' : st.phase || 'lobby';
+  const clock = questionClock(st, t);
+  const top = st.top || [];
+
+  if (phase === 'question' || phase === 'reveal') {
+    const reveal = phase === 'reveal';
+    const counts = st.counts || [];
+    const max = Math.max(1, ...counts);
+    return (
+      <div className={`vxa-lq ${portrait ? 'col' : ''} is-${phase}`}>
+        <div className="vxa-lq-head">
+          <span className="vxa-over">{(c.title || 'Quiz ao vivo').toUpperCase()} · PERGUNTA {Number(st.q) + 1} DE {nq}</span>
+          {!reveal && (
+            <div className="vxa-lq-clock" style={{ '--p': clock.progress }}>
+              <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" /><circle cx="50" cy="50" r="44" className="on" /></svg>
+              <b>{clock.left}</b>
+            </div>
+          )}
+        </div>
+        <div className="vxa-lq-q">{q?.q || ''}</div>
+        <div className={`vxa-lq-opts n${(q?.options || []).length}`}>
+          {(q?.options || []).map((o, i) => {
+            const ch = LIVEQUIZ_CHOICES[i];
+            const right = reveal && Number(st.correct) === i;
+            return (
+              <div key={i} className={`vxa-lq-opt ${reveal ? (right ? 'is-right' : 'is-wrong') : ''}`} style={{ '--c': ch.color }}>
+                <ChoiceShape shape={ch.shape} />
+                <span className="vxa-lq-opt-t">{o}</span>
+                {reveal && <span className="vxa-lq-opt-n"><i style={{ width: `${(100 * (counts[i] || 0)) / max}%` }} />{counts[i] || 0}</span>}
+                {right && <span className="vxa-lq-check">✓</span>}
+              </div>
+            );
+          })}
+        </div>
+        <div className="vxa-lq-foot">
+          {reveal ? (
+            <ol className="vxa-lq-mini">{top.slice(0, portrait ? 3 : 4).map((r, i) => <li key={i}><b>{i + 1}º</b>{r.name}<span>{r.score}</span></li>)}</ol>
+          ) : (
+            <span className="vxa-lq-answered"><b>{d?.answered || 0}</b> de {players.length} responderam</span>
+          )}
+          {link && <div className="vxa-lq-join"><Qr text={link} size={150} /><span>Entre também</span></div>}
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'podium') {
+    const [a, b, c3] = top;
+    return (
+      <div className={`vxa-lq vxa-lq-podium ${portrait ? 'col' : ''}`}>
+        <div className="vxa-over">{(c.title || 'Quiz ao vivo').toUpperCase()} · RESULTADO</div>
+        <div className="vxa-lq-podium-row">
+          {[[b, 2], [a, 1], [c3, 3]].map(([r, n]) => (
+            <div key={n} className={`vxa-lq-step p${n}`}>
+              <div className="vxa-lq-step-name">{r?.name || '—'}</div>
+              <div className="vxa-lq-step-score">{r ? `${r.score} pts` : ''}</div>
+              <div className="vxa-lq-step-block"><b>{n}º</b></div>
+            </div>
+          ))}
+        </div>
+        {top.length > 3 && <ol className="vxa-lq-rest" start={4}>{top.slice(3, 8).map((r, i) => <li key={i}><b>{i + 4}º</b>{r.name}<span>{r.score}</span></li>)}</ol>}
+      </div>
+    );
+  }
+
+  // Sala de espera (ou encerrado): QR grande e quem já entrou.
+  const names = players.slice(-18).map((p) => p.name);
+  return (
+    <div className={`vxa-lq vxa-lq-lobby ${portrait ? 'col' : ''}`}>
+      <div className="vxa-lq-lobby-info">
+        <div className="vxa-over">QUIZ AO VIVO</div>
+        <div className="vxa-lq-title">{c.title || quiz?.title || 'Quiz ao vivo'}</div>
+        <div className="vxa-lq-sub">{phase === 'closed' ? 'O quiz está fechado agora. Fique de olho na próxima partida!' : `${nq || 'Várias'} perguntas · ${Number(st.sec || c.timeSec) || 20} s cada. Quem acerta mais rápido ganha mais pontos.`}</div>
+        <div className="vxa-lq-count"><b>{players.length}</b> {players.length === 1 ? 'pessoa jogando' : 'pessoas jogando'}</div>
+        <div className="vxa-lq-names">{names.map((n, i) => <span key={i}>{n}</span>)}</div>
+        {phase !== 'closed' && <div className="vxa-lq-wait">Aguardando o apresentador começar…</div>}
+      </div>
+      {link && phase !== 'closed' && (
+        <div className="vxa-lq-bigqr">
+          <Qr text={link} size={portrait ? 460 : 520} />
+          <span>Aponte a câmera, escreva seu nome e jogue</span>
+        </div>
+      )}
     </div>
   );
 }

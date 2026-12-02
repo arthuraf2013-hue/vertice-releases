@@ -281,6 +281,14 @@ export const APP_KINDS = {
     defaultSec: 48,
     defaults: { everySec: 4, theme: 'night' },
   },
+  livequiz: {
+    label: 'Quiz ao vivo',
+    icon: 'question',
+    group: 'Interação',
+    desc: 'O público entra pelo QR e responde no celular; a TV mostra a pergunta, o tempo, quem está jogando e o ranking.',
+    defaultSec: 600,
+    defaults: { title: 'Quiz ao vivo', list: '', timeSec: 20, autoNext: true, revealSec: 7, shuffle: true, quizId: '', link: '', theme: 'brand' },
+  },
   quiz: {
     label: 'Quiz do dia',
     icon: 'question',

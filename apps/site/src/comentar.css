@@ -69,3 +69,21 @@ textarea:focus, input:focus { outline: none; border-color: var(--night); backgro
 .ps-choices.is-stars .ps-choice[aria-pressed="true"] { color: var(--gold); background: none; }
 .ps-choices.is-list { flex-direction: column; }
 .ps-choices.is-list .ps-choice { text-align: left; padding: 14px 16px; font: 600 16px/1.25 var(--sans); }
+
+/* Quiz ao vivo (celular do jogador) */
+.lq-lead { margin: -8px 0 0; color: var(--muted); }
+.lq-big { font-size: 56px; line-height: 1; }
+.lq-play { display: flex; flex-direction: column; gap: 14px; color: #fff; }
+.lq-top { display: flex; justify-content: space-between; align-items: baseline; font: 700 15px/1.2 var(--display); color: rgba(255,255,255,.7); }
+.lq-top b { font-size: 28px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.lq-bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
+.lq-bar i { display: block; height: 100%; background: var(--gold); border-radius: 99px; transition: width .25s linear; }
+.lq-q { margin: 4px 0 6px; font: 700 22px/1.25 var(--display); }
+.lq-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lq-opt { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 10px; min-height: 120px; padding: 14px; border: 0; border-radius: 18px; color: #fff; text-align: left; font: 700 17px/1.2 var(--sans); cursor: pointer; box-shadow: inset 0 -5px 0 rgba(0,0,0,.18); }
+.lq-opt:active { transform: translateY(2px); box-shadow: none; }
+.lq-opt svg { width: 30px; height: 30px; fill: rgba(255,255,255,.95); }
+.lq-opts.n2 .lq-opt, .lq-opts.n3 .lq-opt:last-child:nth-child(odd) { grid-column: span 1; }
+.lq-result.is-right { background: #e8f6ee; }
+.lq-result.is-wrong { background: #fdecea; }
+.lq-pts { font: 800 30px/1.1 var(--display); color: var(--ink) !important; }

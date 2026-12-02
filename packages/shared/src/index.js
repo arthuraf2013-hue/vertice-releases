@@ -37,6 +37,7 @@ export * from './planos.js';
 export * from './veraWhatsapp.js';
 export * from './llm.js';
 export * from './soundtrack.js';
+export * from './livequiz.js';
 export * from './pastas.js';
 export * from './mural.js';
 export * from './academy.js';

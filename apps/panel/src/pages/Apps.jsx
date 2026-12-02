@@ -5,6 +5,7 @@ import {
   APP_SOURCES, sampleComments, sampleSongs, commentLink, blockPattern, blockedWordList,
   voteLink, pollOptions, normalizeQueueConfig, sampleQueue, sampleTally, samplePhotos,
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
+  liveQuestions, publicQuestions, quizLink, sampleLiveQuiz,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -16,6 +17,7 @@ import {
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { siteBase } from '../data/site.js';
+import { LiveQuizHost } from './LiveQuizHost.jsx';
 import { NewAppFields, validateNewApp, useSourcePreview, CityField, OPEN_METEO_KEY } from './AppFields.jsx';
 import { MoreAppFields, validateMoreApp, ClockExtra, YoutubeFields, SheetMode, usePhotoUrl } from './MoreFields.jsx';
 
@@ -66,6 +68,7 @@ export function Apps() {
   const RAMO = 'Para o seu ramo';
   const [group, setGroup] = useState(segment ? RAMO : 'Todos');
   const [edit, setEdit] = useState(null);
+  const [host, setHost] = useState(null);
   const [iptv, setIptv] = useState(false);
   const [q, setQ] = useState('');
   const FAV = 'Favoritos';
@@ -110,6 +113,7 @@ export function Apps() {
     };
     if (e.kind === 'comments' || e.kind === 'photowall' || e.kind === 'songs') return saveBoard(e, data);
     if (e.kind === 'poll') return savePoll(e, data);
+    if (e.kind === 'livequiz') return saveLiveQuiz(e, data);
     if (e.kind === 'queue' || e.kind === 'timer') return saveLive(e, data);
     if (e.kind === 'survey') return saveSurvey(e, data);
     if (e.id) {
@@ -168,6 +172,39 @@ export function Apps() {
     await api.batch(ops);
     if (usage.has(id)) await rebuildManifests(companyId);
     toast(e.id ? (changed && prev ? 'Enquete salva. As respostas mudaram, então os votos recomeçaram.' : 'Enquete salva.') : 'Enquete criada. Coloque numa playlist; os votos aparecem ao vivo.');
+    setEdit(null);
+  };
+
+  /**
+   * Quiz ao vivo: a mídia, o jogo público (perguntas sem gabarito) e o gabarito só da equipe.
+   * Mudou as perguntas, a partida volta para a sala de espera numa rodada nova.
+   */
+  const saveLiveQuiz = async (e, data) => {
+    const id = e.id || api.newId(`${base}/media`);
+    const c = e.config;
+    const qs = liveQuestions(c.list, { shuffle: c.shuffle !== false });
+    const config = { ...c, quizId: id, link: quizLink(siteBase(), companyId, id) };
+    const prev = e.id ? await api.getDoc(`${base}/liveQuizzes/${id}`) : null;
+    const questions = publicQuestions(qs);
+    const changed = !prev || JSON.stringify(prev.questions || []) !== JSON.stringify(questions);
+    const round = (Number(prev?.state?.round) || 0) + (prev && changed ? 1 : 0);
+    const timeSec = Math.max(5, Math.min(60, Number(c.timeSec) || 20));
+    await api.batch([
+      e.id
+        ? { op: 'update', path: `${base}/media/${id}`, data: { ...data, app: { kind: 'livequiz', config } } }
+        : { op: 'set', path: `${base}/media/${id}`, data: { ...data, app: { kind: 'livequiz', config }, sizeBytes: 0, createdAt: api.NOW, createdBy: member?.name || '' } },
+      {
+        op: 'set', merge: true, path: `${base}/liveQuizzes/${id}`,
+        data: {
+          title: (c.title || 'Quiz ao vivo').slice(0, 40), questions, timeSec, companyName: company?.name || '', theme: c.theme || 'brand', updatedAt: api.NOW,
+          ...(prev ? {} : { open: true }),
+          ...(!prev || changed ? { state: { round, phase: 'lobby', q: 0, sec: timeSec, correct: null, counts: [], top: [] } } : {}),
+        },
+      },
+      { op: 'set', path: `${base}/liveQuizKeys/${id}`, data: { correct: qs.map((q) => q.correct) } },
+    ]);
+    if (usage.has(id)) await rebuildManifests(companyId);
+    toast(e.id ? (prev && changed ? 'Quiz salvo. As perguntas mudaram, então a partida voltou para a sala de espera.' : 'Quiz salvo.') : 'Quiz criado. Clique em Apresentar para colocar na TV e começar.');
     setEdit(null);
   };
 
@@ -257,6 +294,13 @@ export function Apps() {
       for (const r of resp.slice(0, 450)) ops.push({ op: 'delete', path: `${base}/surveys/${m.id}/responses/${r.id}` });
       ops.push({ op: 'delete', path: `${base}/surveys/${m.id}` });
     }
+    if (m.app?.kind === 'livequiz') {
+      for (const sub of ['players', 'answers', 'scores']) {
+        const docs = await api.getCol(`${base}/liveQuizzes/${m.id}/${sub}`);
+        for (const d of docs.slice(0, 150)) ops.push({ op: 'delete', path: `${base}/liveQuizzes/${m.id}/${sub}/${d.id}` });
+      }
+      ops.push({ op: 'delete', path: `${base}/liveQuizzes/${m.id}` }, { op: 'delete', path: `${base}/liveQuizKeys/${m.id}` });
+    }
     if (m.app?.kind === 'queue') ops.push({ op: 'delete', path: `${base}/queues/${m.id}` });
     if (m.app?.kind === 'timer') ops.push({ op: 'delete', path: `${base}/timers/${m.id}` });
     for (const p of playlists || []) {
@@ -272,6 +316,7 @@ export function Apps() {
   return (
     <div className="vx-page">
       <PageHeader overline="CONTEÚDO" title="Aplicativos" subtitle="Conteúdo que se atualiza sozinho. Escolha, configure e coloque numa playlist." />
+      {host && <LiveQuizHost media={host} onClose={() => setHost(null)} />}
 
       {mine.length > 0 && (
         <Card title="Seus aplicativos" icon="apps">
@@ -286,6 +331,7 @@ export function Apps() {
                     <b>{m.name}</b>
                     <span className="vx-faint">{def.label} · {used ? `em ${used.size} ${used.size === 1 ? 'playlist' : 'playlists'}` : 'fora das playlists'}{m.updatedAt ? ` · editado ${formatDateTime(m.updatedAt)}` : ''}</span>
                   </div>
+                  {m.app.kind === 'livequiz' && <Button size="sm" variant="primary" icon="play" onClick={() => setHost(m)}>Apresentar</Button>}
                   {can('editor') && (
                     <div className="vx-row-actions">
                       <Button size="sm" icon="edit" onClick={() => open(m.app.kind, m)}>Configurar</Button>
@@ -531,7 +577,8 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
   const src = useSourcePreview(app.kind, c);
   const shown = (app.kind === 'comments' || app.kind === 'photowall' || app.kind === 'songs') && !c.link ? { ...app, config: { ...c, link: `${siteBase()}comentar` } }
     : app.kind === 'poll' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}votar` } }
-      : app.kind === 'survey' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}pesquisa` } } : app;
+      : app.kind === 'survey' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}pesquisa` } }
+        : app.kind === 'livequiz' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}quiz` } } : app;
   const [np, setNp] = useState(null);
   const { companyId: npCid } = useSession();
   useEffect(() => {
@@ -540,7 +587,16 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
     api.soundtrackNow(npCid, c.zoneId).then((r) => alive && setNp({ now: r.now || null })).catch(() => alive && setNp({ now: null }));
     return () => { alive = false; };
   }, [app.kind, c.zoneId, npCid]);
-  const live = app.kind === 'nowplaying' ? (np || { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }) : app.kind === 'queue' ? sampleQueue() : app.kind === 'timer' ? { demoElapsed: 10 + 4 * 60 + 37 } : app.kind === 'poll' ? { tally: sampleTally(pollOptions(c.options).length || 3) } : null;
+  const [lqPhase, setLqPhase] = useState('lobby');
+  const lqPreview = app.kind === 'livequiz' ? (() => {
+    const d = sampleLiveQuiz(lqPhase);
+    const full = liveQuestions(c.list, { shuffle: c.shuffle !== false });
+    const mine = full.length >= 2;
+    const counts = [2, 1, 0, 0].map((x, i) => (mine && i === full[1].correct ? 9 : x));
+    return { ...d, quiz: { ...d.quiz, title: c.title, questions: mine ? publicQuestions(full) : d.quiz.questions,
+      state: { ...d.quiz.state, sec: Number(c.timeSec) || 20, ...(mine && lqPhase === 'reveal' ? { correct: full[1].correct, counts } : {}) } } };
+  })() : null;
+  const live = lqPreview || (app.kind === 'nowplaying' ? (np || { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }) : app.kind === 'queue' ? sampleQueue() : app.kind === 'timer' ? { demoElapsed: 10 + 4 * 60 + 37 } : app.kind === 'poll' ? { tally: sampleTally(pollOptions(c.options).length || 3) } : null);
   return (
     <div className="vx-app-preview">
       <div className="vx-section-head">
@@ -550,6 +606,9 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
       <div className={`vx-app-screen ${portrait ? 'is-portrait' : ''}`}>
         <AppView app={shown} weather={weather} feed={feed} table={table} data={live || src.data} comments={app.kind === 'comments' ? sampleComments() : app.kind === 'photowall' ? samplePhotos() : app.kind === 'songs' ? sampleSongs() : null} imageSrc={imageSrc} status={src.status || status} preview />
       </div>
+      {app.kind === 'livequiz' && (
+        <Segmented value={lqPhase} onChange={setLqPhase} options={[{ value: 'lobby', label: 'Sala de espera' }, { value: 'question', label: 'Pergunta' }, { value: 'reveal', label: 'Resposta' }, { value: 'podium', label: 'Pódio' }]} />
+      )}
       {app.kind === 'rss' && <p className="vx-help">Na prévia aparecem manchetes de exemplo. A TV mostra as do feed.</p>}
       {app.kind === 'sheet' && table && !table.real && <p className="vx-help">O navegador não deixou ler a planilha daqui; a prévia mostra uma tabela de exemplo. A TV lê a planilha direto.</p>}
       {APP_SOURCES[app.kind] && src.data && !src.real && <p className="vx-help">Prévia com dados de exemplo: o navegador do painel não lê essa fonte direto. A TV lê.</p>}

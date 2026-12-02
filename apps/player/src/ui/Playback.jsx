@@ -155,7 +155,7 @@ function pinnedItem(manifest) {
   const pin = manifest?.screen?.pin;
   if (!pin || pin.until < Date.now()) return null;
   const all = [...(manifest.slots || []).flatMap((s) => s.items), ...(manifest.fallback || [])];
-  return all.find((it) => it.mediaId === pin.mediaId) || null;
+  return all.find((it) => it.mediaId === pin.mediaId) || (manifest.pinItem?.mediaId === pin.mediaId ? manifest.pinItem : null);
 }
 /** Próximo item: continua a sequência se a faixa é a mesma; recomeça se mudou. */
 function pick(manifest, cur) {

@@ -7,7 +7,7 @@ import {
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
   SAFETY_TEMPLATES, HIGHLIGHT_TEMPLATES, safetyDays, safetyRecord, highlightPeriod,
   MURAL_TEMPLATES, NOTICE_CATEGORIES, MURAL_LIMITS, blankNotice, activeNotices,
-  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES,
+  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES, liveQuestions, bankLines, LIVEQUIZ_TIMES, LIVEQUIZ_CHOICES,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { Button, Input, Select, Toggle, Segmented, PillGroup, Modal, MediaThumb } from '../ui/kit.jsx';
@@ -318,6 +318,8 @@ export function MoreAppFields({ kind, c, set }) {
       return <SpotifyFields c={c} set={set} />;
     case 'nowplaying':
       return <NowPlayingFields c={c} set={set} />;
+    case 'livequiz':
+      return <LiveQuizFields c={c} set={set} />;
     case 'radio':
       return (
         <>
@@ -341,6 +343,57 @@ export function MoreAppFields({ kind, c, set }) {
  * Playlist do Spotify: cola o link e o nome e a capa vêm sozinhos (oEmbed público, sem chave).
  * Não toca: o Spotify não pode ser tocado em estabelecimento comercial.
  */
+/**
+ * Quiz ao vivo: as perguntas (texto, IA ou banco), o tempo de cada uma e o ritmo.
+ * O gabarito sai daqui para um documento só da equipe; o celular do público nunca o lê.
+ */
+function LiveQuizFields({ c, set }) {
+  const { companyId } = useSession();
+  const qs = liveQuestions(c.list, { shuffle: c.shuffle !== false });
+  const [topic, setTopic] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const add = (lines) => set({ list: [String(c.list || '').trim(), ...lines].filter(Boolean).join('\n') });
+  const gen = async () => {
+    setBusy(true); setError('');
+    try {
+      const r = await api.aiText(companyId, { mode: 'quiz', topic, count: 10 });
+      const lines = (r.questions || []).map((q) => q.join(' | '));
+      if (!lines.length) throw new Error('A IA não trouxe perguntas. Tente outro tema.');
+      add(lines);
+    } catch (e) { setError(e.message || 'A IA não respondeu.'); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Input label="Nome do jogo" value={c.title} maxLength={40} onChange={(e) => set({ title: e.target.value })} />
+      <label className="vx-field">
+        <span className="vx-label">Perguntas ({qs.length} de 30)</span>
+        <textarea className="vx-input vx-textarea" rows={7} value={c.list} onChange={(e) => set({ list: e.target.value })} placeholder={'Pergunta? | resposta certa | errada | errada | errada\nEm que ano a loja abriu? | 1998 | 2005 | 1990 | 2010'} />
+        <span className="vx-help">Uma por linha: a pergunta, a certa e de 1 a 3 erradas, separadas por |. A certa é sempre a primeira aqui; na tela as alternativas trocam de lugar.</span>
+      </label>
+      <div className="vx-inline-search">
+        <input className="vx-input" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Tema para a IA (ex.: futebol, café, nossa loja)" aria-label="Tema das perguntas" />
+        <Button icon="sparkles" loading={busy} onClick={gen}>Criar 10 com IA</Button>
+        <Button icon="plus" onClick={() => add(bankLines(5))}>5 do banco</Button>
+      </div>
+      {error && <p className="vx-help vx-help-warn"><Icon name="alert" />{error}</p>}
+      {qs.length > 0 && (
+        <details className="vx-lq-check">
+          <summary>Conferir o gabarito ({qs.length})</summary>
+          <ol>{qs.map((q, i) => <li key={i}><b>{q.q}</b> <span className="vx-lq-right" style={{ '--c': LIVEQUIZ_CHOICES[q.correct].color }}>{q.options[q.correct]}</span></li>)}</ol>
+        </details>
+      )}
+      <div className="vx-form-row">
+        <Select label="Tempo por pergunta" value={String(c.timeSec)} onChange={(e) => set({ timeSec: Number(e.target.value) })} options={LIVEQUIZ_TIMES.map((s) => ({ value: String(s), label: `${s} segundos` }))} />
+        <Select label="Resposta na tela" value={String(c.revealSec)} onChange={(e) => set({ revealSec: Number(e.target.value) })} options={[5, 7, 10, 15].map((s) => ({ value: String(s), label: `${s} segundos` }))} />
+      </div>
+      <Toggle label="Avançar sozinho" help="Acabou o tempo (ou todos responderam), mostra a resposta; depois passa para a próxima. Desligado, quem apresenta clica." checked={c.autoNext !== false} onChange={(v) => set({ autoNext: v })} />
+      <Toggle label="Embaralhar as alternativas" checked={c.shuffle !== false} onChange={(v) => set({ shuffle: v })} />
+      <p className="vx-help">Depois de salvar, clique em <b>Apresentar</b> na lista de aplicativos: dali você coloca o quiz na TV, vê quem entrou e comanda a partida pelo celular ou computador.</p>
+    </>
+  );
+}
+
 /** Tocando agora: a zona de som da Soundtrack e, se quiser, o QR do Pedido de música. */
 function NowPlayingFields({ c, set }) {
   const { companyId, base } = useSession();
@@ -643,6 +696,7 @@ export function validateMoreApp(kind, c) {
   }
   if (kind === 'powerbi' && !powerBiUrl(c.url)) return 'Cole o link de "Publicar na Web" do Power BI (app.powerbi.com/view?r=…).';
   if (kind === 'html' && !String(c.code || '').trim()) return 'Cole o código.';
+  if (kind === 'livequiz' && !liveQuestions(c.list).length) return 'Escreva pelo menos uma pergunta (pergunta | certa | errada).';
   if (kind === 'nowplaying' && !c.zoneId) return 'Escolha a zona de som da Soundtrack.';
   if (kind === 'spotify' && !spotifyLink(c.url)) return 'Cole o link da playlist do Spotify (open.spotify.com/playlist/…).';
   if (kind === 'radio' && !audioKind(c.url)) return 'Cole o link direto do áudio da rádio (começando com https://).';
