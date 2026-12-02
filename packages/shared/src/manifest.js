@@ -118,7 +118,7 @@ function expandApp(playlist, it, idx, m, priceById, mediaById) {
   if (!app) return null;
   // Peça do Estúdio com foto: a foto é baixada junto (funciona offline).
   let extraAssets = null;
-  if (['studio', 'tribute', 'fitness', 'radio', 'safety', 'highlight'].includes(app.kind) && app.config.imageMediaId) {
+  if (['studio', 'tribute', 'fitness', 'radio', 'safety', 'highlight', 'spotify'].includes(app.kind) && app.config.imageMediaId) {
     const img = mediaById?.get(app.config.imageMediaId);
     if (img?.url && img.type === 'image') {
       app.image = { mediaId: img.id, url: img.url };

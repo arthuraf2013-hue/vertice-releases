@@ -6,6 +6,7 @@ import {
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
   SAFETY_TEMPLATES, HIGHLIGHT_TEMPLATES, safetyDays, safetyRecord, highlightPeriod,
   MURAL_TEMPLATES, NOTICE_CATEGORIES, MURAL_LIMITS, blankNotice, activeNotices,
+  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { Button, Input, Select, Toggle, Segmented, PillGroup, Modal, MediaThumb } from '../ui/kit.jsx';
@@ -312,6 +313,8 @@ export function MoreAppFields({ kind, c, set }) {
           <label className="vx-studio-color"><input type="color" value={c.bg || '#000000'} onChange={(e) => set({ bg: e.target.value })} /><span>Cor do fundo</span></label>
         </>
       );
+    case 'spotify':
+      return <SpotifyFields c={c} set={set} />;
     case 'radio':
       return (
         <>
@@ -329,6 +332,55 @@ export function MoreAppFields({ kind, c, set }) {
     default:
       return null;
   }
+}
+
+/**
+ * Playlist do Spotify: cola o link e o nome e a capa vêm sozinhos (oEmbed público, sem chave).
+ * Não toca: o Spotify não pode ser tocado em estabelecimento comercial.
+ */
+function SpotifyFields({ c, set }) {
+  const [state, setState] = useState('');
+  const load = async (raw) => {
+    const link = spotifyLink(raw);
+    set({ url: raw.trim() });
+    if (!link) { setState(raw.trim() ? 'invalid' : ''); return; }
+    setState('loading');
+    try {
+      const r = await fetch(spotifyOembedUrl(link.url));
+      if (!r.ok) throw new Error(String(r.status));
+      const d = await r.json();
+      set({ url: link.url, title: String(d.title || '').slice(0, 80), cover: d.thumbnail_url || '' });
+      setState('ok');
+    } catch {
+      set({ url: link.url });
+      setState('error');
+    }
+  };
+  const link = spotifyLink(c.url);
+  return (
+    <>
+      <Input label="Link do Spotify" value={c.url} onChange={(e) => load(e.target.value)} placeholder="https://open.spotify.com/playlist/…"
+        help="No Spotify: ⋯ › Compartilhar › Copiar link. Vale playlist, álbum, artista ou podcast. O nome e a capa vêm sozinhos." />
+      {state === 'loading' && <p className="vx-help">Buscando o nome e a capa…</p>}
+      {state === 'invalid' && <p className="vx-help vx-help-warn"><Icon name="alert" />Esse não parece um link do Spotify (open.spotify.com/playlist/…).</p>}
+      {state === 'error' && <p className="vx-help vx-help-warn"><Icon name="alert" />Não consegui ler o nome e a capa agora. Escreva o nome abaixo; a capa pode ser uma foto sua.</p>}
+      {link?.short && <p className="vx-help">Link curto (spotify.link): funciona no QR, mas o nome e a capa precisam ser colocados à mão. O link completo (open.spotify.com) traz tudo sozinho.</p>}
+      <div className="vx-form-row">
+        <Input label="Chamada" value={c.headline} maxLength={40} onChange={(e) => set({ headline: e.target.value })} placeholder="A trilha sonora da casa" />
+        <Input label={`Nome ${link ? `d${link.type === 'playlist' || link.type === 'track' ? 'a' : 'o'} ${(SPOTIFY_TYPES[link.type] || 'playlist').toLowerCase()}` : 'da playlist'}`} value={c.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} />
+      </div>
+      <label className="vx-field">
+        <span className="vx-label">Faixas em destaque (opcional, uma por linha, até 5)</span>
+        <textarea className="vx-input vx-textarea" rows={4} value={c.tracks} onChange={(e) => set({ tracks: e.target.value })} placeholder={'Garota de Ipanema – Tom Jobim\nÁguas de Março – Elis Regina'} />
+      </label>
+      <div className="vx-form-row">
+        <Toggle label="Mostrar QR para seguir a playlist" checked={c.showQr !== false} onChange={(v) => set({ showQr: v })} />
+        <Input label="Texto do QR" value={c.subtitle} maxLength={60} onChange={(e) => set({ subtitle: e.target.value })} />
+      </div>
+      <PhotoField c={c} set={set} label="Capa própria (opcional)" help="Se escolher uma foto, ela entra no lugar da capa do Spotify e aparece mesmo sem internet." />
+      <p className="vx-help vx-help-warn"><Icon name="alert" />A TV mostra a playlist, mas não toca: o Spotify é só para uso pessoal e não pode ser tocado em lojas, bares e restaurantes. Para som ambiente, use uma rádio ou serviço de música licenciado para empresas (Som ambiente da tela), com o ECAD em dia.</p>
+    </>
+  );
 }
 
 function QuizFields({ c, set }) {
@@ -567,6 +619,7 @@ export function validateMoreApp(kind, c) {
   }
   if (kind === 'powerbi' && !powerBiUrl(c.url)) return 'Cole o link de "Publicar na Web" do Power BI (app.powerbi.com/view?r=…).';
   if (kind === 'html' && !String(c.code || '').trim()) return 'Cole o código.';
+  if (kind === 'spotify' && !spotifyLink(c.url)) return 'Cole o link da playlist do Spotify (open.spotify.com/playlist/…).';
   if (kind === 'radio' && !audioKind(c.url)) return 'Cole o link direto do áudio da rádio (começando com https://).';
   if (kind === 'youtube') {
     if (c.source === 'playlist' && !youtubePlaylistId(c.url)) return 'Cole o link de uma playlist do YouTube (com list=…).';

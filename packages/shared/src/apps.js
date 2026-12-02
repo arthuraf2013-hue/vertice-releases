@@ -388,6 +388,14 @@ export const APP_KINDS = {
     defaultSec: 300,
     defaults: { url: '', name: '', slogan: '', imageMediaId: '', theme: 'night' },
   },
+  spotify: {
+    label: 'Playlist do Spotify',
+    icon: 'music',
+    group: 'Interação',
+    desc: 'A playlist da casa na tela: capa, nome, faixas em destaque e QR para o cliente seguir no Spotify.',
+    defaultSec: 15,
+    defaults: { url: '', title: '', cover: '', headline: 'A trilha sonora da casa', subtitle: 'Aponte a câmera e siga no Spotify', tracks: '', showQr: true, imageMediaId: '', theme: 'night' },
+  },
   studio: {
     label: 'Peça do Estúdio',
     icon: 'palette',
@@ -446,6 +454,34 @@ export function youtubeEmbedUrl(input, { muted = true } = {}) {
   const q = new URLSearchParams({ autoplay: '1', mute: muted ? '1' : '0', controls: '0', loop: '1', playlist: id, modestbranding: '1', rel: '0', playsinline: '1' });
   return `https://www.youtube-nocookie.com/embed/${id}?${q}`;
 }
+
+/* ---------------- Spotify ---------------- */
+
+export const SPOTIFY_TYPES = { playlist: 'Playlist', album: 'Álbum', artist: 'Artista', show: 'Podcast', episode: 'Episódio', track: 'Música' };
+
+/**
+ * Lê um link do Spotify (open.spotify.com/…, com ou sem /intl-pt, spotify:playlist:… ou spotify.link/…).
+ * @returns {{ type: string, id: string|null, url: string, short?: boolean }|null}
+ */
+export function spotifyLink(input = '') {
+  const s = String(input || '').trim();
+  if (!s) return null;
+  const uri = s.match(/^spotify:(playlist|album|artist|show|episode|track):([A-Za-z0-9]{10,40})$/);
+  if (uri) return { type: uri[1], id: uri[2], url: `https://open.spotify.com/${uri[1]}/${uri[2]}` };
+  let u;
+  try { u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`); } catch { return null; }
+  const host = u.hostname.replace(/^www\./, '');
+  if (host === 'spotify.link' && u.pathname.length > 1) return { type: 'playlist', id: null, url: `https://spotify.link${u.pathname}`, short: true };
+  if (host !== 'open.spotify.com') return null;
+  const m = u.pathname.match(/^\/(?:intl-[a-z-]+\/)?(?:embed\/)?(playlist|album|artist|show|episode|track)\/([A-Za-z0-9]{10,40})/);
+  return m ? { type: m[1], id: m[2], url: `https://open.spotify.com/${m[1]}/${m[2]}` } : null;
+}
+
+/** oEmbed público do Spotify (sem chave, com CORS): título e capa do link. */
+export const spotifyOembedUrl = (url) => `https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`;
+
+/** Faixas em destaque: uma por linha, até 5. */
+export const spotifyTracks = (text = '') => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 5);
 
 /** Link começando com http(s), ou null. */
 export function safeHttpUrl(input = '') {

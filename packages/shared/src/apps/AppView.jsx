@@ -11,7 +11,7 @@ import {
 import { QueueView, TimerView, PollView, PhotoWallView, StreamView, DriveView } from './LiveApps.jsx';
 import {
   LotteryView, HoroscopeView, QuizView, CinemaView, AgroView, TributeView, ClassesView, FitnessView, RoomView, SurveyView,
-  PowerBiView, HtmlView, RadioView, SafetyView, HighlightView,
+  PowerBiView, HtmlView, RadioView, SafetyView, HighlightView, SpotifyView,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
 import { youtubeSourceUrl, clockDate, sheetSeries } from '../more.js';
@@ -92,6 +92,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'room' && <RoomView c={c} d={data} status={status} now={now} portrait={portrait} />}
           {app.kind === 'survey' && <SurveyView c={c} now={now} portrait={portrait} />}
           {app.kind === 'radio' && <RadioView c={c} image={image} preview={preview} />}
+          {app.kind === 'spotify' && <SpotifyView c={c} image={image} portrait={portrait} />}
           {app.kind === 'notices' && <NoticesView c={c} now={now} portrait={portrait} preview={preview} />}
         </div>
       )}
