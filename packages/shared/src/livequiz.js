@@ -34,16 +34,29 @@ const seedOf = (s) => { let h = 2166136261; for (const ch of String(s)) { h ^= c
  * Perguntas do texto ("pergunta | certa | errada…", uma por linha) → { q, options, correct }.
  * Com `shuffle`, as alternativas trocam de lugar (fixo para o mesmo texto, para o gabarito bater).
  */
-export function liveQuestions(list = '', { shuffle = true } = {}) {
+export function liveQuestions(list = '', { shuffle = true, images = null } = {}) {
   return parseQuiz(list).slice(0, LIVEQUIZ_LIMITS.questions).map(([q, right, ...wrong]) => {
     const all = [right, ...wrong].slice(0, 4).map((o) => o.slice(0, LIVEQUIZ_LIMITS.option));
     const options = shuffle ? [...all].sort((a, b) => seedOf(`${q}:${a}`) - seedOf(`${q}:${b}`)) : all;
-    return { q: q.slice(0, LIVEQUIZ_LIMITS.question), options, correct: options.indexOf(all[0]) };
+    const image = images?.[quizImageKey(q)] || null;
+    return { q: q.slice(0, LIVEQUIZ_LIMITS.question), options, correct: options.indexOf(all[0]), ...(image ? { image } : {}) };
   });
 }
 
+/**
+ * Chave da imagem de uma pergunta: o próprio texto (sem espaços sobrando e sem maiúsculas), para a
+ * imagem seguir a pergunta mesmo se a ordem mudar. Mudou o texto, escolha a imagem de novo.
+ */
+export const quizImageKey = (q = '') => String(q).trim().replace(/\s+/g, ' ').toLowerCase().slice(0, LIVEQUIZ_LIMITS.question);
+
+/** Imagens que ainda valem (só das perguntas que existem no texto). */
+export function liveImages(list = '', images = {}) {
+  const keys = new Set(parseQuiz(list).map(([q]) => quizImageKey(q)));
+  return Object.fromEntries(Object.entries(images || {}).filter(([k, v]) => keys.has(k) && v));
+}
+
 /** O que vai para o documento público: sem a resposta certa. */
-export const publicQuestions = (qs) => qs.map(({ q, options }) => ({ q, options }));
+export const publicQuestions = (qs) => qs.map(({ q, options, image }) => ({ q, options, ...(image ? { image } : {}) }));
 
 /** N perguntas do banco do Vértice, no formato do texto (para completar ou começar). */
 export function bankLines(n = 10, seed = Date.now()) {

@@ -73,6 +73,9 @@ function drawQuestion(st) {
   if (!q) return;
   $('[data-qn]').textContent = `Pergunta ${Number(st.q) + 1} de ${quiz.questions.length}`;
   $('[data-q]').textContent = q.q;
+  const img = $('[data-img]');
+  img.hidden = !q.image;
+  if (q.image) img.src = q.image; else img.removeAttribute('src');
   const box = $('[data-opts]');
   box.className = `lq-opts n${q.options.length}`;
   box.replaceChildren(...q.options.map((o, i) => {

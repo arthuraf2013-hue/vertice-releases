@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   liveQuestions, publicQuestions, answerPoints, scoreRound, withRanks, questionClock, playerName, quizLink,
-  playerId, answerId, bankLines, sampleLiveQuiz, APP_KINDS,
+  playerId, answerId, bankLines, sampleLiveQuiz, APP_KINDS, quizImageKey, liveImages,
 } from './index.js';
 
 describe('quiz ao vivo', () => {
@@ -45,5 +45,14 @@ describe('quiz ao vivo', () => {
     expect(bankLines(3, 1)).toHaveLength(3);
     expect(sampleLiveQuiz('reveal').quiz.state.correct).toBeGreaterThanOrEqual(0);
     expect(APP_KINDS.livequiz.group).toBe('Interação');
+  });
+  it('imagens: seguem a pergunta pelo texto, vão para o público e somem se a pergunta sai', () => {
+    const k = quizImageKey('  Capital   do Brasil? ');
+    expect(k).toBe('capital do brasil?');
+    const qs = liveQuestions(text, { images: { [k]: 'https://m/x.jpg' } });
+    expect(qs[0].image).toBe('https://m/x.jpg');
+    expect(qs[1]).not.toHaveProperty('image');
+    expect(publicQuestions(qs)[0]).toEqual({ q: qs[0].q, options: qs[0].options, image: 'https://m/x.jpg' });
+    expect(liveImages(text, { [k]: 'm1', 'outra?': 'm2', 'cor do céu?': '' })).toEqual({ [k]: 'm1' });
   });
 });

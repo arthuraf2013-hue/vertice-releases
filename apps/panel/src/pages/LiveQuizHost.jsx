@@ -151,7 +151,10 @@ export function LiveQuizHost({ media, onClose }) {
           </div>
           {(phase === 'question' || phase === 'reveal') && q && (
             <>
-              <p className="vx-lqh-q">{q.q}</p>
+              <div className="vx-lqh-qrow">
+                {q.image && <img className="vx-lqh-img" src={q.image} alt="" />}
+                <p className="vx-lqh-q">{q.q}</p>
+              </div>
               <div className="vx-lqh-opts">
                 {q.options.map((o, i) => {
                   const right = (key?.correct || [])[st.q] === i;

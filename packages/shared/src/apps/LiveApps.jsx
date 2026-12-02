@@ -299,6 +299,8 @@ export function LiveQuizView({ c, d, now, portrait }) {
           )}
         </div>
         <div className="vxa-lq-q">{q?.q || ''}</div>
+        <div className={`vxa-lq-body ${q?.image ? 'has-img' : ''}`}>
+        {q?.image && <div className="vxa-lq-img"><img className="bg" src={q.image} alt="" aria-hidden /><img src={q.image} alt="" /></div>}
         <div className={`vxa-lq-opts n${(q?.options || []).length}`}>
           {(q?.options || []).map((o, i) => {
             const ch = LIVEQUIZ_CHOICES[i];
@@ -312,6 +314,7 @@ export function LiveQuizView({ c, d, now, portrait }) {
               </div>
             );
           })}
+        </div>
         </div>
         <div className="vxa-lq-foot">
           {reveal ? (
@@ -349,6 +352,7 @@ export function LiveQuizView({ c, d, now, portrait }) {
   return (
     <div className={`vxa-lq vxa-lq-lobby ${portrait ? 'col' : ''}`}>
       <div className="vxa-lq-lobby-info">
+        {quiz?.cover && <div className="vxa-lq-cover"><img src={quiz.cover} alt="" /></div>}
         <div className="vxa-over">QUIZ AO VIVO</div>
         <div className="vxa-lq-title">{c.title || quiz?.title || 'Quiz ao vivo'}</div>
         <div className="vxa-lq-sub">{phase === 'closed' ? 'O quiz está fechado agora. Fique de olho na próxima partida!' : `${nq || 'Várias'} perguntas · ${Number(st.sec || c.timeSec) || 20} s cada. Quem acerta mais rápido ganha mais pontos.`}</div>

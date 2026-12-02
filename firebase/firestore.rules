@@ -410,7 +410,7 @@ service cloud.firestore {
         allow get: if true;
         allow list: if isMember(cid);
         allow create, update: if hasRole(cid, 'editor')
-          && request.resource.data.keys().hasOnly(['title', 'questions', 'timeSec', 'open', 'state', 'companyName', 'theme', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['title', 'questions', 'timeSec', 'open', 'state', 'companyName', 'theme', 'cover', 'updatedAt'])
           && request.resource.data.questions is list && request.resource.data.questions.size() >= 1 && request.resource.data.questions.size() <= 30
           && request.resource.data.timeSec is int && request.resource.data.timeSec >= 5 && request.resource.data.timeSec <= 60;
         allow update: if isMember(cid) && changesOnly(['state', 'open', 'updatedAt']);

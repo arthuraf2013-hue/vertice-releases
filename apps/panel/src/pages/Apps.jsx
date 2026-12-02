@@ -5,7 +5,7 @@ import {
   APP_SOURCES, sampleComments, sampleSongs, commentLink, blockPattern, blockedWordList,
   voteLink, pollOptions, normalizeQueueConfig, sampleQueue, sampleTally, samplePhotos,
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
-  liveQuestions, publicQuestions, quizLink, sampleLiveQuiz,
+  liveQuestions, publicQuestions, quizLink, sampleLiveQuiz, liveImages,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -181,12 +181,20 @@ export function Apps() {
    */
   const saveLiveQuiz = async (e, data) => {
     const id = e.id || api.newId(`${base}/media`);
-    const c = e.config;
-    const qs = liveQuestions(c.list, { shuffle: c.shuffle !== false });
+    const imageIds = liveImages(e.config.list, e.config.images);
+    const c = { ...e.config, images: imageIds };
+    // Imagens: o jogo público leva a url (a TV e o celular mostram direto).
+    const ids = [...new Set([...Object.values(imageIds), c.coverMediaId].filter(Boolean))];
+    const docs = await Promise.all(ids.map((mid) => api.getDoc(`${base}/media/${mid}`).catch(() => null)));
+    const urlOf = new Map(docs.filter(Boolean).map((d) => [d.id, d.url]));
+    const images = Object.fromEntries(Object.entries(imageIds).map(([k, mid]) => [k, urlOf.get(mid)]).filter(([, u]) => u));
+    const qs = liveQuestions(c.list, { shuffle: c.shuffle !== false, images });
     const config = { ...c, quizId: id, link: quizLink(siteBase(), companyId, id) };
     const prev = e.id ? await api.getDoc(`${base}/liveQuizzes/${id}`) : null;
     const questions = publicQuestions(qs);
-    const changed = !prev || JSON.stringify(prev.questions || []) !== JSON.stringify(questions);
+    // Só texto e alternativas reiniciam a partida; trocar uma imagem não.
+    const bare = (l) => JSON.stringify((l || []).map(({ q, options }) => ({ q, options })));
+    const changed = !prev || bare(prev.questions) !== bare(questions);
     const round = (Number(prev?.state?.round) || 0) + (prev && changed ? 1 : 0);
     const timeSec = Math.max(5, Math.min(60, Number(c.timeSec) || 20));
     await api.batch([
@@ -196,7 +204,7 @@ export function Apps() {
       {
         op: 'set', merge: true, path: `${base}/liveQuizzes/${id}`,
         data: {
-          title: (c.title || 'Quiz ao vivo').slice(0, 40), questions, timeSec, companyName: company?.name || '', theme: c.theme || 'brand', updatedAt: api.NOW,
+          title: (c.title || 'Quiz ao vivo').slice(0, 40), questions, timeSec, companyName: company?.name || '', theme: c.theme || 'brand', cover: urlOf.get(c.coverMediaId) || null, updatedAt: api.NOW,
           ...(prev ? {} : { open: true }),
           ...(!prev || changed ? { state: { round, phase: 'lobby', q: 0, sec: timeSec, correct: null, counts: [], top: [] } } : {}),
         },
@@ -588,12 +596,15 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
     return () => { alive = false; };
   }, [app.kind, c.zoneId, npCid]);
   const [lqPhase, setLqPhase] = useState('lobby');
+  const { base: lqBase } = useSession();
+  const lqImgs = useCol(app.kind === 'livequiz' && lqBase ? `${lqBase}/media` : null, { where: [['type', '==', 'image']] }) || [];
   const lqPreview = app.kind === 'livequiz' ? (() => {
     const d = sampleLiveQuiz(lqPhase);
-    const full = liveQuestions(c.list, { shuffle: c.shuffle !== false });
+    const urls = Object.fromEntries(Object.entries(c.images || {}).map(([k, mid]) => [k, lqImgs.find((m) => m.id === mid)?.url]).filter(([, u]) => u));
+    const full = liveQuestions(c.list, { shuffle: c.shuffle !== false, images: urls });
     const mine = full.length >= 2;
     const counts = [2, 1, 0, 0].map((x, i) => (mine && i === full[1].correct ? 9 : x));
-    return { ...d, quiz: { ...d.quiz, title: c.title, questions: mine ? publicQuestions(full) : d.quiz.questions,
+    return { ...d, quiz: { ...d.quiz, title: c.title, cover: lqImgs.find((m) => m.id === c.coverMediaId)?.url || null, questions: mine ? publicQuestions(full) : d.quiz.questions,
       state: { ...d.quiz.state, sec: Number(c.timeSec) || 20, ...(mine && lqPhase === 'reveal' ? { correct: full[1].correct, counts } : {}) } } };
   })() : null;
   const live = lqPreview || (app.kind === 'nowplaying' ? (np || { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }) : app.kind === 'queue' ? sampleQueue() : app.kind === 'timer' ? { demoElapsed: 10 + 4 * 60 + 37 } : app.kind === 'poll' ? { tally: sampleTally(pollOptions(c.options).length || 3) } : null);

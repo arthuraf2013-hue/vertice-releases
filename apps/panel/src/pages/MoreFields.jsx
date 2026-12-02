@@ -7,7 +7,7 @@ import {
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
   SAFETY_TEMPLATES, HIGHLIGHT_TEMPLATES, safetyDays, safetyRecord, highlightPeriod,
   MURAL_TEMPLATES, NOTICE_CATEGORIES, MURAL_LIMITS, blankNotice, activeNotices,
-  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES, liveQuestions, bankLines, LIVEQUIZ_TIMES, LIVEQUIZ_CHOICES,
+  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES, liveQuestions, bankLines, LIVEQUIZ_TIMES, LIVEQUIZ_CHOICES, quizImageKey,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { Button, Input, Select, Toggle, Segmented, PillGroup, Modal, MediaThumb } from '../ui/kit.jsx';
@@ -15,6 +15,7 @@ import { Icon } from '../ui/Icon.jsx';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
+import { uploadMedia, mediaProblem } from '../data/mediaUpload.js';
 
 const opt = (list, fmt = String) => list.map((n) => ({ value: String(n), label: fmt(n) }));
 const secs = (list) => opt(list, (n) => `${n} segundos`);
@@ -46,6 +47,61 @@ export function PhotoField({ c, set, label = 'Foto', help }) {
               ))}
             </div>
           ) : <p className="vx-muted">Nenhuma imagem em Mídias ainda. Envie uma foto por lá.</p>}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Escolher uma imagem: da biblioteca (Mídias) ou enviando do computador/celular na hora (ela entra
+ * na biblioteca também). `value` = id da mídia; `onChange(id | '')`.
+ */
+export function ImagePick({ value, onChange, label = 'Imagem', compact = false }) {
+  const { base, member, company } = useSession();
+  const images = useCol(base ? `${base}/media` : null, { where: [['type', '==', 'image']] }) || [];
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(0);
+  const [err, setErr] = useState('');
+  const img = images.find((m) => m.id === value);
+  const send = async (file) => {
+    if (!file) return;
+    const quota = Number(company?.storageQuotaMB) || 0;
+    const problem = mediaProblem(file, quota > 0 ? Math.max(0, quota * 1048576 - (Number(company.storageUsedBytes) || 0)) : null);
+    if (problem) { setErr(problem); return; }
+    if (!/^image\//.test(file.type)) { setErr('Escolha uma imagem (JPG, PNG ou WEBP).'); return; }
+    setErr(''); setBusy(0.01);
+    try {
+      const up = await uploadMedia({ base, file, actor: member?.name || '', onProgress: (p) => setBusy(Math.max(0.01, p)) });
+      onChange(up.id);
+      setPicking(false);
+    } catch (e) { setErr(e.message || 'Não deu para enviar agora.'); } finally { setBusy(0); }
+  };
+  return (
+    <div className={`vx-imgpick ${compact ? 'is-compact' : ''}`}>
+      {!compact && <span className="vx-label">{label}</span>}
+      <div className="vx-imgpick-row">
+        <span className="vx-imgpick-thumb">{img?.url ? <img src={img.thumbUrl || img.url} alt="" /> : <Icon name="image" />}</span>
+        <Button size="sm" icon="image" onClick={() => setPicking(true)}>{value ? 'Trocar' : compact ? 'Imagem' : 'Escolher imagem'}</Button>
+        {value && <Button size="sm" variant="ghost" onClick={() => onChange('')}>Tirar</Button>}
+      </div>
+      {picking && (
+        <Modal open onClose={() => setPicking(false)} width={860} icon="image" title="Escolher imagem" subtitle="Da biblioteca, ou envie uma nova (ela também fica em Mídias).">
+          <label className="vx-imgpick-up">
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => send(e.target.files?.[0])} disabled={!!busy} />
+            <Icon name="upload" />{busy ? `Enviando… ${Math.round(busy * 100)}%` : 'Enviar uma imagem do computador ou do celular'}
+          </label>
+          {err && <p className="vx-help vx-help-warn"><Icon name="alert" />{err}</p>}
+          {images.length ? (
+            <div className="vx-adv-picker">
+              {images.map((m) => (
+                <button key={m.id} type="button" className={`vx-adv-pick ${value === m.id ? 'is-on' : ''}`} onClick={() => { onChange(m.id); setPicking(false); }}>
+                  <MediaThumb media={m} />
+                  <span className="vx-ellipsis">{m.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : <p className="vx-muted">Nenhuma imagem na biblioteca ainda.</p>}
         </Modal>
       )}
     </div>
@@ -378,11 +434,23 @@ function LiveQuizFields({ c, set }) {
       </div>
       {error && <p className="vx-help vx-help-warn"><Icon name="alert" />{error}</p>}
       {qs.length > 0 && (
-        <details className="vx-lq-check">
-          <summary>Conferir o gabarito ({qs.length})</summary>
-          <ol>{qs.map((q, i) => <li key={i}><b>{q.q}</b> <span className="vx-lq-right" style={{ '--c': LIVEQUIZ_CHOICES[q.correct].color }}>{q.options[q.correct]}</span></li>)}</ol>
-        </details>
+        <div className="vx-lq-list">
+          <span className="vx-label">Gabarito e imagens ({qs.length})</span>
+          <ol>
+            {qs.map((q, i) => {
+              const k = quizImageKey(q.q);
+              return (
+                <li key={k + i}>
+                  <span className="vx-lq-list-text"><b>{q.q}</b> <span className="vx-lq-right" style={{ '--c': LIVEQUIZ_CHOICES[q.correct].color }}>{q.options[q.correct]}</span></span>
+                  <ImagePick compact value={(c.images || {})[k] || ''} onChange={(id) => set({ images: { ...(c.images || {}), [k]: id || undefined } })} />
+                </li>
+              );
+            })}
+          </ol>
+          <span className="vx-help">A imagem aparece na TV ao lado das alternativas e no celular de quem joga. Mudou o texto da pergunta, escolha a imagem de novo.</span>
+        </div>
       )}
+      <ImagePick label="Capa da sala de espera (opcional)" value={c.coverMediaId || ''} onChange={(id) => set({ coverMediaId: id })} />
       <div className="vx-form-row">
         <Select label="Tempo por pergunta" value={String(c.timeSec)} onChange={(e) => set({ timeSec: Number(e.target.value) })} options={LIVEQUIZ_TIMES.map((s) => ({ value: String(s), label: `${s} segundos` }))} />
         <Select label="Resposta na tela" value={String(c.revealSec)} onChange={(e) => set({ revealSec: Number(e.target.value) })} options={[5, 7, 10, 15].map((s) => ({ value: String(s), label: `${s} segundos` }))} />
