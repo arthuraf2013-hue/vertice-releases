@@ -210,6 +210,9 @@ body.vx-cursor button { cursor: pointer !important; }
 /* Video wall: o conteúdo tem o tamanho do wall inteiro; cada TV mostra o seu pedaço. */
 .tv-wall { overflow: hidden; }
 .tv-wall-canvas { position: absolute; }
+.tv-wall-id { z-index: 44; }
+.tv-wall-id b { font-size: calc(420 * var(--u)); }
+.tv-wall-id small { font: 500 calc(40 * var(--u)) var(--font-display); color: var(--tv-muted); }
 .tv-zone-empty { position: absolute; inset: 0; background: #050a1a; }
 
 /* Sobreposição do painel: por cima do conteúdo, abaixo do alerta e do menu; não pega toque. */

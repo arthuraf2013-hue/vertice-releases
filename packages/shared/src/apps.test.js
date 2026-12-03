@@ -245,7 +245,7 @@ describe('video wall', () => {
     const schedules = [{ id: 's', status: 'published', screenIds: ['t1', 't2'], fallbackPlaylistId: 'own', slots: [{ playlistId: 'own', days: [1], start: '08:00', end: '10:00' }] }];
     const walls = [{ id: 'w', name: 'Vitrine', rows: 1, cols: 2, cells: ['t2', 't1'], playlistId: 'wallp', bezel: 2 }];
     const m = buildManifest({ screen: { id: 't1' }, schedules, playlists, media, walls });
-    expect(m.wall).toEqual({ id: 'w', name: 'Vitrine', rows: 1, cols: 2, row: 0, col: 1, bezel: 2 });
+    expect(m.wall).toEqual({ id: 'w', name: 'Vitrine', rows: 1, cols: 2, row: 0, col: 1, bezel: 2, number: 2, audio: false });
     expect(m.slots).toEqual([]);
     expect(m.fallback.map((i) => i.mediaId)).toEqual(['m2']);
     const off = buildManifest({ screen: { id: 't1' }, schedules, playlists, media, walls: [{ ...walls[0], active: false }] });

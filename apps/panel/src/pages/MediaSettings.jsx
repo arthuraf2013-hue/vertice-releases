@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { DEFAULT_IMAGE_SECONDS, FIT_MODES, formatBytes, formatDateTime, formatDuration, gifAutoSeconds, QR_POSITIONS, QR_SIZES, normalizeMediaQr, normalizeDaypart, daypartLabel } from '@vertice/shared';
+import { DEFAULT_IMAGE_SECONDS, FIT_MODES, formatBytes, formatDateTime, formatDuration, gifAutoSeconds, QR_POSITIONS, QR_SIZES, normalizeMediaQr, normalizeDaypart, daypartLabel, normalizeComposite, detectComposite } from '@vertice/shared';
+import { CompositePreview } from '../ui/PieceImage.jsx';
 import { MediaQr } from '@vertice/shared/apps';
 import { Modal, Button, Input, Select, Toggle, Field, PillGroup, Segmented } from '../ui/kit.jsx';
+import { Icon } from '../ui/Icon.jsx';
 
 const WEEK = [['1', 'Seg'], ['2', 'Ter'], ['3', 'Qua'], ['4', 'Qui'], ['5', 'Sex'], ['6', 'Sáb'], ['0', 'Dom']];
 
@@ -18,7 +20,7 @@ function common(list, get) {
  * Ajustes de uma mídia ou de várias de uma vez.
  * Em lote, cada campo começa em "manter como está" e só o que você mudar é gravado.
  */
-export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = [] }) {
+export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = [], mediaById = null }) {
   const single = items.length === 1 ? items[0] : null;
   const images = items.filter((m) => m.type === 'image');
   const videos = items.filter((m) => m.type === 'video');
@@ -44,6 +46,8 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
     qrLabel: single?.qr?.label ?? 'Aponte a câmera',
     qrPos: single?.qr?.position || 'br',
     qrSize: single?.qr?.size || 'm',
+    // Arte feita para várias TVs (só numa mídia por vez).
+    ...compositeInitial(single),
   }), [items]); // eslint-disable-line react-hooks/exhaustive-deps
   const [f, setF] = useState(initial);
   const [applyToPlaylists, setApplyToPlaylists] = useState(true);
@@ -53,8 +57,13 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
   const changed = (k) => f[k] !== initial[k] && f[k] !== KEEP;
   const DP = ['dpOn', 'dpDays', 'dpStart', 'dpEnd'];
   const QR = ['qrOn', 'qrKind', 'qrTarget', 'qrMessage', 'qrLabel', 'qrPos', 'qrSize'];
+  const COMP = ['compOn', 'compCols', 'compRows', 'compGaps'];
   const changedAny = (keys) => keys.some((k) => JSON.stringify(f[k]) !== JSON.stringify(initial[k]));
-  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId', 'notes'].some(changed) || (single && (changedAny(DP) || changedAny(QR)));
+  const canComp = single && (single.type === 'image' || single.type === 'video');
+  const compParts = normalizeComposite(single?.composite)?.parts || null;
+  const compDraft = f.compOn ? normalizeComposite({ cols: f.compCols, rows: f.compRows, gaps: f.compGaps, ...(compParts ? { parts: compParts } : {}) }) : null;
+  const guess = canComp ? detectComposite(single) : null;
+  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId', 'notes'].some(changed) || (single && (changedAny(DP) || changedAny(QR) || changedAny(COMP)));
   const qrDraft = { enabled: f.qrOn, kind: f.qrKind, target: f.qrTarget, message: f.qrMessage, label: f.qrLabel, position: f.qrPos, size: f.qrSize };
   const qrOk = !f.qrOn || !!normalizeMediaQr(qrDraft);
 
@@ -65,6 +74,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
       return;
     }
     if (single && f.dpOn && (!f.dpDays.length || f.dpStart === f.dpEnd)) { setErr('Escolha os dias e um horário de início diferente do fim.'); return; }
+    if (single && f.compOn && !compDraft) { setErr(compParts ? `Esta arte tem ${compParts.length} arquivos: colunas × linhas precisa dar ${compParts.length}.` : 'Escolha pelo menos 2 telas (até 16).'); return; }
     if (single && !qrOk) { setErr(f.qrKind === 'whatsapp' ? 'WhatsApp do QR: use DDD + número.' : 'Link do QR inválido.'); return; }
     const dur = f.duration === '' ? null : Number(f.duration);
     if (changed('duration') && dur !== null && (!Number.isFinite(dur) || dur < 2 || dur > 600)) {
@@ -83,6 +93,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
       if (single && changed('notes')) p.notes = f.notes.trim().slice(0, 500) || null;
       if (single && changedAny(DP)) p.daypart = f.dpOn ? normalizeDaypart({ days: f.dpDays.map(Number), start: f.dpStart, end: f.dpEnd }) : null;
       if (single && changedAny(QR)) p.qr = { ...(single.qr || {}), ...qrDraft };
+      if (canComp && changedAny(COMP)) { p.composite = compDraft; p.compositeChecked = true; }
       return p;
     };
     setBusy(true);
@@ -194,6 +205,35 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
               )}
             </div>
           )}
+          {canComp && (
+            <div className="vx-mset-block">
+              <Toggle label="Arte para várias TVs" checked={f.compOn} onChange={(v) => set({ compOn: v })}
+                help={compParts ? `Feita de ${compParts.length} arquivos, um por TV.` : 'Uma imagem feita para várias TVs de um video wall. Ela é cortada em pedaços (P1, P2…) e cada TV mostra o dela.'} />
+              {!f.compOn && guess?.suggestion && !compParts && (
+                <p className="vx-help vx-help-warn">
+                  <Icon name="wall" />Pela proporção ({single.width}×{single.height}), parece uma arte de {guess.suggestion.cols * guess.suggestion.rows} TVs ({guess.suggestion.cols}×{guess.suggestion.rows}).{' '}
+                  <button type="button" className="vx-link-btn" onClick={() => set({ compOn: true, compCols: guess.suggestion.cols, compRows: guess.suggestion.rows })}>Usar assim</button>
+                </p>
+              )}
+              {!f.compOn && !guess?.suggestion && guess?.ambiguous && (
+                <p className="vx-help">Pode ser uma TV só ({single.width}×{single.height}) ou {guess.candidates.filter((c) => c.cols * c.rows > 1 && c.score < 0.1).map((c) => `${c.cols}×${c.rows}`).join(' ou ')} TVs. Se for para várias, ligue acima.</p>
+              )}
+              {f.compOn && (
+                <>
+                  <div className="vx-form-row">
+                    <Select label="Colunas (TVs lado a lado)" value={String(f.compCols)} onChange={(e) => set({ compCols: Number(e.target.value) })}
+                      options={[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: String(n) }))} />
+                    <Select label="Linhas (TVs empilhadas)" value={String(f.compRows)} onChange={(e) => set({ compRows: Number(e.target.value) })}
+                      options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} />
+                  </div>
+                  {!compParts && <Toggle label="A arte já tem o espaço da moldura entre as telas" checked={f.compGaps} onChange={(v) => set({ compGaps: v })}
+                    help="Ligue se quem fez a arte deixou uma faixa para a borda das TVs. Desligado, a arte é cortada em pedaços iguais." />}
+                  {compDraft ? <CompositePreview media={single} composite={compDraft} mediaById={mediaById} /> : <p className="vx-help vx-help-warn">{compParts ? `Colunas × linhas precisa dar ${compParts.length}.` : 'Escolha pelo menos 2 telas.'}</p>}
+                  <p className="vx-help">Ponha numa playlist de um video wall. Em Video wall › Editar, arraste os pedaços até a TV certa.</p>
+                </>
+              )}
+            </div>
+          )}
           <Select label="Anunciante" value={f.advertiserId} onChange={(e) => set({ advertiserId: e.target.value })}
             help="As exibições desta mídia entram no relatório do anunciante (Anunciantes e Relatórios)."
             options={[...(f.advertiserId === KEEP ? [keepOpt] : []), { value: '', label: 'Nenhum (conteúdo próprio)' }, ...advertisers.map((a) => ({ value: a.id, label: a.name }))]} />
@@ -227,4 +267,11 @@ function FitPreview({ media, fit, portrait }) {
       {src ? <img className="vx-fitprev-img" src={src} alt="" style={{ objectFit: media.type === 'video' && mode === 'blur' ? 'contain' : objectFit }} /> : null}
     </div>
   );
+}
+
+function compositeInitial(m) {
+  const c = normalizeComposite(m?.composite);
+  if (c) return { compOn: true, compCols: c.cols, compRows: c.rows, compGaps: c.gaps };
+  const g = m && (m.type === 'image' || m.type === 'video') ? detectComposite(m).suggestion : null;
+  return { compOn: false, compCols: g?.cols || 2, compRows: g?.rows || 1, compGaps: false };
 }

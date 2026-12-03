@@ -94,7 +94,23 @@ if (DEMO_APPS[params.get('app')]) {
   items.splice(0, items.length, { key: 'p:app', mediaId: 'app', name: 'App', type: 'app', url: null, app: DEMO_APPS[params.get('app')], durationSec: 3600 });
 }
 
-const allDay = { id: 'demo:0', priority: 0, days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '24:00', items };
+// &art=4x1&piece=2: arte feita para várias TVs (esta TV mostra o pedaço 3).
+const ART_WORDS = ['Verão', 'chegou:', 'tudo com', '30% OFF', 'na loja', 'toda', 'até', 'domingo'];
+function demoArt(cols, rows) {
+  const W = 1920 * cols, H = 1080 * rows;
+  const words = Array.from({ length: cols * rows }, (_, i) => {
+    const x = (i % cols) * 1920 + 960, y = Math.floor(i / cols) * 1080 + 600;
+    return `<text x="${x}" y="${y}" font-family="Arial" font-weight="700" font-size="230" fill="#fff" text-anchor="middle">${ART_WORDS[i % ART_WORDS.length]}</text>`;
+  }).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><linearGradient id="g"><stop offset="0" stop-color="#534AB7"/><stop offset=".5" stop-color="#1D9E75"/><stop offset="1" stop-color="#D85A30"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${W * 0.82}" cy="${H * 0.3}" r="${H * 0.22}" fill="#FAC775" opacity=".85"/>${words}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+const artParam = params.get('art');
+const artItems = artParam ? (() => {
+  const [cols, rows] = artParam.split('x').map(Number);
+  return [{ key: 'art:0', mediaId: 'art', name: 'Vitrine de verão', type: 'image', url: demoArt(cols, rows), durationSec: 3600, composite: { cols, rows, gaps: false }, piece: Number(params.get('piece') ?? 0) }];
+})() : null;
+const allDay = { id: 'demo:0', priority: 0, days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '24:00', items: artItems || items };
 
 const now = Date.now();
 const MIN = 60_000;
@@ -126,7 +142,8 @@ export function demoState(kind) {
     wall: params.get('wall') ? (() => {
       const [cols, rows] = params.get('wall').split('x').map(Number);
       const [row, col] = (params.get('cell') || '0,0').split(',').map(Number);
-      return { id: 'w', name: 'Demo', rows, cols, row, col, bezel: Number(params.get('bezel') || 0) };
+      const number = Number(params.get('numero') || row * cols + col + 1);
+      return { id: 'w', name: 'Vitrine', rows, cols, row, col, bezel: Number(params.get('bezel') || 0), number, audio: number === 1, ...(params.get('identificar') ? { identifyUntil: Date.now() + 10 * MIN } : {}) };
     })() : null,
     slots,
     fallback: [],

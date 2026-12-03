@@ -71,3 +71,197 @@ export function wallForScreen(walls = [], screenId) {
     .filter((w) => w && w.active !== false && (w.cells || []).includes(screenId))
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))[0] || null;
 }
+
+/* ------------------------------------------------------------------------------------------
+ * Numeração, setores e artes compostas.
+ *
+ * - `numbering`: 'reading' (esquerda→direita, de cima para baixo), 'snake' (zigue-zague),
+ *   'columns' (coluna por coluna) ou 'custom' (`numbers[i]` = número da TV na posição i).
+ * - `mode`: 'whole' (uma mídia esticada no wall todo, como antes) ou 'sectors'.
+ * - `sectors`: [{ id, name, cells: [índices da grade], playlistId }] — cada setor é um retângulo
+ *   de TVs com a própria playlist. TV fora de setor mostra a playlist principal sozinha.
+ * - `pieceMaps`: { [mediaId]: { [screenId]: índice do pedaço | -1 } } — onde cada pedaço de uma
+ *   arte composta aparece. Sem mapa: mesma forma da arte = cada pedaço na sua posição; forma
+ *   diferente = P1 na TV de menor número, P2 na seguinte…
+ * - Mídia com `composite: { cols, rows, gaps, parts? }`: uma arte feita para várias TVs, num
+ *   arquivo só (cortado em pedaços) ou em vários arquivos (`parts` = ids das mídias, na ordem).
+ * ---------------------------------------------------------------------------------------- */
+
+export const WALL_NUMBERING = {
+  reading: 'Leitura',
+  snake: 'Zigue-zague',
+  columns: 'Por coluna',
+  custom: 'Do meu jeito',
+};
+export const COMPOSITE_MAX = 16;
+export const IDENTIFY_MS = 20_000;
+
+/** Ordem das posições (índices da grade) para cada tipo de numeração. */
+function positionOrder(rows, cols, kind) {
+  const out = [];
+  if (kind === 'columns') {
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) out.push(r * cols + c);
+  } else {
+    for (let r = 0; r < rows; r++) {
+      const line = Array.from({ length: cols }, (_, c) => r * cols + c);
+      out.push(...(kind === 'snake' && r % 2 ? line.reverse() : line));
+    }
+  }
+  return out;
+}
+
+/**
+ * Número de cada posição da grade (1, 2, 3…), só nas posições com TV; vazias = null.
+ * Na numeração "custom", vale o número que a pessoa deu; o que faltar segue a ordem de leitura.
+ */
+export function wallNumbers(wall) {
+  const w = normalizeWall(wall);
+  const filled = (i) => !!w.cells[i];
+  const kind = WALL_NUMBERING[w.numbering] ? w.numbering : 'reading';
+  let order;
+  if (kind === 'custom') {
+    const given = (w.numbers || []).map((n, i) => ({ i, n: Number(n) }))
+      .filter(({ i, n }) => i < w.cells.length && filled(i) && Number.isFinite(n) && n > 0)
+      .sort((a, b) => a.n - b.n || a.i - b.i)
+      .map(({ i }) => i);
+    const rest = positionOrder(w.rows, w.cols, 'reading').filter((i) => !given.includes(i));
+    order = [...given, ...rest];
+  } else {
+    order = positionOrder(w.rows, w.cols, kind);
+  }
+  const out = Array(w.cells.length).fill(null);
+  let n = 0;
+  for (const i of order) if (filled(i)) out[i] = ++n;
+  return out;
+}
+
+const rectOf = (cells, cols) => {
+  const rs = cells.map((i) => Math.floor(i / cols));
+  const cs = cells.map((i) => i % cols);
+  return { r0: Math.min(...rs), c0: Math.min(...cs), r1: Math.max(...rs), c1: Math.max(...cs) };
+};
+
+/** As posições formam um retângulo cheio? */
+export function isRect(cells, cols) {
+  const set = [...new Set(cells)];
+  if (!set.length) return false;
+  const { r0, c0, r1, c1 } = rectOf(set, cols);
+  return set.length === (r1 - r0 + 1) * (c1 - c0 + 1);
+}
+
+/**
+ * Setores válidos do wall, cobrindo todas as posições.
+ * Cada setor: { id, name, playlistId, cells (em ordem de leitura), r0, c0, rows, cols, auto }.
+ * auto = TV fora de setor (mostra a playlist principal sozinha) ou o wall inteiro.
+ */
+export function wallSectors(wall) {
+  const w = normalizeWall(wall);
+  const all = w.cells.map((_, i) => i);
+  const mk = (s, cells, auto = false) => {
+    const sorted = [...cells].sort((a, b) => a - b);
+    const { r0, c0, r1, c1 } = rectOf(sorted, w.cols);
+    return { id: s.id, name: s.name || '', playlistId: s.playlistId || w.playlistId || '', cells: sorted, r0, c0, rows: r1 - r0 + 1, cols: c1 - c0 + 1, auto };
+  };
+  if (w.mode !== 'sectors') return [mk({ id: 'all', name: w.name || 'Wall inteiro', playlistId: w.playlistId }, all, true)];
+  const used = new Set();
+  const out = [];
+  for (const s of Array.isArray(w.sectors) ? w.sectors : []) {
+    const cells = [...new Set((s?.cells || []).map(Number))].filter((i) => Number.isInteger(i) && i >= 0 && i < all.length);
+    if (!s?.id || !isRect(cells, w.cols) || cells.some((i) => used.has(i))) continue;
+    cells.forEach((i) => used.add(i));
+    out.push(mk(s, cells));
+  }
+  for (const i of all) if (!used.has(i)) out.push(mk({ id: `tv-${i}`, playlistId: w.playlistId }, [i], true));
+  return out;
+}
+
+/** Setor de uma posição da grade. */
+export const sectorOfCell = (sectors, i) => sectors.find((s) => s.cells.includes(i)) || null;
+
+/** TVs (índices da grade) de um setor em ordem de número. */
+export function sectorOrder(sector, numbers) {
+  return sector.cells.filter((i) => numbers[i] != null).sort((a, b) => numbers[a] - numbers[b]);
+}
+
+/** Arte composta válida: { cols, rows, gaps, parts? } ou null. */
+export function normalizeComposite(c) {
+  if (!c || typeof c !== 'object') return null;
+  const cols = Math.round(Number(c.cols));
+  const rows = Math.round(Number(c.rows));
+  if (!(cols >= 1 && rows >= 1 && cols <= 8 && rows <= 8) || cols * rows < 2 || cols * rows > COMPOSITE_MAX) return null;
+  const out = { cols, rows, gaps: !!c.gaps };
+  if (Array.isArray(c.parts)) {
+    const parts = c.parts.map(String).filter(Boolean);
+    if (parts.length !== cols * rows) return null;
+    out.parts = parts;
+  }
+  return out;
+}
+
+export const compositePieces = (c) => (c ? c.cols * c.rows : 0);
+
+const STD_W = { landscape: [1920, 1280, 3840, 1366], portrait: [1080, 720, 2160, 768] };
+
+/**
+ * Pela proporção, quantas telas a arte parece ter.
+ * @returns {{ suggestion: {cols,rows,orientation}|null, candidates: object[], ambiguous: boolean }}
+ *   suggestion = null quando parece uma tela só (ou não fecha com nenhuma grade).
+ */
+export function detectComposite({ width, height } = {}) {
+  const W = Number(width);
+  const H = Number(height);
+  const none = { suggestion: null, candidates: [], ambiguous: false };
+  if (!(W > 0 && H > 0)) return none;
+  const ratio = W / H;
+  const cands = [];
+  for (const [orientation, base] of [['landscape', 16 / 9], ['portrait', 9 / 16]]) {
+    for (let rows = 1; rows <= 4; rows++) {
+      for (let cols = 1; cols <= 4; cols++) {
+        const r = (cols / rows) * base;
+        if (Math.abs(ratio / r - 1) > 0.035) continue;
+        const pieceW = W / cols;
+        const fitW = Math.min(...STD_W[orientation].map((s) => Math.abs(pieceW / s - 1)));
+        cands.push({ cols, rows, orientation, pieceW: Math.round(pieceW), pieceH: Math.round(H / rows), score: fitW + (orientation === 'portrait' ? 0.01 : 0) + (cols * rows) * 0.001 });
+      }
+    }
+  }
+  if (!cands.length) return none;
+  cands.sort((a, b) => a.score - b.score);
+  // Pedaço com tamanho de tela de verdade (perto de 720p, 1080p, 4K…); senão é só uma imagem com outra proporção.
+  const multi = cands.filter((c) => c.cols * c.rows > 1 && c.score < 0.3);
+  const single = cands.find((c) => c.cols * c.rows === 1);
+  if (!multi.length) return { ...none, candidates: cands };
+  const best = multi[0];
+  // Uma tela só é tão provável quanto (ex.: 3840×2160 pode ser 4K numa TV ou 2×2 Full HD): pergunta.
+  if (single && single.score <= best.score + 0.02) return { suggestion: null, candidates: cands, ambiguous: best.score < 0.1 };
+  return { suggestion: { cols: best.cols, rows: best.rows, orientation: best.orientation }, candidates: cands, ambiguous: multi.length > 1 && multi[1].score - best.score < 0.02 };
+}
+
+/**
+ * Qual pedaço de uma arte composta cada TV de um setor mostra.
+ * @returns {Object<string, number>} screenId → índice do pedaço (-1 = nenhum)
+ */
+export function piecesForSector({ sector, wall, numbers, composite, map }) {
+  const w = normalizeWall(wall);
+  const n = compositePieces(composite);
+  const tvs = sectorOrder(sector, numbers);
+  const out = {};
+  const sameShape = composite && composite.cols === sector.cols && composite.rows === sector.rows;
+  tvs.forEach((cell, k) => {
+    const sid = w.cells[cell];
+    const custom = map && Object.prototype.hasOwnProperty.call(map, sid) ? Number(map[sid]) : null;
+    let p;
+    if (custom != null && Number.isInteger(custom) && custom >= -1 && custom < n) p = custom;
+    else if (sameShape) p = (Math.floor(cell / w.cols) - sector.r0) * sector.cols + ((cell % w.cols) - sector.c0);
+    else p = k < n ? k : -1;
+    out[sid] = p;
+  });
+  return out;
+}
+
+/** Recorte do pedaço `piece` de uma arte composta de um arquivo só (em %). */
+export function pieceCrop(composite, piece, bezel = 0) {
+  const row = Math.floor(piece / composite.cols);
+  const col = piece % composite.cols;
+  return wallCrop({ rows: composite.rows, cols: composite.cols, row, col, bezel: composite.gaps ? bezel : 0 });
+}

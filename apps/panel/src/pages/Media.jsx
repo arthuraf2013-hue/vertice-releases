@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatBytes, formatDateTime, formatDuration, gifAnimationSeconds, gifAutoSeconds, folderCounts, inFolder, folderName, suggestedFolders, FOLDER_COLORS, companyProfile } from '@vertice/shared';
+import { formatBytes, formatDateTime, formatDuration, gifAnimationSeconds, gifAutoSeconds, folderCounts, inFolder, folderName, suggestedFolders, FOLDER_COLORS, companyProfile, normalizeComposite, detectComposite, COMPOSITE_MAX } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -9,6 +9,7 @@ import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, us
 import { Icon } from '../ui/Icon.jsx';
 import { MediaSettings } from './MediaSettings.jsx';
 import { MediaWhere } from './MediaWhere.jsx';
+import { CompositePreview } from '../ui/PieceImage.jsx';
 import { mediaScreens } from '@vertice/shared';
 import { useSearchParams } from 'react-router-dom';
 import { MEDIA_ACCEPT, MEDIA_MAX_BYTES, mediaProblem, uploadMedia } from '../data/mediaUpload.js';
@@ -57,6 +58,7 @@ export function Media() {
   const advertisers = useCol(`${base}/advertisers`, { orderBy: ['name', 'asc'] });
   // Aplicativos também são "mídias" (entram nas playlists), mas moram em Aplicativos e Price.
   const media = useMemo(() => allMedia && allMedia.filter((m) => m.type !== 'app'), [allMedia]);
+  const mediaById = useMemo(() => new Map((allMedia || []).map((m) => [m.id, m])), [allMedia]);
   const playlists = useCol(`${base}/playlists`);
   const foldersRaw = useCol(`${base}/mediaFolders`);
   const folders = useMemo(() => (foldersRaw || []).slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.name.localeCompare(b.name)), [foldersRaw]);
@@ -65,6 +67,7 @@ export function Media() {
   const schedules = useCol(`${base}/schedules`);
   const screensAll = useCol(`${base}/screens`);
   const [where, setWhere] = useState(null); // ids das mídias em "Onde passa"
+  const [compose, setCompose] = useState(null); // ids das imagens a juntar numa arte de várias TVs
   const [params, setParams] = useSearchParams();
   const semTela = params.has('sem-tela');
   const [type, setType] = useState('all');
@@ -384,6 +387,9 @@ export function Media() {
               options={[{ value: '', label: 'Mover para…' }, ...folders.map((f) => ({ value: f.id, label: f.name })), ...(folders.length ? [{ value: '__sem', label: 'Sem pasta' }] : []), { value: '__nova', label: '+ Pasta nova' }]} />
           )}
           {can('editor') && <Button size="sm" icon="monitor" onClick={() => setWhere([...selected])}>Onde passa</Button>}
+          {can('editor') && selected.size >= 2 && selected.size <= COMPOSITE_MAX && [...selected].every((id) => mediaById.get(id)?.type === 'image' && !mediaById.get(id)?.composite) && (
+            <Button size="sm" icon="wall" onClick={() => setCompose([...selected])} title="Arquivos que juntos formam uma imagem só no video wall">Juntar em arte de várias TVs</Button>
+          )}
           <Button size="sm" variant="primary" icon="edit" onClick={() => setSettings([...selected])}>Ajustar</Button>
           {can('editor') && <Button size="sm" variant="destructive" icon="trash" onClick={() => removeMany(media.filter((m) => selected.has(m.id)))}>Excluir</Button>}
           <IconButton icon="x" label="Limpar seleção" variant="ghost" onClick={() => setSelected(new Set())} />
@@ -406,6 +412,7 @@ export function Media() {
                 <button type="button" className="vx-media-open" onClick={() => (selecting ? toggleSel(m.id) : setSettings([m.id]))} aria-label={selecting ? `Selecionar ${m.name}` : `Ajustar ${m.name}`}>
                   <MediaThumb media={m} />
                   {(m.fit || m.validFrom || m.validTo || m.muted || m.defaultDurationSec) && <span className="vx-media-flag" title="Tem ajustes próprios"><Icon name="edit" /></span>}
+                  <MultiBadge media={m} />
                 </button>
                 <div className="vx-media-body">
                   <div className="vx-media-name" title={m.name}>{m.name}</div>
@@ -459,9 +466,78 @@ export function Media() {
       {where && <MediaWhere mediaIds={where} onClose={() => setWhere(null)} title={where.length === 1 ? `Onde "${media.find((m) => m.id === where[0])?.name || 'a mídia'}" passa` : undefined} />}
       {settings && (
         <MediaSettings items={media.filter((m) => settings.includes(m.id))} readOnly={!can('editor')} advertisers={advertisers || []}
-          onClose={() => setSettings(null)} onSave={saveSettings} />
+          mediaById={mediaById} onClose={() => setSettings(null)} onSave={saveSettings} />
+      )}
+      {compose && (
+        <ComposeModal items={compose.map((id) => mediaById.get(id)).filter(Boolean)} mediaById={mediaById} onClose={() => setCompose(null)}
+          onSave={async ({ name, cols, rows, parts }) => {
+            const first = mediaById.get(parts[0]);
+            const id = await api.add(`${base}/media`, {
+              name, type: 'image', url: first.url, thumbUrl: first.thumbUrl || first.url, ext: first.ext || 'jpg', sizeBytes: 0,
+              width: (first.width || 1920) * cols, height: (first.height || 1080) * rows, composite: { cols, rows, gaps: false, parts }, compositeChecked: true,
+              createdAt: api.NOW, createdBy: member?.name || user?.email, ...intoFolder,
+            });
+            setCompose(null);
+            setSelected(new Set());
+            toast(`"${name}" criada com ${parts.length} pedaços. Ponha numa playlist do video wall.`);
+            return id;
+          }} />
       )}
       {confirmDialog}
     </div>
+  );
+}
+
+/** Selo no cartão: arte para várias TVs, ou "parece" (pela proporção) enquanto ninguém confirmou. */
+function MultiBadge({ media }) {
+  const c = normalizeComposite(media.composite);
+  if (c) return <span className="vx-media-multi" title={c.parts ? `${c.parts.length} arquivos, um por TV` : 'Cortada em pedaços para o video wall'}><Icon name="wall" />{c.cols * c.rows} TVs</span>;
+  if (media.compositeChecked || (media.type !== 'image' && media.type !== 'video')) return null;
+  const g = detectComposite(media).suggestion;
+  return g ? <span className="vx-media-multi is-guess" title="Pela proporção, parece uma arte para várias TVs. Clique para confirmar."><Icon name="wall" />Parece {g.cols * g.rows} TVs?</span> : null;
+}
+
+/** Vários arquivos (um por TV) que juntos formam uma imagem só no video wall. */
+function ComposeModal({ items, mediaById, onClose, onSave }) {
+  const sorted = useMemo(() => [...items].sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR', { numeric: true })), [items]);
+  const n = sorted.length;
+  const [order, setOrder] = useState(sorted.map((m) => m.id));
+  const [cols, setCols] = useState(n);
+  const [name, setName] = useState(String(sorted[0]?.name || 'Arte').replace(/[\s_-]*\d+(\.[a-z0-9]+)?$/i, '').replace(/\.[a-z0-9]+$/i, '') || 'Arte para várias TVs');
+  const [busy, setBusy] = useState(false);
+  const divisors = Array.from({ length: n }, (_, i) => i + 1).filter((c) => n % c === 0);
+  const rows = n / cols;
+  const composite = { cols, rows, gaps: false, parts: order };
+  const move = (i, d) => {
+    const j = i + d;
+    if (j < 0 || j >= order.length) return;
+    const next = [...order];
+    [next[i], next[j]] = [next[j], next[i]];
+    setOrder(next);
+  };
+  return (
+    <Modal open onClose={onClose} width={720} icon="wall" title="Juntar em arte de várias TVs"
+      subtitle={`${n} imagens viram uma arte só: cada uma é um pedaço (P1, P2…) e vai para uma TV do video wall.`}
+      footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={async () => { setBusy(true); try { await onSave({ name: name.trim().slice(0, 80), cols, rows, parts: order }); } finally { setBusy(false); } }}>Criar arte</Button></>}>
+      <div className="vx-form">
+        <Input label="Nome da arte" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        <Select label="Como as TVs ficam" value={String(cols)} onChange={(e) => setCols(Number(e.target.value))}
+          options={divisors.map((c) => ({ value: String(c), label: `${c} lado a lado × ${n / c} ${n / c === 1 ? 'linha' : 'linhas'}` }))} />
+        <CompositePreview media={mediaById.get(order[0])} composite={composite} mediaById={mediaById} />
+        <div className="vx-field">
+          <span className="vx-label">Ordem dos pedaços (pelo número no nome do arquivo)</span>
+          <ol className="vx-compose-list">
+            {order.map((id, i) => (
+              <li key={id}>
+                <b>P{i + 1}</b><span>{mediaById.get(id)?.name}</span>
+                <IconButton icon="arrowUp" label="Subir" variant="ghost" onClick={() => move(i, -1)} />
+                <IconButton icon="arrowDown" label="Descer" variant="ghost" onClick={() => move(i, 1)} />
+              </li>
+            ))}
+          </ol>
+        </div>
+        <p className="vx-help">Os arquivos continuam na biblioteca; a arte nova só aponta para eles. Não exclua os arquivos enquanto a arte estiver em uso.</p>
+      </div>
+    </Modal>
   );
 }
