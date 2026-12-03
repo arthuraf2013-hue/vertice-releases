@@ -92,6 +92,7 @@ const P = {
   dumbbell: <><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12" /></>,
   clipboard: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3" /></>,
   code: <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />,
+  music: <><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></>,
   radio: <><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M7 8l10-5" /><circle cx="15.5" cy="14" r="2.5" /><path d="M6 12h4M6 15h4" /></>,
   tv: <><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M8 21h8M8 2l4 4 4-4" /></>,
   cart: <><path d="M3 4h2l2.4 11h11l2-8H6.3" /><circle cx="9" cy="19" r="1.5" /><circle cx="17" cy="19" r="1.5" /></>,

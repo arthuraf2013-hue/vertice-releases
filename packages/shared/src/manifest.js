@@ -6,6 +6,7 @@ import { layoutForScreen, normalizeLayout, hoursFor, normalizeAlert } from './si
 import { overlaysForScreen } from './overlay.js';
 import { tasksForScreen, normalizeStayFront } from './launcher.js';
 import { audioKind } from './more.js';
+import { linkSyncPlan, linkedFollowers } from './clone.js';
 
 /**
  * O MANIFESTO é o que deixa o player leve: em vez de a TV ouvir telas, grades,
@@ -117,7 +118,7 @@ function expandApp(playlist, it, idx, m, priceById, mediaById) {
   if (!app) return null;
   // Peça do Estúdio com foto: a foto é baixada junto (funciona offline).
   let extraAssets = null;
-  if (['studio', 'tribute', 'fitness', 'radio', 'safety', 'highlight'].includes(app.kind) && app.config.imageMediaId) {
+  if (['studio', 'tribute', 'fitness', 'radio', 'safety', 'highlight', 'spotify'].includes(app.kind) && app.config.imageMediaId) {
     const img = mediaById?.get(app.config.imageMediaId);
     if (img?.url && img.type === 'image') {
       app.image = { mediaId: img.id, url: img.url };
@@ -251,16 +252,38 @@ function guessExt(m) {
  * @param {object[]} p.media  mídias da empresa
  * @param {object} [p.company]
  */
+/**
+ * Segmentação da mídia: `onlyAt` diz em quais telas ela pode passar ({ unitIds, groupIds, screenIds }).
+ * Sem `onlyAt` (ou vazio), passa em toda tela que o bloco alcança. Assim um bloco só serve a rede
+ * toda e cada mídia diz onde entra.
+ */
+export function normalizeOnlyAt(o) {
+  if (!o || typeof o !== 'object') return null;
+  const arr = (v) => (Array.isArray(v) ? v.filter(Boolean).map(String) : []);
+  const out = { unitIds: arr(o.unitIds), groupIds: arr(o.groupIds), screenIds: arr(o.screenIds) };
+  return out.unitIds.length || out.groupIds.length || out.screenIds.length ? out : null;
+}
+
+export function mediaAllowedOn(media, screen) {
+  const o = normalizeOnlyAt(media?.onlyAt);
+  if (!o || !screen) return true;
+  return o.screenIds.includes(screen.id)
+    || (!!screen.unitId && o.unitIds.includes(screen.unitId))
+    || (screen.groupIds || []).some((g) => o.groupIds.includes(g));
+}
+
 export function buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks }) {
   const mediaById = new Map((media || []).map((m) => [m.id, m]));
   const priceById = new Map((priceLists || []).map((l) => [l.id, l]));
   const playlistById = new Map((playlists || []).map((p) => [p.id, p]));
   const applicable = schedulesForScreen(screen, schedules);
+  // Só as mídias que podem passar nesta tela (segmentação por mídia).
+  const expand = (pl) => expandPlaylist(pl, mediaById, priceById).filter((it) => mediaAllowedOn(mediaById.get(it.mediaId), screen));
 
   const slots = [];
   for (const s of applicable) {
     for (const [i, slot] of (s.slots || []).entries()) {
-      const items = expandPlaylist(playlistById.get(slot.playlistId), mediaById, priceById);
+      const items = expand(playlistById.get(slot.playlistId));
       if (!items.length) continue;
       slots.push({
         id: `${s.id}:${i}`,
@@ -277,7 +300,7 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
 
   const fallbackSchedule = applicable.find((s) => s.fallbackPlaylistId && playlistById.get(s.fallbackPlaylistId));
   let fallback = fallbackSchedule
-    ? expandPlaylist(playlistById.get(fallbackSchedule.fallbackPlaylistId), mediaById, priceById)
+    ? expand(playlistById.get(fallbackSchedule.fallbackPlaylistId))
     : [];
 
   // Video wall: a tela mostra só a playlist do wall (a programação dela fica parada enquanto estiver no wall).
@@ -313,14 +336,14 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     const nl = normalizeLayout(lay);
     const zones = {};
     for (const [z, cfg] of Object.entries(nl.zones)) {
-      zones[z] = expandPlaylist(playlistById.get(cfg.playlistId), mediaById, priceById).map(applyOverride);
+      zones[z] = expand(playlistById.get(cfg.playlistId)).map(applyOverride);
     }
     let bar = null;
     if (nl.bar.enabled) {
       const logo = mediaById.get(nl.bar.logoMediaId);
       bar = { ...nl.bar, logo: logo?.url && logo.type === 'image' ? { mediaId: logo.id, url: logo.url, ext: logo.ext || guessExt(logo), sizeBytes: logo.sizeBytes || 0 } : null };
     }
-    if (nl.template !== 'full' || bar) layout = { id: lay.id, name: nl.name, template: nl.template, sideWidth: nl.sideWidth, zones, bar };
+    if (nl.template !== 'full' || bar) layout = { id: lay.id, name: nl.name, template: nl.template, sideWidth: nl.sideWidth, zones, bar, ...(nl.border.enabled && nl.template !== 'full' ? { border: nl.border } : {}) };
   }
   const zoneItems = layout ? Object.values(layout.zones).flat() : [];
 
@@ -368,6 +391,9 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     layout,
     // Expediente e volume por horário (null = sempre ligada, volume normal).
     hours: hours.enabled || hours.volumes.length || hours.volume !== 100 ? hours : null,
+    // Mídia fixada que não está na programação desta tela (ex.: quiz ao vivo colocado na TV agora).
+    pinItem: screen.pin?.mediaId && Number(screen.pin.until) > 0 && mediaById.has(screen.pin.mediaId)
+      ? expandPlaylist({ id: 'pin', items: [{ mediaId: screen.pin.mediaId }] }, mediaById, priceById)[0] || null : null,
     // Alerta urgente: só se for para esta tela (a TV confere o prazo).
     alert: alert && (!alert.screenIds || alert.screenIds.includes(screen.id)) ? alert : null,
     ambient,
@@ -468,6 +494,23 @@ export async function rebuildManifestsWith(store, cid, { screenIds = null, now =
     store.getCol(`${base}/deviceTasks`),
   ]);
   if (licenseBlocked(company)) return 0;
+  // Telas vinculadas: antes de compilar, ficam iguais à tela modelo (grava só o que mudou).
+  if (screens.some((s) => s.linkedTo)) {
+    const all = await store.getCol(`${base}/schedules`);
+    const sync = linkSyncPlan({ screens, lists: { schedules: all, layouts, overlays, deviceTasks: tasks }, media, base });
+    if (sync.ops.length) {
+      for (let i = 0; i < sync.ops.length; i += 400) await store.batch(sync.ops.slice(i, i + 400));
+      const patch = (list, col) => list.forEach((it) => { const o = sync.ops.find((x) => x.path === `${base}/${col}/${it.id}`); if (o) Object.assign(it, o.data); });
+      patch(screens, 'screens'); patch(schedules, 'schedules'); patch(layouts, 'layouts'); patch(overlays, 'overlays'); patch(tasks, 'deviceTasks'); patch(media, 'media');
+      // Grade em que só a vinculada entrou agora (estava fora da lista de publicadas desta leitura).
+      for (const o of sync.ops) {
+        const id = o.path.startsWith(`${base}/schedules/`) ? o.path.split('/').pop() : null;
+        const g = id && all.find((x) => x.id === id);
+        if (g && g.status === 'published' && !schedules.some((x) => x.id === id)) schedules.push({ ...g, ...o.data });
+      }
+    }
+    if (screenIds) screenIds = [...new Set([...screenIds, ...sync.changed, ...screenIds.flatMap((id) => linkedFollowers(id, screens).map((f) => f.id))])];
+  }
   const targets = screenIds ? screens.filter((s) => screenIds.includes(s.id)) : screens;
   const ops = targets.map((screen) => ({
     op: 'set',

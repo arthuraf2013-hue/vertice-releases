@@ -402,6 +402,60 @@ service cloud.firestore {
           allow delete: if hasRole(cid, 'editor');
         }
       }
+      // Quiz ao vivo: o público lê a partida (sem gabarito), entra com um nome e responde uma vez por
+      // pergunta, só enquanto o tempo corre (hora do servidor). Quem apresenta (qualquer membro)
+      // muda só o estado e grava os pontos; o gabarito fica em liveQuizKeys, só para a equipe.
+      match /liveQuizzes/{qid} {
+        function lq() { return get(/databases/$(database)/documents/companies/$(cid)/liveQuizzes/$(qid)).data; }
+        allow get: if true;
+        allow list: if isMember(cid);
+        allow create, update: if hasRole(cid, 'editor')
+          && request.resource.data.keys().hasOnly(['title', 'questions', 'timeSec', 'open', 'state', 'companyName', 'theme', 'cover', 'updatedAt'])
+          && request.resource.data.questions is list && request.resource.data.questions.size() >= 1 && request.resource.data.questions.size() <= 30
+          && request.resource.data.timeSec is int && request.resource.data.timeSec >= 5 && request.resource.data.timeSec <= 60;
+        allow update: if isMember(cid) && changesOnly(['state', 'open', 'updatedAt']);
+        allow delete: if hasRole(cid, 'editor');
+
+        match /players/{pid} {
+          allow read: if isMember(cid) || isAnyScreen(cid);
+          allow create: if signedIn()
+            && pid == string(lq().state.round) + '_' + uid()
+            && request.resource.data.keys().hasOnly(['name', 'round', 'at'])
+            && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 20
+            && request.resource.data.round == lq().state.round
+            && request.resource.data.at == request.time
+            && lq().get('open', false) == true
+            && licensed(cid);
+          allow update: if false;
+          allow delete: if hasRole(cid, 'editor');
+        }
+        match /answers/{aid} {
+          allow read: if isMember(cid) || isAnyScreen(cid);
+          allow create: if signedIn()
+            && lq().state.phase == 'question'
+            && request.resource.data.keys().hasOnly(['option', 'q', 'round', 'at'])
+            && request.resource.data.round == lq().state.round
+            && request.resource.data.q == lq().state.q
+            && aid == string(lq().state.round) + '_' + string(lq().state.q) + '_' + uid()
+            && request.resource.data.option is int && request.resource.data.option >= 0
+            && request.resource.data.option < lq().questions[lq().state.q].options.size()
+            && request.resource.data.at == request.time
+            && request.time <= lq().state.startedAt + duration.value(lq().state.sec + 1, 's')
+            && exists(/databases/$(database)/documents/companies/$(cid)/liveQuizzes/$(qid)/players/$(string(lq().state.round) + '_' + uid()));
+          allow update: if false;
+          allow delete: if hasRole(cid, 'editor');
+        }
+        match /scores/{pid} {
+          allow get: if true;
+          allow list: if isMember(cid);
+          allow write: if isMember(cid);
+        }
+      }
+      match /liveQuizKeys/{qid} {
+        allow read: if isMember(cid);
+        allow write: if hasRole(cid, 'editor');
+      }
+
       // Pesquisa de satisfação: questionário público; uma resposta por aparelho e por rodada.
       match /surveys/{sid} {
         allow get: if true;
@@ -579,7 +633,7 @@ service cloud.firestore {
         allow list: if isMember(cid);
         allow create, update: if hasRole(cid, 'editor')
           && request.resource.data.keys().hasOnly(['title', 'question', 'open', 'autoApprove', 'companyName', 'theme', 'kind', 'updatedAt'])
-          && request.resource.data.get('kind', 'comments') in ['comments', 'photos']
+          && request.resource.data.get('kind', 'comments') in ['comments', 'photos', 'songs']
           && request.resource.data.title is string && request.resource.data.title.size() <= 60
           && request.resource.data.question is string && request.resource.data.question.size() <= 140
           && request.resource.data.open is bool;

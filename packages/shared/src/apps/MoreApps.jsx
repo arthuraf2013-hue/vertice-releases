@@ -5,7 +5,7 @@ import {
   roomStatus, TRIBUTE_TEMPLATES, powerBiUrl, powerBiPages, htmlDocument, audioKind,
   SAFETY_TEMPLATES, safetyDays, safetyRecord, safetyDigits, HIGHLIGHT_TEMPLATES, highlightPeriod,
 } from '../more.js';
-import { youtubeEmbedUrl } from '../apps.js';
+import { youtubeEmbedUrl, spotifyLink, spotifyTracks, SPOTIFY_TYPES } from '../apps.js';
 import { HLS_CDN } from '../extras.js';
 import { useNow, Waiting } from './DataApps.jsx';
 
@@ -454,6 +454,89 @@ function RadioIcon() {
   return (
     <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
       <rect x="3" y="8" width="18" height="12" rx="2" /><path d="M7 8l10-5" /><circle cx="15.5" cy="14" r="3" /><path d="M6 12h4M6 15h4" />
+    </svg>
+  );
+}
+
+/* ---------------- Tocando agora (Soundtrack) ---------------- */
+
+/** A música do ambiente: capa, nome e artista; com o QR do Pedido de música, se escolhido. */
+export function NowPlayingView({ c, d, status, portrait }) {
+  const now = d?.now || null;
+  return (
+    <div className={`vxa-sp vxa-np ${portrait ? 'col' : ''}`}>
+      <div className="vxa-sp-art">
+        <div className={`vxa-sp-disc ${now ? '' : 'is-still'}`} aria-hidden><i /></div>
+        <div className="vxa-sp-cover">{now?.image ? <img src={now.image} alt="" /> : <div className="vxa-sp-cover-empty"><NoteIcon /></div>}</div>
+      </div>
+      <div className="vxa-sp-text">
+        <div className="vxa-over">{(c.title || 'Tocando agora').toUpperCase()}</div>
+        {now ? (
+          <>
+            <div className="vxa-sp-headline">{now.title}</div>
+            {now.artist && <div className="vxa-sp-title">{now.artist}</div>}
+            <div className={`vxa-eq is-on`} aria-hidden>{Array.from({ length: 9 }, (_, k) => <i key={k} style={{ animationDelay: `${(k * 137) % 700}ms` }} />)}</div>
+          </>
+        ) : (
+          <div className="vxa-sp-title vxa-muted">{status === 'error' ? 'Sem conexão com a música agora.' : status === 'loading' ? 'Carregando…' : 'A música está pausada.'}</div>
+        )}
+        {c.requestLink && (
+          <div className="vxa-sp-qr">
+            <Qr text={c.requestLink} size={portrait ? 240 : 230} />
+            <span>Quer ouvir outra? Aponte a câmera e peça a sua</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Playlist do Spotify ---------------- */
+
+/**
+ * A playlist da casa na tela, sem tocar: o Spotify é só para uso pessoal e não pode tocar em
+ * estabelecimento comercial. A TV mostra capa, nome, faixas em destaque e o QR que abre a playlist
+ * no celular do cliente. A capa vem do Spotify (oEmbed, guardada na configuração) ou de uma foto da
+ * biblioteca; sem internet, aparece o disco desenhado.
+ */
+export function SpotifyView({ c, image, portrait }) {
+  const link = spotifyLink(c.url);
+  const tracks = spotifyTracks(c.tracks);
+  const [broken, setBroken] = useState(false);
+  const cover = image || (!broken && c.cover) || null;
+  const kind = SPOTIFY_TYPES[link?.type] || 'Playlist';
+  return (
+    <div className={`vxa-sp ${portrait ? 'col' : ''} ${tracks.length ? 'has-tracks' : ''}`}>
+      <div className="vxa-sp-art">
+        <div className="vxa-sp-disc" aria-hidden><i /></div>
+        <div className="vxa-sp-cover">
+          {cover ? <img src={cover} alt="" onError={() => setBroken(true)} /> : <div className="vxa-sp-cover-empty"><NoteIcon /></div>}
+        </div>
+      </div>
+      <div className="vxa-sp-text">
+        <div className="vxa-over">{kind.toUpperCase()} NO SPOTIFY</div>
+        {c.headline && <div className="vxa-sp-headline">{c.headline}</div>}
+        {c.title && <div className="vxa-sp-title">{c.title}</div>}
+        {tracks.length > 0 && (
+          <ol className="vxa-sp-tracks">
+            {tracks.map((t, i) => <li key={i}><b>{String(i + 1).padStart(2, '0')}</b><span>{t}</span></li>)}
+          </ol>
+        )}
+        {c.showQr !== false && link && (
+          <div className="vxa-sp-qr">
+            <Qr text={link.url} size={portrait ? 240 : 250} />
+            <span>{c.subtitle || 'Aponte a câmera e siga no Spotify'}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
+      <path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" />
     </svg>
   );
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { blocksForScreens, applyMediaBlocks, mediaScreens, chosenScreens } from '@vertice/shared';
+import { blocksForScreens, applyMediaBlocks, mediaScreens, chosenScreens, onlyAtFromTarget, targetFromOnlyAt, quickPathOps, QUICK_GRADE_NAME } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -11,8 +11,9 @@ import { useTour } from '../ui/Tour.jsx';
 
 /**
  * "Onde passa": o caminho da mídia até a TV numa tela só. Escolha as telas (direto, por grupo ou
- * por unidade; o grupo é opcional) e marque em quais blocos a mídia entra. Mostra quais blocos
- * chegam nessas telas pelas grades publicadas e avisa quando falta grade ou bloco.
+ * por unidade; o grupo é opcional) e marque em quais blocos a mídia entra. A escolha das telas vira a
+ * segmentação da mídia (onlyAt): mesmo que o bloco vá para outras telas, ela só passa nas marcadas.
+ * Telas sem grade ganham o atalho "Passar o dia todo" (bloco Principal + Grade principal).
  */
 export function MediaWhere({ mediaIds, onClose, title }) {
   const { base, companyId } = useSession();
@@ -23,7 +24,8 @@ export function MediaWhere({ mediaIds, onClose, title }) {
   const units = useCol(`${base}/units`);
   const schedules = useCol(`${base}/schedules`);
   const playlists = useCol(`${base}/playlists`);
-  const ready = screens && groups && units && schedules && playlists;
+  const media = useCol(`${base}/media`);
+  const ready = screens && groups && units && schedules && playlists && media;
 
   // Começa nas telas onde a mídia já passa; mídia nova começa em todas (se houver uma tela só) ou vazia.
   const [target, setTarget] = useState(null);
@@ -33,7 +35,9 @@ export function MediaWhere({ mediaIds, onClose, title }) {
 
   const t = useMemo(() => {
     if (target || !ready) return target;
-    const where = mediaScreens(mediaIds[0], { screens, schedules, playlists });
+    const saved = targetFromOnlyAt(media.find((m) => m.id === mediaIds[0])?.onlyAt);
+    if (saved) return saved;
+    const where = mediaScreens(mediaIds[0], { screens, schedules, playlists, media });
     return where.length ? { allScreens: where.length === screens.length, screenIds: where.map((s) => s.id), groupIds: [], unitIds: [] }
       : { allScreens: screens.length <= 1, screenIds: [], groupIds: [], unitIds: [] };
   }, [target, ready]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,18 +54,45 @@ export function MediaWhere({ mediaIds, onClose, title }) {
   const reached = chosen.filter((sc) => info.blocks.some((b) => on.has(b.id) && blocksForScreens({ screenIds: [sc.id] }, { screens, schedules, playlists }).blocks.some((x) => x.id === b.id)));
   const total = chosen.length;
 
+  // Segmentação: grava onde cada mídia pode passar (só o que mudou).
+  const onlyAt = onlyAtFromTarget(t);
+  // Só quando a escolha de telas foi mexida: abrir e salvar não segmenta a mídia sem querer.
+  const segOps = () => (target === null ? [] : mediaIds.flatMap((id) => {
+    const m = media.find((x) => x.id === id);
+    if (!m || JSON.stringify(m.onlyAt || null) === JSON.stringify(onlyAt)) return [];
+    return [{ op: 'update', path: `${base}/media/${id}`, data: { onlyAt } }];
+  }));
+
+  /** Atalho: as telas sem grade passam a tocar estas mídias o dia todo. */
+  const quick = async () => {
+    setBusy(true);
+    try {
+      const r = quickPathOps({ mediaIds, screenIds: info.noGrade.map((s) => s.id), playlists, schedules, base, newId: api.newId, NOW: api.NOW });
+      await api.batch([...r.ops, ...segOps()]);
+      await rebuildManifests(companyId);
+      const n = info.noGrade.length;
+      toast(`Pronto: ${n === 1 ? 'a tela passa' : `as ${n} telas passam`} ${mediaIds.length === 1 ? 'a mídia' : 'as mídias'} o dia todo (bloco Principal, ${QUICK_GRADE_NAME}). As TVs recebem em segundos.`);
+      onClose();
+    } catch (e) {
+      toast(e.message || 'Não deu para salvar agora.', 'offline');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const save = async () => {
     setBusy(true);
     try {
       const changes = applyMediaBlocks(mediaIds, [...on], playlists);
-      if (changes.length) {
-        await api.batch(changes.map((c) => ({ op: 'update', path: `${base}/playlists/${c.id}`, data: { items: c.items, updatedAt: api.NOW } })));
+      const seg = segOps();
+      if (changes.length || seg.length) {
+        await api.batch([...changes.map((c) => ({ op: 'update', path: `${base}/playlists/${c.id}`, data: { items: c.items, updatedAt: api.NOW } })), ...seg]);
         await rebuildManifests(companyId);
       }
       const n = mediaIds.length;
       toast(reached.length
         ? `${n === 1 ? 'A mídia passa' : `As ${n} mídias passam`} em ${reached.length} ${reached.length === 1 ? 'tela' : 'telas'}. As TVs recebem em segundos.`
-        : changes.length ? 'Blocos salvos. Ainda não passa em nenhuma tela: falta grade publicada.' : 'Nada mudou.');
+        : changes.length || seg.length ? 'Salvo. Ainda não passa em nenhuma tela: falta grade publicada.' : 'Nada mudou.');
       onClose();
     } catch (e) {
       toast(e.message || 'Não deu para salvar agora.', 'offline');
@@ -82,8 +113,9 @@ export function MediaWhere({ mediaIds, onClose, title }) {
       subtitle={mediaIds.length === 1 ? 'Escolha as telas e o bloco: é o caminho da mídia até a TV.' : `${mediaIds.length} mídias: escolha as telas e os blocos.`}
       footer={(
         <>
-          <p className={`vx-where-sum ${on.size ? '' : 'is-warn'}`}>
+          <p className={`vx-where-sum ${on.size && (!total || reached.length) ? '' : 'is-warn'}`}>
             {on.size === 0 ? <><Icon name="alert" />Sem bloco marcado, a mídia não passa em nenhuma tela.</>
+              : total && !reached.length ? <><Icon name="alert" />Ainda não passa em nenhuma das {total} {total === 1 ? 'tela escolhida' : 'telas escolhidas'}.</>
               : total ? <><Icon name="check" />Vai passar em {reached.length} de {total} {total === 1 ? 'tela escolhida' : 'telas escolhidas'}.</> : 'Escolha as telas.'}
           </p>
           <Button onClick={onClose}>Cancelar</Button>
@@ -92,7 +124,7 @@ export function MediaWhere({ mediaIds, onClose, title }) {
       )}>
       <section className="vx-where-sec">
         <h3><span>1</span>Em quais telas</h3>
-        <p className="vx-help">Marque as telas direto ou use um grupo para replicar em várias de uma vez. O grupo é opcional.</p>
+        <p className="vx-help">Marque as telas direto, por unidade ou por grupo. A mídia só passa nas telas marcadas, mesmo que o bloco vá para outras. Tela nova na unidade ou no grupo marcado já entra.</p>
         <Targets value={t} onChange={setTarget} units={units} groups={groups} screens={screens} />
       </section>
       <section className="vx-where-sec">
@@ -110,8 +142,11 @@ export function MediaWhere({ mediaIds, onClose, title }) {
             {info.noGrade.length > 0 && (
               <div className="vx-where-warn">
                 <Icon name="alert" />
-                <span>{info.noGrade.length === total ? 'Nenhuma dessas telas tem grade publicada' : `${info.noGrade.map((s) => s.name).join(', ')} ${info.noGrade.length === 1 ? 'não tem' : 'não têm'} grade publicada`}: a mídia só passa depois de uma grade ligar um bloco a ela.</span>
-                <Button size="sm" icon="eye" onClick={() => { onClose(); tour.start('grades', { has: { schedules: schedules.length } }); }}>Me mostre como</Button>
+                <span>{info.noGrade.length === total ? 'Nenhuma dessas telas tem grade publicada' : `${info.noGrade.map((s) => s.name).join(', ')} ${info.noGrade.length === 1 ? 'não tem' : 'não têm'} grade publicada`}. O jeito mais rápido: passar o dia todo, sem montar grade.</span>
+                <div className="vx-where-warn-actions">
+                  <Button size="sm" variant="primary" icon="play" loading={busy} onClick={quick}>Passar o dia todo {info.noGrade.length === 1 ? 'nesta tela' : `nessas ${info.noGrade.length} telas`}</Button>
+                  <Button size="sm" variant="ghost" icon="eye" onClick={() => { onClose(); tour.start('grades', { has: { schedules: schedules.length } }); }}>Montar grade</Button>
+                </div>
               </div>
             )}
           </>

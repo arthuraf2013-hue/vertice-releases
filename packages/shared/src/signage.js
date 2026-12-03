@@ -21,6 +21,26 @@ export const LAYOUT_TEMPLATES = {
   lshape: { label: 'Em L', desc: 'Principal grande, coluna à direita e faixa embaixo.', zones: ['side', 'foot'] },
 };
 
+/**
+ * Borda de separação entre as zonas (opcional). Medidas no quadro de 1920 px; a TV escala.
+ * `outer` põe a mesma borda em volta da tela toda (moldura).
+ */
+export const BORDER_WIDTHS = [2, 4, 8, 12, 20];
+export const BORDER_RADII = [0, 12, 24, 40];
+export const BORDER_DEFAULTS = { enabled: false, width: 8, color: '#FFFFFF', radius: 0, outer: false };
+
+export function normalizeBorder(b) {
+  const x = { ...BORDER_DEFAULTS, ...(b || {}) };
+  const near = (list, v) => list.reduce((p, n) => (Math.abs(n - v) < Math.abs(p - v) ? n : p), list[0]);
+  return {
+    enabled: !!x.enabled,
+    width: near(BORDER_WIDTHS, Number(x.width) || BORDER_DEFAULTS.width),
+    color: /^#[0-9a-f]{6}$/i.test(String(x.color || '')) ? String(x.color).toUpperCase() : BORDER_DEFAULTS.color,
+    radius: near(BORDER_RADII, Number(x.radius) || 0),
+    outer: !!x.outer,
+  };
+}
+
 export const ZONE_LABEL = { side: 'Coluna lateral', second: 'Segunda metade', foot: 'Faixa de baixo' };
 
 export const BAR_THEMES = {
@@ -58,6 +78,7 @@ export function normalizeLayout(l) {
     zones,
     sideWidth: Math.min(40, Math.max(20, Number(l.sideWidth) || 30)),
     bar: normalizeBar(l.bar),
+    border: normalizeBorder(l.border),
     screenIds: l.screenIds || [],
     groupIds: l.groupIds || [],
     active: l.active !== false,

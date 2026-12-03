@@ -4,7 +4,7 @@
  * No Vértice a mídia passa numa TV quando está num BLOCO (playlist) que uma GRADE PUBLICADA usa,
  * e a grade vale para a tela (direto pela tela ou por um grupo de telas; o grupo é opcional).
  */
-import { schedulesForScreen } from './manifest.js';
+import { schedulesForScreen, mediaAllowedOn, normalizeOnlyAt } from './manifest.js';
 import { companyProfile } from './perfil.js';
 
 /** Blocos usados por uma grade (faixas + bloco reserva). */
@@ -50,11 +50,69 @@ export function blocksForScreens(target, { screens = [], schedules = [], playlis
   return { screens: list, blocks, noGrade, otherBlocks };
 }
 
-/** Telas onde uma mídia passa hoje (bloco numa grade publicada que vale para a tela). */
-export function mediaScreens(mediaId, { screens = [], schedules = [], playlists = [] } = {}) {
+/**
+ * Telas onde uma mídia passa hoje (bloco numa grade publicada que vale para a tela, e a tela dentro
+ * da segmentação da mídia). Passe `media` (a lista) para respeitar a segmentação.
+ */
+export function mediaScreens(mediaId, { screens = [], schedules = [], playlists = [], media = null } = {}) {
   const inBlocks = new Set(playlists.filter((p) => (p.items || []).some((i) => i.mediaId === mediaId)).map((p) => p.id));
   if (!inBlocks.size) return [];
-  return screens.filter((sc) => schedulesForScreen(sc, schedules).some((g) => scheduleBlocks(g).some((pid) => inBlocks.has(pid))));
+  const m = media ? media.find((x) => x.id === mediaId) : null;
+  return screens.filter((sc) => mediaAllowedOn(m, sc) && schedulesForScreen(sc, schedules).some((g) => scheduleBlocks(g).some((pid) => inBlocks.has(pid))));
+}
+
+/** Segmentação a gravar na mídia a partir do alvo escolhido (todas as telas = sem segmentação). */
+export function onlyAtFromTarget(target = {}) {
+  if (!target || target.allScreens) return null;
+  return normalizeOnlyAt({ unitIds: target.unitIds, groupIds: target.groupIds, screenIds: target.screenIds });
+}
+
+/** Alvo inicial do "Onde passa" a partir da segmentação gravada. */
+export function targetFromOnlyAt(onlyAt) {
+  const o = normalizeOnlyAt(onlyAt);
+  return o ? { allScreens: false, ...o } : null;
+}
+
+/* ---------------- Atalho: passar o dia todo ---------------- */
+
+export const QUICK_BLOCK_NAME = 'Principal';
+export const QUICK_GRADE_NAME = 'Grade principal';
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+
+/**
+ * Para telas sem grade: põe as mídias num bloco "Principal" (cria se não houver) e liga esse bloco
+ * às telas o dia todo, numa grade publicada "Grade principal" (reaproveitada se já existir). É o
+ * caminho curto: mídia → tela, sem montar grade.
+ * @returns {{ ops: object[], blockId: string, gradeId: string, createdBlock: boolean, createdGrade: boolean }}
+ */
+export function quickPathOps({ mediaIds = [], screenIds = [], playlists = [], schedules = [], base, newId, NOW }) {
+  const low = (x) => String(x || '').trim().toLowerCase();
+  const ops = [];
+  let block = playlists.find((p) => low(p.name) === low(QUICK_BLOCK_NAME));
+  const createdBlock = !block;
+  const blockId = block ? block.id : newId(`${base}/playlists`);
+  const items = block ? [...(block.items || [])] : [];
+  for (const mid of mediaIds) if (!items.some((i) => i.mediaId === mid)) items.push({ mediaId: mid, durationSec: null, validFrom: null, validTo: null });
+  if (createdBlock) ops.push({ op: 'set', path: `${base}/playlists/${blockId}`, data: { name: QUICK_BLOCK_NAME, items, createdAt: NOW, updatedAt: NOW } });
+  else if (items.length !== (block.items || []).length) ops.push({ op: 'update', path: `${base}/playlists/${blockId}`, data: { items, updatedAt: NOW } });
+
+  const grade = schedules.find((s) => low(s.name) === low(QUICK_GRADE_NAME) && s.status === 'published');
+  const createdGrade = !grade;
+  const gradeId = grade ? grade.id : newId(`${base}/schedules`);
+  if (createdGrade) {
+    ops.push({ op: 'set', path: `${base}/schedules/${gradeId}`, data: {
+      name: QUICK_GRADE_NAME, status: 'published', priority: 0,
+      slots: [{ days: ALL_DAYS, start: '00:00', end: '24:00', playlistId: blockId }],
+      fallbackPlaylistId: blockId, screenIds: [...new Set(screenIds)], groupIds: [],
+      createdAt: NOW, updatedAt: NOW, publishedAt: NOW,
+    } });
+  } else {
+    const ids = [...new Set([...(grade.screenIds || []), ...screenIds])];
+    const slots = (grade.slots || []).some((x) => x.playlistId === blockId) || grade.fallbackPlaylistId === blockId
+      ? grade.slots || [] : [...(grade.slots || []), { days: ALL_DAYS, start: '00:00', end: '24:00', playlistId: blockId }];
+    ops.push({ op: 'update', path: `${base}/schedules/${gradeId}`, data: { screenIds: ids, slots, ...(grade.fallbackPlaylistId ? {} : { fallbackPlaylistId: blockId }), updatedAt: NOW } });
+  }
+  return { ops, blockId, gradeId, createdBlock, createdGrade };
 }
 
 /**
@@ -95,7 +153,7 @@ export function activationPlan({ company = {}, screens = [], media = [], playlis
   const online = screens.filter((s) => now - ms(s.lastSeen) < DAY);
   const blocksWithMedia = playlists.filter((p) => (p.items || []).length);
   const content = media.filter((m) => !m.trashed);
-  const orphan = content.filter((m) => !mediaScreens(m.id, { screens, schedules, playlists }).length);
+  const orphan = content.filter((m) => !mediaScreens(m.id, { screens, schedules, playlists, media }).length);
   const alerts = company.alerts || {};
   const hasAlert = alerts.enabled !== false && !!((alerts.emails || []).length || (alerts.whatsapps || []).length);
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;

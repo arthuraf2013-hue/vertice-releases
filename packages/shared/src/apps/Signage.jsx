@@ -60,12 +60,19 @@ export function LayoutGrid({ layout, main, zone, logoSrc, now }) {
   else if (t === 'lshape') style = { gridTemplateColumns: `1fr ${side}`, gridTemplateRows: '1fr 18%', gridTemplateAreas: '"main side" "foot side"' };
   else style = { gridTemplateColumns: '1fr', gridTemplateRows: '1fr', gridTemplateAreas: '"main"' };
   const bar = layout?.bar;
+  // Borda de separação: o espaço entre as zonas mostra a cor da borda (e a moldura, se ligada).
+  const bd = layout?.border?.enabled && t !== 'full' ? layout.border : null;
+  if (bd) {
+    const w = Math.max(1, Math.round(bd.width * s));
+    style = { ...style, gap: `${w}px`, background: bd.color, padding: bd.outer ? `${w}px` : 0 };
+  }
+  const zoneStyle = bd?.radius ? { borderRadius: `${Math.round(bd.radius * s)}px` } : null;
   return (
     <div ref={ref} className={`vxs-frame ${portrait ? 'is-portrait' : ''}`} style={{ '--s': `${s}px` }}>
       <div className="vxs-grid" style={style}>
-        <div className="vxs-zone" style={{ gridArea: 'main' }}>{main}</div>
+        <div className="vxs-zone" style={{ gridArea: 'main', ...zoneStyle }}>{main}</div>
         {Object.keys(layout?.zones || {}).map((z) => (
-          <div key={z} className={`vxs-zone vxs-zone-${z}`} style={{ gridArea: z }}>{zone(z)}</div>
+          <div key={z} className={`vxs-zone vxs-zone-${z}`} style={{ gridArea: z, ...zoneStyle }}>{zone(z)}</div>
         ))}
       </div>
       {bar && <BottomBar bar={bar} logoSrc={logoSrc} now={now} />}

@@ -695,6 +695,43 @@ test('foto no telão: só foto deste mural, enviada pelo servidor; mural de text
   await assertFails(send('v5', 'f5', { photo: `https://midias.loja.com/m/${CID}/p-mural1-abc.jpg`, text: 'oi oi' }, 'mural1')); // mural de texto
 });
 
+test('quiz ao vivo: público lê sem gabarito, entra e responde só na pergunta atual; gabarito só da equipe', async () => {
+  await seedCompany();
+  const base = `companies/${CID}/liveQuizzes/lq1`;
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, base), { title: 'Quiz', timeSec: 20, open: true, questions: [{ q: 'P?', options: ['a', 'b', 'c'] }], state: { round: 1, phase: 'question', q: 0, sec: 20, startedAt: new Date() } });
+    await setDoc(doc(db, `companies/${CID}/liveQuizKeys/lq1`), { correct: [1] });
+  });
+  await assertSucceeds(getDoc(doc(as('p1'), base)));
+  await assertFails(getDoc(doc(as('p1'), `companies/${CID}/liveQuizKeys/lq1`)));
+  await assertSucceeds(setDoc(doc(as('p1'), `${base}/players/1_p1`), { name: 'Ana', round: 1, at: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('p1'), `${base}/players/1_p2`), { name: 'Ana', round: 1, at: serverTimestamp() })); // id de outro
+  await assertSucceeds(setDoc(doc(as('p1'), `${base}/answers/1_0_p1`), { option: 2, q: 0, round: 1, at: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('p1'), `${base}/answers/1_1_p1`), { option: 0, q: 1, round: 1, at: serverTimestamp() })); // pergunta errada
+  await assertFails(setDoc(doc(as('p1'), `${base}/answers/1_0_p1`), { option: 9, q: 0, round: 1, at: serverTimestamp() })); // já respondeu / opção inválida
+  await assertFails(setDoc(doc(as('p9'), `${base}/answers/1_0_p9`), { option: 0, q: 0, round: 1, at: serverTimestamp() })); // não entrou
+  await assertSucceeds(updateDoc(doc(as('viewer'), base), { state: { round: 1, phase: 'reveal', q: 0, sec: 20, correct: 1 } }));
+  await assertFails(updateDoc(doc(as('viewer'), base), { title: 'Outro' }));
+});
+
+test('pedido de música: editor cria o mural "songs"; público pede como comentário de texto', async () => {
+  await seedCompany();
+  const board = { title: 'Peça sua música', question: 'Qual música?', open: true, autoApprove: false, companyName: 'Acme', theme: 'night', kind: 'songs' };
+  await assertSucceeds(setDoc(doc(as('editor'), `companies/${CID}/commentBoards/musica1`), board));
+  await assertFails(setDoc(doc(as('editor'), `companies/${CID}/commentBoards/musica2`), { ...board, kind: 'outro' }));
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `companies/${CID}/commentSettings/musica1`), { autoApprove: false, blockPattern: 'a^', words: [] }));
+  const send = (uid, id, text) => {
+    const db = as(uid);
+    const b = writeBatch(db);
+    b.set(doc(db, `commentLimits/${uid}`), { windowStart: serverTimestamp(), count: 1, lastAt: serverTimestamp(), lastId: id });
+    b.set(doc(db, `companies/${CID}/commentBoards/musica1/comments/${id}`), { name: 'Bia', text, status: 'pending', createdAt: serverTimestamp(), uid });
+    return b.commit();
+  };
+  await assertSucceeds(send('s1', 'p1', 'Evidências – Chitãozinho & Xororó'));
+  await assertFails(send('s2', 'p2', 'x')); // curto demais
+});
+
 test('catálogo de mídia indoor: público lê; só o admin da empresa publica', async () => {
   await seedCompany();
   await assertFails(setDoc(doc(as('editor'), `publicCatalogs/${CID}`), { enabled: true }));

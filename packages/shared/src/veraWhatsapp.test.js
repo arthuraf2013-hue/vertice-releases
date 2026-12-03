@@ -55,9 +55,16 @@ describe('mídia nas telas (o pedido "adicione essa mídia às telas X e Y")', (
     expect(one.plan).toMatchObject({ playlistId: 'p2', seconds: 12, reach: 1 });
     const dup = await planAgentAction('midia_nas_telas', { midia: 'Cardápio', telas: ['PARRILHA GRILL'], bloco: 'Almoço' }, ctx);
     expect(dup.text).toContain('já está');
+    expect(one.plan.onlyAt).toEqual({ unitIds: [], groupIds: [], screenIds: ['s3'] });
     store.db.delete(`${B}/schedules/g2`);
     const none = await planAgentAction('midia_nas_telas', { midia: 'Cardápio', telas: ['Bar'] }, ctx);
-    expect(none.text).toContain('programar_midia');
+    expect(none.ok).toBe(true);
+    expect(none.summary).toContain('o dia todo');
+    const done = await execAgentAction('midia_nas_telas', none.plan, ctx);
+    expect(done.text).toContain('bloco Principal');
+    const grade = [...store.db.entries()].find(([k, v]) => k.includes('/schedules/') && v.name === 'Grade principal');
+    expect(grade[1]).toMatchObject({ status: 'published', screenIds: ['s3'] });
+    expect(store.db.get(`${B}/media/m2`).onlyAt.screenIds).toEqual(['s1', 's2', 's3']);
     expect((await planAgentAction('midia_nas_telas', { midia: 'Cardápio' }, ctx)).text).toContain('Em quais telas');
   });
   it('é de conteúdo: editor usa, visualizador não', () => {

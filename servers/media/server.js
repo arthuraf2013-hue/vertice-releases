@@ -47,6 +47,7 @@ import os from 'node:os';
 import { createRemoteJWKSet, jwtVerify, decodeJwt } from 'jose';
 import { audienceQuery, parseAudienceOsm, audiencePrompt, normalizeAudienceAi, AUDIENCE_AI_TOOL } from '@vertice/shared/audience';
 import { llmConfig, llmChain, callLLM, llmText } from '@vertice/shared/llm';
+import { soundtrackToken, soundtrackZones, soundtrackNowPlaying, soundtrackAction } from '@vertice/shared/soundtrack';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(HERE, '.env'));
@@ -900,6 +901,93 @@ async function handleAiKey(req, res, cid) {
   send(res, 200, { ok: true, source: vetta ? 'vetta' : 'empresa', last4: key.slice(-4), model });
 }
 
+/* ---------------- Música licenciada (Soundtrack) ---------------- */
+// O token da Soundtrack fica só aqui (pasta das chaves), nunca no Firestore. O painel liga e
+// controla; a TV lê só o que está tocando.
+
+const stZones = new Map(); // cid → { until, zones }
+const stNow = new Map(); // `${cid}:${zone}` → { until, now }
+const stKey = (cid) => readKeyFile(`${cid}.soundtrack`)?.token || '';
+const stError = (e) => (e.status === 401 ? 'A Soundtrack recusou o token. Gere um novo e cole de novo.' : e.message || 'Não consegui falar com a Soundtrack.');
+
+/** Tela (aparelho) desta empresa: pode ler o que está tocando. */
+async function screenOf(req, cid) {
+  const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return false;
+  let uid;
+  try { uid = await verifyToken(m[1]); } catch { return false; }
+  const base = FS_EMU ? `http://${FS_EMU}` : 'https://firestore.googleapis.com';
+  const res = await fetch(`${base}/v1/projects/${PROJECT}/databases/(default)/documents/devices/${uid}`, { headers: { Authorization: `Bearer ${m[1]}` } });
+  if (!res.ok) return false;
+  const f = (await res.json())?.fields || {};
+  return fsValue(f.companyId) === cid && fsValue(f.kind) === 'screen';
+}
+
+async function handleSoundtrack(req, res, cid) {
+  if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
+  const allowed = req.method === 'GET' ? MEMBERS : req.method === 'POST' ? WRITERS : ADMINS;
+  const auth = await authorize(req, cid, allowed);
+  if (auth.error) return send(res, auth.status, { error: auth.status === 403 && req.method !== 'GET' ? (req.method === 'POST' ? 'Só editores controlam a música.' : 'Só administradores ligam a Soundtrack.') : auth.error });
+  const file = path.join(AI_KEYS_DIR, `${cid}.soundtrack.json`);
+  const token = stKey(cid);
+  try {
+    if (req.method === 'GET') {
+      if (!token) return send(res, 200, { connected: false, zones: [] });
+      const hit = stZones.get(cid);
+      const zones = hit && hit.until > Date.now() ? hit.zones : await soundtrackZones(token);
+      stZones.set(cid, { until: Date.now() + 5 * 60_000, zones });
+      const k = readKeyFile(`${cid}.soundtrack`);
+      return send(res, 200, { connected: true, last4: token.slice(-4), at: k?.at || null, zones });
+    }
+    if (req.method === 'DELETE') {
+      await fsp.rm(file, { force: true });
+      stZones.delete(cid);
+      log('soundtrack-desligada', cid, auth.uid);
+      return send(res, 200, { ok: true });
+    }
+    const input = await readJson(req, 4000).catch(() => null);
+    if (!input) return send(res, 400, { error: 'Pedido inválido.' });
+    if (req.method === 'PUT') {
+      const t = soundtrackToken(input.token);
+      if (!t) return send(res, 400, { error: 'Não reconheci esse token. Copie o token de API inteiro da Soundtrack.' });
+      const zones = await soundtrackZones(t); // testa antes de guardar
+      await fsp.mkdir(AI_KEYS_DIR, { recursive: true, mode: 0o700 });
+      await fsp.writeFile(file, JSON.stringify({ token: t, at: Date.now(), by: auth.uid }), { mode: 0o600 });
+      stZones.set(cid, { until: Date.now() + 5 * 60_000, zones });
+      log('soundtrack-ligada', cid, auth.uid, zones.length);
+      return send(res, 200, { ok: true, connected: true, last4: t.slice(-4), zones });
+    }
+    if (req.method !== 'POST') return send(res, 405, { error: 'Use GET, PUT, POST ou DELETE.' });
+    if (!token) return send(res, 409, { error: 'Ligue a Soundtrack em Empresa › Música licenciada.' });
+    const out = await soundtrackAction(token, input);
+    stNow.delete(`${cid}:${input.zone}`);
+    log('soundtrack', cid, input.action, auth.uid);
+    return send(res, 200, out);
+  } catch (e) {
+    log('soundtrack-erro', cid, e.status || 'rede');
+    return send(res, e.status === 401 ? 400 : e.status === 429 ? 429 : 502, { error: stError(e) });
+  }
+}
+
+/** O que está tocando numa zona: painel (membros) e TVs da empresa. Cache curto por zona. */
+async function handleSoundtrackNow(req, res, cid, zone) {
+  if (!ID.test(cid) || !/^[A-Za-z0-9=_-]{4,200}$/.test(zone || '')) return send(res, 400, { error: 'Pedido inválido.' });
+  const member = await authorize(req, cid, MEMBERS);
+  if (member.error && !(await screenOf(req, cid))) return send(res, member.status || 403, { error: member.error || 'Sem permissão.' });
+  const token = stKey(cid);
+  if (!token) return send(res, 200, { connected: false, now: null });
+  const key = `${cid}:${zone}`;
+  const hit = stNow.get(key);
+  if (hit && hit.until > Date.now()) return send(res, 200, { connected: true, now: hit.now });
+  try {
+    const now = await soundtrackNowPlaying(token, zone);
+    stNow.set(key, { until: Date.now() + 15_000, now });
+    return send(res, 200, { connected: true, now });
+  } catch (e) {
+    return send(res, e.status === 429 ? 429 : 502, { error: stError(e) });
+  }
+}
+
 function log(...a) {
   console.log(new Date().toISOString(), ...a);
 }
@@ -928,6 +1016,12 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/ai\/([^/]+)\/agente$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAgent(req, res, m[1]);
+
+    m = /^\/v1\/musica\/([^/]+)\/soundtrack$/.exec(pathname);
+    if (m) return await handleSoundtrack(req, res, m[1]);
+
+    m = /^\/v1\/musica\/([^/]+)\/agora$/.exec(pathname);
+    if (m && req.method === 'GET') return await handleSoundtrackNow(req, res, m[1], new URL(req.url, 'http://x').searchParams.get('zona') || '');
 
     m = /^\/q\/([^/]+)\/([^/]+)$/.exec(pathname);
     if (m && (req.method === 'GET' || req.method === 'HEAD')) return await handleQr(req, res, m[1], m[2], new URL(req.url, 'http://x').searchParams.get('t') || '');

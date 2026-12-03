@@ -1,11 +1,13 @@
 // Campos do editor dos aplicativos do catálogo ampliado (loterias, quiz, cinema, agro, aniversariante,
 // aulas, fitness, sala, pesquisa, Power BI, HTML e rádio).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSoundtrack } from '../ui/Soundtrack.jsx';
 import {
   LOTTERY_GAMES, AGRO_PRODUCTS, TRIBUTE_TEMPLATES, FITNESS_BACKS, parseQuiz, parseClasses, powerBiUrl, powerBiPages,
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
   SAFETY_TEMPLATES, HIGHLIGHT_TEMPLATES, safetyDays, safetyRecord, highlightPeriod,
   MURAL_TEMPLATES, NOTICE_CATEGORIES, MURAL_LIMITS, blankNotice, activeNotices,
+  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES, liveQuestions, bankLines, LIVEQUIZ_TIMES, LIVEQUIZ_CHOICES, quizImageKey,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { Button, Input, Select, Toggle, Segmented, PillGroup, Modal, MediaThumb } from '../ui/kit.jsx';
@@ -13,6 +15,7 @@ import { Icon } from '../ui/Icon.jsx';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
+import { uploadMedia, mediaProblem } from '../data/mediaUpload.js';
 
 const opt = (list, fmt = String) => list.map((n) => ({ value: String(n), label: fmt(n) }));
 const secs = (list) => opt(list, (n) => `${n} segundos`);
@@ -44,6 +47,61 @@ export function PhotoField({ c, set, label = 'Foto', help }) {
               ))}
             </div>
           ) : <p className="vx-muted">Nenhuma imagem em Mídias ainda. Envie uma foto por lá.</p>}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Escolher uma imagem: da biblioteca (Mídias) ou enviando do computador/celular na hora (ela entra
+ * na biblioteca também). `value` = id da mídia; `onChange(id | '')`.
+ */
+export function ImagePick({ value, onChange, label = 'Imagem', compact = false }) {
+  const { base, member, company } = useSession();
+  const images = useCol(base ? `${base}/media` : null, { where: [['type', '==', 'image']] }) || [];
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(0);
+  const [err, setErr] = useState('');
+  const img = images.find((m) => m.id === value);
+  const send = async (file) => {
+    if (!file) return;
+    const quota = Number(company?.storageQuotaMB) || 0;
+    const problem = mediaProblem(file, quota > 0 ? Math.max(0, quota * 1048576 - (Number(company.storageUsedBytes) || 0)) : null);
+    if (problem) { setErr(problem); return; }
+    if (!/^image\//.test(file.type)) { setErr('Escolha uma imagem (JPG, PNG ou WEBP).'); return; }
+    setErr(''); setBusy(0.01);
+    try {
+      const up = await uploadMedia({ base, file, actor: member?.name || '', onProgress: (p) => setBusy(Math.max(0.01, p)) });
+      onChange(up.id);
+      setPicking(false);
+    } catch (e) { setErr(e.message || 'Não deu para enviar agora.'); } finally { setBusy(0); }
+  };
+  return (
+    <div className={`vx-imgpick ${compact ? 'is-compact' : ''}`}>
+      {!compact && <span className="vx-label">{label}</span>}
+      <div className="vx-imgpick-row">
+        <span className="vx-imgpick-thumb">{img?.url ? <img src={img.thumbUrl || img.url} alt="" /> : <Icon name="image" />}</span>
+        <Button size="sm" icon="image" onClick={() => setPicking(true)}>{value ? 'Trocar' : compact ? 'Imagem' : 'Escolher imagem'}</Button>
+        {value && <Button size="sm" variant="ghost" onClick={() => onChange('')}>Tirar</Button>}
+      </div>
+      {picking && (
+        <Modal open onClose={() => setPicking(false)} width={860} icon="image" title="Escolher imagem" subtitle="Da biblioteca, ou envie uma nova (ela também fica em Mídias).">
+          <label className="vx-imgpick-up">
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => send(e.target.files?.[0])} disabled={!!busy} />
+            <Icon name="upload" />{busy ? `Enviando… ${Math.round(busy * 100)}%` : 'Enviar uma imagem do computador ou do celular'}
+          </label>
+          {err && <p className="vx-help vx-help-warn"><Icon name="alert" />{err}</p>}
+          {images.length ? (
+            <div className="vx-adv-picker">
+              {images.map((m) => (
+                <button key={m.id} type="button" className={`vx-adv-pick ${value === m.id ? 'is-on' : ''}`} onClick={() => { onChange(m.id); setPicking(false); }}>
+                  <MediaThumb media={m} />
+                  <span className="vx-ellipsis">{m.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : <p className="vx-muted">Nenhuma imagem na biblioteca ainda.</p>}
         </Modal>
       )}
     </div>
@@ -312,6 +370,12 @@ export function MoreAppFields({ kind, c, set }) {
           <label className="vx-studio-color"><input type="color" value={c.bg || '#000000'} onChange={(e) => set({ bg: e.target.value })} /><span>Cor do fundo</span></label>
         </>
       );
+    case 'spotify':
+      return <SpotifyFields c={c} set={set} />;
+    case 'nowplaying':
+      return <NowPlayingFields c={c} set={set} />;
+    case 'livequiz':
+      return <LiveQuizFields c={c} set={set} />;
     case 'radio':
       return (
         <>
@@ -329,6 +393,139 @@ export function MoreAppFields({ kind, c, set }) {
     default:
       return null;
   }
+}
+
+/**
+ * Playlist do Spotify: cola o link e o nome e a capa vêm sozinhos (oEmbed público, sem chave).
+ * Não toca: o Spotify não pode ser tocado em estabelecimento comercial.
+ */
+/**
+ * Quiz ao vivo: as perguntas (texto, IA ou banco), o tempo de cada uma e o ritmo.
+ * O gabarito sai daqui para um documento só da equipe; o celular do público nunca o lê.
+ */
+function LiveQuizFields({ c, set }) {
+  const { companyId } = useSession();
+  const qs = liveQuestions(c.list, { shuffle: c.shuffle !== false });
+  const [topic, setTopic] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const add = (lines) => set({ list: [String(c.list || '').trim(), ...lines].filter(Boolean).join('\n') });
+  const gen = async () => {
+    setBusy(true); setError('');
+    try {
+      const r = await api.aiText(companyId, { mode: 'quiz', topic, count: 10 });
+      const lines = (r.questions || []).map((q) => q.join(' | '));
+      if (!lines.length) throw new Error('A IA não trouxe perguntas. Tente outro tema.');
+      add(lines);
+    } catch (e) { setError(e.message || 'A IA não respondeu.'); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Input label="Nome do jogo" value={c.title} maxLength={40} onChange={(e) => set({ title: e.target.value })} />
+      <label className="vx-field">
+        <span className="vx-label">Perguntas ({qs.length} de 30)</span>
+        <textarea className="vx-input vx-textarea" rows={7} value={c.list} onChange={(e) => set({ list: e.target.value })} placeholder={'Pergunta? | resposta certa | errada | errada | errada\nEm que ano a loja abriu? | 1998 | 2005 | 1990 | 2010'} />
+        <span className="vx-help">Uma por linha: a pergunta, a certa e de 1 a 3 erradas, separadas por |. A certa é sempre a primeira aqui; na tela as alternativas trocam de lugar.</span>
+      </label>
+      <div className="vx-inline-search">
+        <input className="vx-input" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Tema para a IA (ex.: futebol, café, nossa loja)" aria-label="Tema das perguntas" />
+        <Button icon="sparkles" loading={busy} onClick={gen}>Criar 10 com IA</Button>
+        <Button icon="plus" onClick={() => add(bankLines(5))}>5 do banco</Button>
+      </div>
+      {error && <p className="vx-help vx-help-warn"><Icon name="alert" />{error}</p>}
+      {qs.length > 0 && (
+        <div className="vx-lq-list">
+          <span className="vx-label">Gabarito e imagens ({qs.length})</span>
+          <ol>
+            {qs.map((q, i) => {
+              const k = quizImageKey(q.q);
+              return (
+                <li key={k + i}>
+                  <span className="vx-lq-list-text"><b>{q.q}</b> <span className="vx-lq-right" style={{ '--c': LIVEQUIZ_CHOICES[q.correct].color }}>{q.options[q.correct]}</span></span>
+                  <ImagePick compact value={(c.images || {})[k] || ''} onChange={(id) => set({ images: { ...(c.images || {}), [k]: id || undefined } })} />
+                </li>
+              );
+            })}
+          </ol>
+          <span className="vx-help">A imagem aparece na TV ao lado das alternativas e no celular de quem joga. Mudou o texto da pergunta, escolha a imagem de novo.</span>
+        </div>
+      )}
+      <ImagePick label="Capa da sala de espera (opcional)" value={c.coverMediaId || ''} onChange={(id) => set({ coverMediaId: id })} />
+      <div className="vx-form-row">
+        <Select label="Tempo por pergunta" value={String(c.timeSec)} onChange={(e) => set({ timeSec: Number(e.target.value) })} options={LIVEQUIZ_TIMES.map((s) => ({ value: String(s), label: `${s} segundos` }))} />
+        <Select label="Resposta na tela" value={String(c.revealSec)} onChange={(e) => set({ revealSec: Number(e.target.value) })} options={[5, 7, 10, 15].map((s) => ({ value: String(s), label: `${s} segundos` }))} />
+      </div>
+      <Toggle label="Avançar sozinho" help="Acabou o tempo (ou todos responderam), mostra a resposta; depois passa para a próxima. Desligado, quem apresenta clica." checked={c.autoNext !== false} onChange={(v) => set({ autoNext: v })} />
+      <Toggle label="Embaralhar as alternativas" checked={c.shuffle !== false} onChange={(v) => set({ shuffle: v })} />
+      <p className="vx-help">Depois de salvar, clique em <b>Apresentar</b> na lista de aplicativos: dali você coloca o quiz na TV, vê quem entrou e comanda a partida pelo celular ou computador.</p>
+    </>
+  );
+}
+
+/** Tocando agora: a zona de som da Soundtrack e, se quiser, o QR do Pedido de música. */
+function NowPlayingFields({ c, set }) {
+  const { companyId, base } = useSession();
+  const { st } = useSoundtrack(companyId);
+  const songApps = (useCol(base ? `${base}/media` : null) || []).filter((m) => m.app?.kind === 'songs' && m.app?.config?.link);
+  useEffect(() => { if (!c.server && api.mediaServerUrl) set({ server: api.mediaServerUrl }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!st) return <p className="vx-help">Carregando a Soundtrack…</p>;
+  if (!st.connected) return <p className="vx-help vx-help-warn"><Icon name="alert" />Ligue a Soundtrack (música licenciada) em Empresa › Integrações para escolher a zona de som.</p>;
+  return (
+    <>
+      <Select label="Zona de som" value={c.zoneId} onChange={(e) => { const z = st.zones.find((x) => x.id === e.target.value); set({ zoneId: e.target.value, zoneName: z?.name || '', server: api.mediaServerUrl || c.server }); }}
+        options={[{ value: '', label: 'Escolha a zona' }, ...st.zones.map((z) => ({ value: z.id, label: `${z.name}${z.location ? ` · ${z.location}` : ''}` }))]} />
+      <Input label="Título" value={c.title} maxLength={30} onChange={(e) => set({ title: e.target.value })} />
+      <Select label="QR do Pedido de música (opcional)" value={c.requestLink} onChange={(e) => set({ requestLink: e.target.value })}
+        help={songApps.length ? 'O cliente vê a música e já pode pedir a próxima.' : 'Crie um app Pedido de música para mostrar o QR aqui.'}
+        options={[{ value: '', label: 'Sem QR' }, ...songApps.map((m) => ({ value: m.app.config.link, label: m.name }))]} />
+      <p className="vx-help">A TV pergunta ao servidor do Vértice a cada 20 segundos. O som toca no player da Soundtrack, no local.</p>
+    </>
+  );
+}
+
+function SpotifyFields({ c, set }) {
+  const [state, setState] = useState('');
+  const load = async (raw) => {
+    const link = spotifyLink(raw);
+    set({ url: raw.trim() });
+    if (!link) { setState(raw.trim() ? 'invalid' : ''); return; }
+    setState('loading');
+    try {
+      const r = await fetch(spotifyOembedUrl(link.url));
+      if (!r.ok) throw new Error(String(r.status));
+      const d = await r.json();
+      set({ url: link.url, title: String(d.title || '').slice(0, 80), cover: d.thumbnail_url || '' });
+      setState('ok');
+    } catch {
+      set({ url: link.url });
+      setState('error');
+    }
+  };
+  const link = spotifyLink(c.url);
+  return (
+    <>
+      <Input label="Link do Spotify" value={c.url} onChange={(e) => load(e.target.value)} placeholder="https://open.spotify.com/playlist/…"
+        help="No Spotify: ⋯ › Compartilhar › Copiar link. Vale playlist, álbum, artista ou podcast. O nome e a capa vêm sozinhos." />
+      {state === 'loading' && <p className="vx-help">Buscando o nome e a capa…</p>}
+      {state === 'invalid' && <p className="vx-help vx-help-warn"><Icon name="alert" />Esse não parece um link do Spotify (open.spotify.com/playlist/…).</p>}
+      {state === 'error' && <p className="vx-help vx-help-warn"><Icon name="alert" />Não consegui ler o nome e a capa agora. Escreva o nome abaixo; a capa pode ser uma foto sua.</p>}
+      {link?.short && <p className="vx-help">Link curto (spotify.link): funciona no QR, mas o nome e a capa precisam ser colocados à mão. O link completo (open.spotify.com) traz tudo sozinho.</p>}
+      <div className="vx-form-row">
+        <Input label="Chamada" value={c.headline} maxLength={40} onChange={(e) => set({ headline: e.target.value })} placeholder="A trilha sonora da casa" />
+        <Input label={`Nome ${link ? `d${link.type === 'playlist' || link.type === 'track' ? 'a' : 'o'} ${(SPOTIFY_TYPES[link.type] || 'playlist').toLowerCase()}` : 'da playlist'}`} value={c.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} />
+      </div>
+      <label className="vx-field">
+        <span className="vx-label">Faixas em destaque (opcional, uma por linha, até 5)</span>
+        <textarea className="vx-input vx-textarea" rows={4} value={c.tracks} onChange={(e) => set({ tracks: e.target.value })} placeholder={'Garota de Ipanema – Tom Jobim\nÁguas de Março – Elis Regina'} />
+      </label>
+      <div className="vx-form-row">
+        <Toggle label="Mostrar QR para seguir a playlist" checked={c.showQr !== false} onChange={(v) => set({ showQr: v })} />
+        <Input label="Texto do QR" value={c.subtitle} maxLength={60} onChange={(e) => set({ subtitle: e.target.value })} />
+      </div>
+      <PhotoField c={c} set={set} label="Capa própria (opcional)" help="Se escolher uma foto, ela entra no lugar da capa do Spotify e aparece mesmo sem internet." />
+      <p className="vx-help vx-help-warn"><Icon name="alert" />A TV mostra a playlist, mas não toca: o Spotify é só para uso pessoal e não pode ser tocado em lojas, bares e restaurantes. Para som ambiente, ligue a Soundtrack (música licenciada) em Empresa › Integrações ou use uma rádio licenciada, com o ECAD em dia.</p>
+    </>
+  );
 }
 
 function QuizFields({ c, set }) {
@@ -567,6 +764,9 @@ export function validateMoreApp(kind, c) {
   }
   if (kind === 'powerbi' && !powerBiUrl(c.url)) return 'Cole o link de "Publicar na Web" do Power BI (app.powerbi.com/view?r=…).';
   if (kind === 'html' && !String(c.code || '').trim()) return 'Cole o código.';
+  if (kind === 'livequiz' && !liveQuestions(c.list).length) return 'Escreva pelo menos uma pergunta (pergunta | certa | errada).';
+  if (kind === 'nowplaying' && !c.zoneId) return 'Escolha a zona de som da Soundtrack.';
+  if (kind === 'spotify' && !spotifyLink(c.url)) return 'Cole o link da playlist do Spotify (open.spotify.com/playlist/…).';
   if (kind === 'radio' && !audioKind(c.url)) return 'Cole o link direto do áudio da rádio (começando com https://).';
   if (kind === 'youtube') {
     if (c.source === 'playlist' && !youtubePlaylistId(c.url)) return 'Cole o link de uma playlist do YouTube (com list=…).';

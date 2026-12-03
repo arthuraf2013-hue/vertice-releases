@@ -7,9 +7,10 @@ import {
 import { local } from './platform.js';
 import { host } from './host.js';
 import { watchComments } from './comments.js';
-import { watchLive } from './live.js';
+import { fb, hasFirebase } from './firebase.js';
+import { watchLive, watchList } from './live.js';
 import { clockOffset } from './clock.js';
-import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig } from '@vertice/shared';
+import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig, sampleLiveQuiz } from '@vertice/shared';
 import { dingDong, speak } from './speak.js';
 
 // Open-Meteo pede chave para uso comercial (servidor "customer-"). Vem do PLAYER_ENV na publicação.
@@ -100,6 +101,31 @@ export function useAppData(app) {
       });
       return () => { alive = false; off(); };
     }
+    if (kind === 'livequiz') {
+      if (demo) { done({ data: sampleLiveQuiz('question'), status: null }); return () => { alive = false; }; }
+      const id = app.config.quizId;
+      let quiz = null; let players = []; let answered = 0;
+      let offP = () => {}; let offA = () => {}; let keyP = ''; let keyA = '';
+      const push = () => done({ data: { quiz, players, answered, offset: clockOffset() }, status: null });
+      const offQ = watchLive('liveQuizzes', id, (q) => {
+        quiz = q;
+        const st = q?.state || {};
+        const r = Number(st.round) || 0;
+        // Jogadores da rodada e respostas da pergunta atual: troca a escuta quando a rodada ou a pergunta mudam.
+        if (keyP !== String(r)) { keyP = String(r); offP(); players = []; offP = watchList(['liveQuizzes', id, 'players'], [['round', '==', r]], (l) => { players = l; push(); }); }
+        const kA = `${r}:${st.q}`;
+        if (keyA !== kA) { keyA = kA; offA(); answered = 0; offA = st.phase === 'lobby' ? () => {} : watchList(['liveQuizzes', id, 'answers'], [['round', '==', r], ['q', '==', Number(st.q) || 0]], (l) => { answered = l.length; push(); }); }
+        push();
+      });
+      return () => { alive = false; offQ(); offP(); offA(); };
+    }
+    if (kind === 'nowplaying') {
+      if (demo) { done({ data: { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }, status: null }); return () => { alive = false; }; }
+      const load = () => loadNowPlaying(app.config).then((data) => done({ data, status: null }), () => done({ status: 'error' }));
+      load();
+      const t = setInterval(load, 20_000);
+      return () => { alive = false; clearInterval(t); };
+    }
     if (kind === 'timer') {
       if (demo) { done({ data: { demoElapsed: 10 + 7 * 60 + 23 }, status: null }); return () => { alive = false; }; }
       const off = watchLive('timers', app.config.timerId, (state) => done({ data: { state: state || {}, offset: clockOffset() }, status: null }));
@@ -115,8 +141,8 @@ export function useAppData(app) {
       const off = watchComments(app.config.boardId, (comments) => done({ comments, status: null }));
       return () => { alive = false; off(); };
     }
-    if (kind === 'comments') {
-      const off = watchComments(app.config.boardId, (comments) => done({ comments, status: null }));
+    if (kind === 'comments' || kind === 'songs') {
+      const off = watchComments(app.config.boardId, (comments) => done({ comments, status: null }), { songs: kind === 'songs' });
       return () => { alive = false; off(); };
     }
     if (APP_SOURCES[kind]) {
@@ -134,4 +160,17 @@ export function useAppData(app) {
     return () => { alive = false; };
   }, [kind, key]); // eslint-disable-line react-hooks/exhaustive-deps
   return s;
+}
+
+/** Tocando agora (Soundtrack): pergunta ao servidor da empresa, com a identidade da TV. */
+async function loadNowPlaying(c) {
+  const server = safeHttpUrl(c.server);
+  const companyId = local.get('pairing')?.companyId;
+  if (!server || !c.zoneId || !companyId || !hasFirebase) throw new Error('sem configuração');
+  const user = fb().auth.currentUser;
+  const token = user ? await user.getIdToken() : '';
+  const res = await fetch(`${server.replace(/\/$/, '')}/v1/musica/${encodeURIComponent(companyId)}/agora?zona=${encodeURIComponent(c.zoneId)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new Error(String(res.status));
+  const body = await res.json();
+  return { now: body.now || null };
 }

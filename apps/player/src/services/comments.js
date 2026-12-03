@@ -1,7 +1,7 @@
 // Mural de comentários: a TV escuta os comentários aprovados do mural e guarda os últimos no
 // aparelho (sem internet, continua mostrando o que já tinha).
 import { collection, query, where, orderBy, limit, onSnapshot, Timestamp } from 'firebase/firestore';
-import { commentsForTv, sampleComments } from '@vertice/shared';
+import { commentsForTv, sampleComments, sampleSongs } from '@vertice/shared';
 import { fb, hasFirebase } from './firebase.js';
 import { local } from './platform.js';
 
@@ -9,9 +9,9 @@ const isDemo = () => typeof location !== 'undefined' && new URLSearchParams(loca
 const ms = (v) => (v instanceof Timestamp ? v.toMillis() : Number(v) || null);
 
 /** Chama `cb(lista)` com os aprovados (mais novos primeiro). Devolve a função para parar. */
-export function watchComments(boardId, cb) {
+export function watchComments(boardId, cb, { songs = false } = {}) {
   if (isDemo() || !hasFirebase) {
-    cb(sampleComments());
+    cb(songs ? sampleSongs() : sampleComments());
     return () => {};
   }
   const companyId = local.get('pairing')?.companyId;

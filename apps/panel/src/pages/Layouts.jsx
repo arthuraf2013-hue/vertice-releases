@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { LAYOUT_TEMPLATES, ZONE_LABEL, BAR_THEMES, normalizeLayout, expandPlaylist, formatDateTime } from '@vertice/shared';
+import { LAYOUT_TEMPLATES, ZONE_LABEL, BAR_THEMES, BORDER_WIDTHS, BORDER_RADII, normalizeLayout, expandPlaylist, formatDateTime } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -102,13 +102,14 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
   const plById = useMemo(() => new Map(playlists.map((p) => [p.id, p])), [playlists]);
   const images = media.filter((m) => m.type === 'image');
   const setBar = (p) => setF({ ...f, bar: { ...f.bar, ...p } });
+  const setBorder = (p) => setF({ ...f, border: { ...n.border, ...p } });
   const setZone = (z, playlistId) => setF({ ...f, zones: { ...(f.zones || {}), [z]: { playlistId } } });
 
   const preview = useMemo(() => {
     const zones = {};
     for (const z of LAYOUT_TEMPLATES[n.template].zones) zones[z] = expandPlaylist(plById.get(n.zones[z]?.playlistId), mediaById);
     const logo = mediaById.get(n.bar.logoMediaId);
-    return { screen: { id: 'preview' }, layout: { template: n.template, sideWidth: n.sideWidth, zones, bar: n.bar.enabled ? { ...n.bar, logo: logo?.url ? { url: logo.url } : null } : null } };
+    return { screen: { id: 'preview' }, layout: { template: n.template, sideWidth: n.sideWidth, zones, border: n.border, bar: n.bar.enabled ? { ...n.bar, logo: logo?.url ? { url: logo.url } : null } : null } };
   }, [JSON.stringify(n), plById, mediaById]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
@@ -120,7 +121,7 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
     setBusy(true);
     try {
       const data = {
-        name: f.name.trim(), template: n.template, sideWidth: n.sideWidth, zones: n.zones, bar: n.bar,
+        name: f.name.trim(), template: n.template, sideWidth: n.sideWidth, zones: n.zones, bar: n.bar, border: n.border,
         groupIds: f.groupIds, screenIds: f.screenIds, active: f.active !== false, updatedAt: api.NOW,
       };
       if (f.id) await api.update(`${base}/layouts/${f.id}`, data);
@@ -162,6 +163,30 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
               options={[{ value: '', label: 'Escolha a playlist' }, ...playlists.map((p) => ({ value: p.id, label: p.name }))]}
               help={z === 'side' ? 'Boa para QR do Wi-Fi, clima, cardápio ou senhas.' : z === 'foot' ? 'Faixa baixa: relógio, avisos ou cotações.' : undefined} />
           ))}
+          {n.template !== 'full' && (
+            <>
+              <Toggle label="Borda entre as zonas" help="Uma linha separando as partes da tela, na cor que o cliente quiser." checked={n.border.enabled} onChange={(v) => setBorder({ enabled: v })} />
+              {n.border.enabled && (
+                <div className="vx-border-opts">
+                  <Field label="Cor">
+                    <div className="vx-row vx-row-tight">
+                      <input type="color" className="vx-border-color" value={n.border.color} onChange={(e) => setBorder({ color: e.target.value })} aria-label="Cor da borda" />
+                      {['#FFFFFF', '#000000', '#E3A72F', '#13294B', '#B8401F'].map((c) => (
+                        <button key={c} type="button" className={`vx-swatch ${n.border.color === c ? 'is-on' : ''}`} style={{ background: c }} onClick={() => setBorder({ color: c })} aria-label={c} />
+                      ))}
+                    </div>
+                  </Field>
+                  <div className="vx-form-row">
+                    <Select label="Espessura" value={String(n.border.width)} onChange={(e) => setBorder({ width: Number(e.target.value) })}
+                      options={BORDER_WIDTHS.map((w) => ({ value: String(w), label: { 2: 'Fina', 4: 'Leve', 8: 'Média', 12: 'Grossa', 20: 'Bem grossa' }[w] }))} />
+                    <Select label="Cantos" value={String(n.border.radius)} onChange={(e) => setBorder({ radius: Number(e.target.value) })}
+                      options={BORDER_RADII.map((r) => ({ value: String(r), label: { 0: 'Retos', 12: 'Levemente arredondados', 24: 'Arredondados', 40: 'Bem arredondados' }[r] }))} />
+                  </div>
+                  <Toggle label="Moldura em volta da tela toda" checked={n.border.outer} onChange={(v) => setBorder({ outer: v })} />
+                </div>
+              )}
+            </>
+          )}
 
           <div className="vx-divider" />
           <Toggle label="Barra inferior" help="Faixa fixa embaixo, por cima de qualquer layout." checked={n.bar.enabled} onChange={(v) => setBar({ enabled: v })} />

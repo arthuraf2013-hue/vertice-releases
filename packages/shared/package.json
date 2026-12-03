@@ -15,7 +15,9 @@
     "./interact": "./src/interact.js",
     "./survey": "./src/survey.js",
     "./audience": "./src/audience.js",
-    "./llm": "./src/llm.js"
+    "./llm": "./src/llm.js",
+    "./soundtrack": "./src/soundtrack.js",
+    "./livequiz": "./src/livequiz.js"
   },
   "scripts": {
     "test": "vitest run"
