@@ -291,6 +291,18 @@ export function seedDemo({ set: put }) {
     bar: { enabled: true, lines: ['Encomendas de Natal abertas até 20/12', 'Pix, cartão e vale-refeição', 'Siga @padariaboamassa'], speed: 'normal', clock: true, date: true, logoMediaId: '', title: 'Boa Massa', theme: 'brand' },
     groupIds: ['g1'], screenIds: [], active: true, updatedAt: now - 2 * 60 * MIN, createdAt: now - 3 * DAY,
   });
+  // Layout livre (zonas desenhadas na grade 24×24), ainda sem tela: para mostrar o editor.
+  set(`${c}/layouts/L2`, {
+    name: 'Vitrine em 4 zonas', template: 'custom', frame: 'landscape', grid: 24, sideWidth: 30, zones: {},
+    boxes: [
+      { id: 'z1', name: 'Zona 1', x: 0, y: 0, w: 54.1667, h: 100, content: 'main', playlistId: '', rotate: 0 },
+      { id: 'z2', name: 'Zona 2', x: 54.1667, y: 0, w: 16.6667, h: 25, content: 'playlist', playlistId: 'p-lateral', rotate: 0 },
+      { id: 'z3', name: 'Zona 3', x: 54.1667, y: 25, w: 16.6667, h: 62.5, content: 'playlist', playlistId: 'p4', rotate: 0 },
+      { id: 'z4', name: 'Zona 4', x: 70.8333, y: 0, w: 29.1667, h: 100, content: 'playlist', playlistId: 'p2', rotate: 0 },
+    ],
+    bar: { enabled: false }, border: { enabled: true, width: 8, color: '#FFFFFF', radius: 12, outer: false },
+    groupIds: [], screenIds: [], active: true, updatedAt: now - 30 * MIN, createdAt: now - DAY,
+  });
   set(`${c}/media/app-wifi`, { type: 'app', name: 'Wi-Fi dos clientes', app: { kind: 'qr', config: { mode: 'wifi', ssid: 'BoaMassa-Clientes', password: 'paoquentinho', security: 'WPA', title: 'Wi-Fi grátis', subtitle: 'Aponte a câmera', theme: 'light' } }, sizeBytes: 0, createdAt: now - 3 * DAY });
   set(`${c}/playlists/p-lateral`, { name: 'Coluna do caixa', updatedAt: now - 3 * DAY, items: [{ mediaId: 'app-wifi', durationSec: 20 }, { mediaId: 'app-weather', durationSec: 12 }] });
 

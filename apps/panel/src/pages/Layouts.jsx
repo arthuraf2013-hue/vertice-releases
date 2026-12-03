@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { LAYOUT_TEMPLATES, ZONE_LABEL, BAR_THEMES, BORDER_WIDTHS, BORDER_RADII, normalizeLayout, expandPlaylist, formatDateTime } from '@vertice/shared';
+import { LAYOUT_TEMPLATES, ZONE_LABEL, BAR_THEMES, BORDER_WIDTHS, BORDER_RADII, ZONE_COLORS, normalizeLayout, normalizeBoxes, templateBoxes, expandPlaylist, formatDateTime } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -9,6 +9,7 @@ import {
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { TvPreview } from '../ui/TvPreview.jsx';
+import { ZoneDesigner } from './ZoneDesigner.jsx';
 
 /**
  * Layouts: a tela dividida em zonas (a programação na principal e playlists fixas nas outras)
@@ -53,10 +54,10 @@ export function Layouts() {
             const n = normalizeLayout(l);
             return (
               <div key={l.id} className="vx-card vx-layout-row">
-                <LayoutThumb template={n.template} bar={n.bar.enabled} side={n.sideWidth} />
+                <LayoutThumb template={n.template} bar={n.bar.enabled} side={n.sideWidth} boxes={n.boxes} />
                 <div className="vx-app-row-text">
                   <b>{l.name}</b>
-                  <span className="vx-faint">{LAYOUT_TEMPLATES[n.template].label}{n.bar.enabled ? ' + barra inferior' : ''} · {reach(l)} {reach(l) === 1 ? 'tela' : 'telas'}{l.updatedAt ? ` · editado ${formatDateTime(l.updatedAt)}` : ''}</span>
+                  <span className="vx-faint">{LAYOUT_TEMPLATES[n.template].label}{n.boxes ? ` · ${n.boxes.length} ${n.boxes.length === 1 ? 'zona' : 'zonas'}` : ''}{n.bar.enabled ? ' + barra inferior' : ''} · {reach(l)} {reach(l) === 1 ? 'tela' : 'telas'}{l.updatedAt ? ` · editado ${formatDateTime(l.updatedAt)}` : ''}</span>
                 </div>
                 {l.active === false ? <StatusBadge status="offline">Desligado</StatusBadge> : <StatusBadge status="online">Ligado</StatusBadge>}
                 {can('editor') && (
@@ -79,8 +80,19 @@ export function Layouts() {
 }
 
 /** Desenho pequeno do modelo (lista e escolha). */
-export function LayoutThumb({ template, bar, side = 30, size = 'md' }) {
+export function LayoutThumb({ template, bar, side = 30, size = 'md', boxes = null }) {
   const zones = LAYOUT_TEMPLATES[template]?.zones || [];
+  if (template === 'custom') {
+    const list = boxes || [{ x: 0, y: 0, w: 55, h: 100 }, { x: 55, y: 0, w: 17, h: 30 }, { x: 55, y: 30, w: 17, h: 70 }, { x: 72, y: 0, w: 28, h: 100 }];
+    return (
+      <span className={`vx-lthumb vx-lthumb-${size} t-custom`} aria-hidden>
+        <span className="vx-lthumb-free">
+          {list.map((b, i) => <i key={i} style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, background: ZONE_COLORS[i % ZONE_COLORS.length] }} />)}
+        </span>
+        {bar && <span className="vx-lthumb-bar" />}
+      </span>
+    );
+  }
   return (
     <span className={`vx-lthumb vx-lthumb-${size} t-${template}`} style={{ '--side': `${side}%` }} aria-hidden>
       <span className="vx-lthumb-grid">
@@ -104,12 +116,20 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
   const setBar = (p) => setF({ ...f, bar: { ...f.bar, ...p } });
   const setBorder = (p) => setF({ ...f, border: { ...n.border, ...p } });
   const setZone = (z, playlistId) => setF({ ...f, zones: { ...(f.zones || {}), [z]: { playlistId } } });
+  const custom = n.template === 'custom';
+  // Escolher "Livre": as zonas do modelo atual viram o ponto de partida (com as playlists).
+  const pickTemplate = (k) => {
+    if (k === 'custom' && !(f.boxes || []).length) {
+      setF({ ...f, template: k, frame: f.frame || 'landscape', grid: f.grid || 24, boxes: templateBoxes(n.template, n.sideWidth, n.zones).map((b, i) => ({ ...b, name: b.name || `Zona ${i + 1}` })) });
+    } else setF({ ...f, template: k });
+  };
 
   const preview = useMemo(() => {
     const zones = {};
-    for (const z of LAYOUT_TEMPLATES[n.template].zones) zones[z] = expandPlaylist(plById.get(n.zones[z]?.playlistId), mediaById);
+    for (const z of Object.keys(n.zones)) zones[z] = expandPlaylist(plById.get(n.zones[z]?.playlistId), mediaById);
     const logo = mediaById.get(n.bar.logoMediaId);
-    return { screen: { id: 'preview' }, layout: { template: n.template, sideWidth: n.sideWidth, zones, border: n.border, bar: n.bar.enabled ? { ...n.bar, logo: logo?.url ? { url: logo.url } : null } : null } };
+    const boxes = n.boxes ? n.boxes.map(({ id, x, y, w, h, content, rotate }) => ({ id, x, y, w, h, main: content === 'main', rotate })) : undefined;
+    return { screen: { id: 'preview' }, layout: { template: n.template, sideWidth: n.sideWidth, zones, boxes, border: n.border, bar: n.bar.enabled ? { ...n.bar, logo: logo?.url ? { url: logo.url } : null } : null } };
   }, [JSON.stringify(n), plById, mediaById]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
@@ -117,11 +137,18 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
     if (!f.groupIds.length && !f.screenIds.length) return setError('Escolha pelo menos um grupo ou uma tela.');
     const missing = LAYOUT_TEMPLATES[n.template].zones.find((z) => !n.zones[z]?.playlistId);
     if (missing) return setError(`Escolha a playlist da zona "${ZONE_LABEL[missing]}".`);
+    if (custom) {
+      if (!n.boxes.length) return setError('Desenhe pelo menos uma zona.');
+      if (n.boxes.length < (f.boxes || []).length) return setError('Alguma zona ficou pequena demais ou em cima de outra. Ajuste antes de salvar.');
+      const noPl = n.boxes.find((b) => b.content !== 'main' && !b.playlistId);
+      if (noPl) return setError(`Escolha a playlist da "${noPl.name || 'zona'}".`);
+    }
     if (n.bar.enabled && !n.bar.lines.length && !n.bar.clock && !n.bar.logoMediaId && !n.bar.title) return setError('A barra está vazia: escreva um aviso, ligue o relógio ou escolha o logo.');
     setBusy(true);
     try {
       const data = {
-        name: f.name.trim(), template: n.template, sideWidth: n.sideWidth, zones: n.zones, bar: n.bar, border: n.border,
+        name: f.name.trim(), template: n.template, sideWidth: n.sideWidth, zones: custom ? {} : n.zones, bar: n.bar, border: n.border,
+        ...(custom ? { boxes: normalizeBoxes(f.boxes), frame: n.frame, grid: n.grid } : {}),
         groupIds: f.groupIds, screenIds: f.screenIds, active: f.active !== false, updatedAt: api.NOW,
       };
       if (f.id) await api.update(`${base}/layouts/${f.id}`, data);
@@ -139,20 +166,26 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
         <Button onClick={onClose}>Cancelar</Button>
         <Button variant="primary" icon="send" loading={busy} onClick={save}>Salvar e atualizar telas</Button>
       </>}>
-      <div className="vx-app-editor">
-        <div className="vx-form">
+      <div className="vx-form vx-layout-top">
           <Input label="Nome" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Ex.: Caixas com Wi-Fi e avisos" />
           <Field label="Modelo">
             <div className="vx-template-pick">
               {Object.entries(LAYOUT_TEMPLATES).map(([k, t]) => (
-                <button key={k} type="button" className={`vx-template ${n.template === k ? 'is-on' : ''}`} aria-pressed={n.template === k} onClick={() => setF({ ...f, template: k })}>
-                  <LayoutThumb template={k} bar={n.bar.enabled} side={n.sideWidth} size="sm" />
+                <button key={k} type="button" className={`vx-template ${n.template === k ? 'is-on' : ''}`} aria-pressed={n.template === k} onClick={() => pickTemplate(k)}>
+                  <LayoutThumb template={k} bar={n.bar.enabled} side={n.sideWidth} size="sm" boxes={k === 'custom' ? n.boxes : null} />
                   <b>{t.label}</b>
                   <span>{t.desc}</span>
                 </button>
               ))}
             </div>
           </Field>
+      </div>
+      {custom && (
+        <ZoneDesigner value={{ boxes: f.boxes || [], frame: n.frame, grid: n.grid }} playlists={playlists}
+          onChange={(v) => setF((x) => ({ ...x, boxes: v.boxes, frame: v.frame, grid: v.grid }))} />
+      )}
+      <div className="vx-app-editor">
+        <div className="vx-form">
           {(n.template === 'side' || n.template === 'lshape') && (
             <Field label={`Largura da coluna: ${n.sideWidth}%`}>
               <input type="range" min={20} max={40} step={1} value={n.sideWidth} onChange={(e) => setF({ ...f, sideWidth: Number(e.target.value) })} className="vx-range" />
@@ -217,8 +250,8 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
         </div>
         <div className="vx-app-preview">
           <div className="vx-section-head"><span className="vx-label">Prévia na TV</span><Chip>{LAYOUT_TEMPLATES[n.template].label}</Chip></div>
-          <TvPreview manifest={preview} mainLabel="Programação da tela" />
-          <p className="vx-help">A zona principal mostra a grade de cada tela. Em TVs em pé, as zonas ficam uma embaixo da outra.</p>
+          <TvPreview manifest={preview} mainLabel="Programação da tela" portrait={custom && n.frame === 'portrait'} />
+          <p className="vx-help">{custom ? 'A zona com a programação da tela mostra a grade de cada TV. As outras tocam a playlist delas.' : 'A zona principal mostra a grade de cada tela. Em TVs em pé, as zonas ficam uma embaixo da outra.'}</p>
         </div>
       </div>
     </Modal>

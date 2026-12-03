@@ -300,6 +300,9 @@
 .vxs-frame { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; overflow: hidden; font-family: var(--font-body, 'Manrope', system-ui, sans-serif); }
 .vxs-grid { flex: 1; min-height: 0; display: grid; gap: 0; }
 .vxs-zone { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #050a1a; }
+.vxs-free { position: relative; flex: 1; min-height: 0; background: #000; }
+.vxs-zone-free { position: absolute; }
+.vxs-zone-turn { overflow: hidden; }
 .vxs-bar { flex: none; height: calc(96 * var(--s)); display: flex; align-items: center; background: var(--bar-bg); color: var(--bar-fg); border-top: calc(4 * var(--s)) solid var(--bar-accent); overflow: hidden; }
 .vxs-frame.is-portrait .vxs-bar { height: calc(90 * var(--s)); }
 .vxs-bar-brand { flex: none; display: flex; align-items: center; gap: calc(16 * var(--s)); height: 100%; padding: 0 calc(28 * var(--s)); background: rgba(0,0,0,.18); font: 800 calc(34 * var(--s))/1 var(--font-display, 'Sora', sans-serif); white-space: nowrap; }
