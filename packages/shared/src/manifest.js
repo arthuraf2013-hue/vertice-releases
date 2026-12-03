@@ -399,7 +399,11 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
       const logo = mediaById.get(nl.bar.logoMediaId);
       bar = { ...nl.bar, logo: logo?.url && logo.type === 'image' ? { mediaId: logo.id, url: logo.url, ext: logo.ext || guessExt(logo), sizeBytes: logo.sizeBytes || 0 } : null };
     }
-    if (nl.template !== 'full' || bar) layout = { id: lay.id, name: nl.name, template: nl.template, sideWidth: nl.sideWidth, zones, bar, ...(nl.border.enabled && nl.template !== 'full' ? { border: nl.border } : {}) };
+    if (nl.template !== 'full' || bar) {
+      layout = { id: lay.id, name: nl.name, template: nl.template, sideWidth: nl.sideWidth, zones, bar, ...(nl.border.enabled && nl.template !== 'full' ? { border: nl.border } : {}) };
+      // Livre: onde fica cada zona (em %), qual é a principal e o giro do conteúdo.
+      if (nl.boxes) layout.boxes = nl.boxes.map(({ id, x, y, w, h, content, rotate }) => ({ id, x, y, w, h, main: content === 'main', rotate }));
+    }
   }
   const zoneItems = layout ? Object.values(layout.zones).flat() : [];
 

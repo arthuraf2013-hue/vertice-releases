@@ -185,7 +185,22 @@ function demoLayout() {
       ...(t === 'side' || t === 'lshape' ? { side: [appItem('z-qr', { kind: 'qr', config: { mode: 'wifi', ssid: 'BoaMassa-Clientes', password: 'x', title: 'Wi-Fi grátis', subtitle: 'Aponte a câmera', theme: 'light' } }, 3600)] } : {}),
       ...(t === 'split' ? { second: [appItem('z-q', DEMO_APPS.queue, 3600)] } : {}),
       ...(t === 'lshape' ? { foot: [appItem('z-tk', { kind: 'clock', config: { message: '', showDate: true, theme: 'brand' } }, 3600)] } : {}),
+      // &zonas=custom: 4 zonas livres (uma girada) com borda.
+      ...(t === 'custom' ? {
+        z2: [appItem('z-qr', { kind: 'qr', config: { mode: 'wifi', ssid: 'BoaMassa-Clientes', password: 'x', title: 'Wi-Fi grátis', subtitle: 'Aponte a câmera', theme: 'light' } }, 3600)],
+        z3: [appItem('z-tk', { kind: 'clock', config: { message: '', showDate: true, theme: 'brand' } }, 3600)],
+        z4: [appItem('z-q', DEMO_APPS.queue, 3600)],
+      } : {}),
     },
+    ...(t === 'custom' ? {
+      boxes: [
+        { id: 'z1', x: 0, y: 0, w: 54.1667, h: 100, main: true, rotate: 0 },
+        { id: 'z2', x: 54.1667, y: 0, w: 16.6667, h: 37.5, main: false, rotate: 0 },
+        { id: 'z3', x: 54.1667, y: 37.5, w: 16.6667, h: 62.5, main: false, rotate: 270 },
+        { id: 'z4', x: 70.8333, y: 0, w: 29.1667, h: 100, main: false, rotate: 0 },
+      ],
+      border: { enabled: true, width: 8, color: '#FFFFFF', radius: 12, outer: true },
+    } : {}),
     bar: params.get('barra') ? { enabled: true, lines: ['Encomendas de Natal abertas até 20/12', 'Pix, cartão e vale-refeição', 'Siga @padariaboamassa'], speed: 'normal', clock: true, date: true, title: 'Boa Massa', theme: params.get('barra') === '1' ? 'brand' : params.get('barra'), logo: null } : null,
   };
 }

@@ -19,7 +19,76 @@ export const LAYOUT_TEMPLATES = {
   side: { label: 'Principal + lateral', desc: 'Vídeos e ofertas à esquerda, uma coluna fixa à direita.', zones: ['side'] },
   split: { label: 'Duas metades', desc: 'Duas programações lado a lado, do mesmo tamanho.', zones: ['second'] },
   lshape: { label: 'Em L', desc: 'Principal grande, coluna à direita e faixa embaixo.', zones: ['side', 'foot'] },
+  custom: { label: 'Livre', desc: 'Desenhe as zonas do seu jeito, numa grade, com o tamanho que quiser.', zones: [] },
 };
+
+/* ---- Zonas livres (modelo "Livre") ----
+ * Cada zona é um retângulo em % do quadro de referência (Full HD deitado ou em pé):
+ * { id, name, x, y, w, h, content: 'main' | 'playlist', playlistId, rotate }.
+ * 'main' = a programação da tela (só uma zona). As outras tocam uma playlist, sem som.
+ * A grade (12, 24 ou 48 divisões) é só para encaixar ao desenhar.
+ */
+export const LAYOUT_FRAMES = { landscape: { w: 1920, h: 1080, label: 'Full HD deitada · 1920 × 1080 px' }, portrait: { w: 1080, h: 1920, label: 'Full HD em pé · 1080 × 1920 px' } };
+export const LAYOUT_GRIDS = [12, 24, 48];
+export const ZONE_ROTATIONS = { 0: 'Normal', 90: 'Girado 90° (direita)', 180: 'De cabeça para baixo', 270: 'Girado 90° (esquerda)' };
+export const ZONE_COLORS = ['#F97316', '#3B82F6', '#22C55E', '#EC4899', '#A855F7', '#EAB308', '#14B8A6', '#EF4444'];
+export const MAX_BOXES = 12;
+const MIN_BOX = 2; // % (zonas menores que isso somem)
+
+const r4 = (n) => Math.round(n * 1e4) / 1e4;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/** Os dois retângulos se cobrem (encostar não conta)? */
+export function boxesOverlap(a, b) {
+  const e = 0.01;
+  return a.x < b.x + b.w - e && b.x < a.x + a.w - e && a.y < b.y + b.h - e && b.y < a.y + a.h - e;
+}
+
+/** Zonas válidas: dentro do quadro, sem sobrepor, no máximo 12 e uma só com a programação da tela. */
+export function normalizeBoxes(boxes) {
+  const out = [];
+  let hasMain = false;
+  for (const b of Array.isArray(boxes) ? boxes : []) {
+    if (!b || out.length >= MAX_BOXES) continue;
+    const x = clamp(Number(b.x) || 0, 0, 100 - MIN_BOX);
+    const y = clamp(Number(b.y) || 0, 0, 100 - MIN_BOX);
+    const w = clamp(Number(b.w) || 0, 0, 100 - x);
+    const h = clamp(Number(b.h) || 0, 0, 100 - y);
+    if (w < MIN_BOX || h < MIN_BOX) continue;
+    const box = {
+      id: String(b.id || `z${out.length + 1}`).replace(/[^\w-]/g, '').slice(0, 20) || `z${out.length + 1}`,
+      name: String(b.name || '').slice(0, 30),
+      x: r4(x), y: r4(y), w: r4(w), h: r4(h),
+      content: b.content === 'main' && !hasMain ? 'main' : 'playlist',
+      playlistId: String(b.playlistId || ''),
+      rotate: ZONE_ROTATIONS[Number(b.rotate)] ? Number(b.rotate) : 0,
+    };
+    if (out.some((o) => boxesOverlap(o, box)) || out.some((o) => o.id === box.id)) continue;
+    if (box.content === 'main') hasMain = true;
+    out.push(box);
+  }
+  return out;
+}
+
+/** Um modelo pronto virado zonas livres (para começar dele e ajustar). Leva as playlists junto. */
+export function templateBoxes(template, sideWidth = 30, zones = {}) {
+  const sw = clamp(Number(sideWidth) || 30, 20, 40);
+  const pl = (z) => zones?.[z]?.playlistId || '';
+  const main = (w, h) => ({ id: 'main', name: 'Principal', x: 0, y: 0, w, h, content: 'main', playlistId: '', rotate: 0 });
+  if (template === 'side') return [main(100 - sw, 100), { id: 'side', name: 'Coluna lateral', x: 100 - sw, y: 0, w: sw, h: 100, content: 'playlist', playlistId: pl('side'), rotate: 0 }];
+  if (template === 'split') return [main(50, 100), { id: 'second', name: 'Segunda metade', x: 50, y: 0, w: 50, h: 100, content: 'playlist', playlistId: pl('second'), rotate: 0 }];
+  if (template === 'lshape') {
+    return [main(100 - sw, 82), { id: 'side', name: 'Coluna lateral', x: 100 - sw, y: 0, w: sw, h: 100, content: 'playlist', playlistId: pl('side'), rotate: 0 },
+      { id: 'foot', name: 'Faixa de baixo', x: 0, y: 82, w: 100 - sw, h: 18, content: 'playlist', playlistId: pl('foot'), rotate: 0 }];
+  }
+  return [main(100, 100)];
+}
+
+/** Medidas de uma zona em pixels do quadro de referência. */
+export function boxPx(box, frame = 'landscape') {
+  const F = LAYOUT_FRAMES[frame] || LAYOUT_FRAMES.landscape;
+  return { x: Math.round((box.x / 100) * F.w), y: Math.round((box.y / 100) * F.h), w: Math.round((box.w / 100) * F.w), h: Math.round((box.h / 100) * F.h) };
+}
 
 /**
  * Borda de separação entre as zonas (opcional). Medidas no quadro de 1920 px; a TV escala.
@@ -71,11 +140,15 @@ export function normalizeLayout(l) {
   const template = LAYOUT_TEMPLATES[l.template] ? l.template : 'full';
   const zones = {};
   for (const z of LAYOUT_TEMPLATES[template].zones) zones[z] = { playlistId: l.zones?.[z]?.playlistId || '' };
+  // Livre: cada zona que não é a principal toca a playlist dela.
+  const boxes = template === 'custom' ? normalizeBoxes(l.boxes) : null;
+  if (boxes) for (const b of boxes) if (b.content !== 'main') zones[b.id] = { playlistId: b.playlistId };
   return {
     id: l.id || '',
     name: l.name || '',
     template,
     zones,
+    ...(boxes ? { boxes, frame: LAYOUT_FRAMES[l.frame] ? l.frame : 'landscape', grid: LAYOUT_GRIDS.includes(Number(l.grid)) ? Number(l.grid) : 24 } : {}),
     sideWidth: Math.min(40, Math.max(20, Number(l.sideWidth) || 30)),
     bar: normalizeBar(l.bar),
     border: normalizeBorder(l.border),

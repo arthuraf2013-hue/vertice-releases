@@ -45,6 +45,57 @@ const pad = (n) => String(n).padStart(2, '0');
  * Em pé, as zonas ficam empilhadas embaixo da principal.
  */
 export function LayoutGrid({ layout, main, zone, logoSrc, now }) {
+  if (layout?.template === 'custom' && Array.isArray(layout.boxes)) return <FreeLayout layout={layout} main={main} zone={zone} logoSrc={logoSrc} now={now} />;
+  return <TemplateLayout layout={layout} main={main} zone={zone} logoSrc={logoSrc} now={now} />;
+}
+
+/**
+ * Zonas livres: cada zona é um retângulo em % da área (acima da barra inferior).
+ * Com borda, as zonas encolhem meia borda nos lados que encostam em outra zona; a moldura
+ * em volta é um recuo da área toda. "Giro do conteúdo" gira só o que está dentro da zona.
+ */
+function FreeLayout({ layout, main, zone, logoSrc, now }) {
+  const [ref, box] = useBox();
+  const [gridRef, g] = useBox();
+  const portrait = box.h > box.w;
+  const s = box.w / (portrait ? 1080 : 1920);
+  const bd = layout.border?.enabled ? layout.border : null;
+  const bw = bd ? Math.max(1, Math.round(bd.width * s)) : 0;
+  const pad = bd?.outer ? bw : 0;
+  const W = Math.max(1, g.w - pad * 2);
+  const H = Math.max(1, g.h - pad * 2);
+  const radius = bd?.radius ? `${Math.round(bd.radius * s)}px` : undefined;
+  const bar = layout.bar;
+  return (
+    <div ref={ref} className={`vxs-frame ${portrait ? 'is-portrait' : ''}`} style={{ '--s': `${s}px` }}>
+      <div ref={gridRef} className="vxs-free" style={bd ? { background: bd.color } : undefined}>
+        {layout.boxes.map((b) => {
+          const half = bw / 2;
+          const l = pad + (b.x / 100) * W + (b.x > 0.01 ? half : 0);
+          const t = pad + (b.y / 100) * H + (b.y > 0.01 ? half : 0);
+          const r = pad + ((b.x + b.w) / 100) * W - (b.x + b.w < 99.99 ? half : 0);
+          const btm = pad + ((b.y + b.h) / 100) * H - (b.y + b.h < 99.99 ? half : 0);
+          const zw = Math.max(0, r - l);
+          const zh = Math.max(0, btm - t);
+          const turned = b.rotate === 90 || b.rotate === 270;
+          const inner = b.rotate ? {
+            position: 'absolute', left: '50%', top: '50%', width: `${turned ? zh : zw}px`, height: `${turned ? zw : zh}px`,
+            transform: `translate(-50%, -50%) rotate(${b.rotate}deg)`,
+          } : null;
+          const content = b.main ? main : zone(b.id);
+          return (
+            <div key={b.id} className={`vxs-zone vxs-zone-free ${b.main ? 'is-main' : ''}`} style={{ left: `${l}px`, top: `${t}px`, width: `${zw}px`, height: `${zh}px`, borderRadius: radius }}>
+              {inner ? <div className="vxs-zone-turn" style={inner}>{content}</div> : content}
+            </div>
+          );
+        })}
+      </div>
+      {bar && <BottomBar bar={bar} logoSrc={logoSrc} now={now} />}
+    </div>
+  );
+}
+
+function TemplateLayout({ layout, main, zone, logoSrc, now }) {
   const [ref, box] = useBox();
   const portrait = box.h > box.w;
   const s = box.w / (portrait ? 1080 : 1920);
