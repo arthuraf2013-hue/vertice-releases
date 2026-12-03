@@ -116,6 +116,8 @@ export function seedDemo({ set: put }) {
   set(`${c}/media/m-verao`, { name: 'Vitrine de verão (4 telas).png', type: 'image', url: verao, thumbUrl: verao, sizeBytes: Math.round(1.9 * 1024 * 1024), ext: 'png', width: 7680, height: 1080, composite: { cols: 4, rows: 1, gaps: false }, compositeChecked: true, storagePath: 'companies/demo/media/m-verao', createdAt: now - 2 * DAY, createdBy: 'Cristina Albuquerque' });
   const natal = panoArt({ cols: 3, words: ['Feliz', 'Natal', 'Boa Massa'] });
   set(`${c}/media/m-natal-wall`, { name: 'Faixa de Natal.png', type: 'image', url: natal, thumbUrl: natal, sizeBytes: Math.round(1.4 * 1024 * 1024), ext: 'png', width: 5760, height: 1080, storagePath: 'companies/demo/media/m-natal-wall', createdAt: now - 1 * DAY, createdBy: 'Cristina Albuquerque' });
+  const selo = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360"><rect x="10" y="10" width="880" height="340" rx="170" fill="#E24B4A"/><text x="450" y="235" font-family="Sora,sans-serif" font-weight="700" font-size="160" fill="#fff" text-anchor="middle">50% OFF</text></svg>')}`;
+  set(`${c}/media/m-selo`, { name: 'Selo 50% OFF.png', type: 'image', url: selo, thumbUrl: selo, sizeBytes: 48 * 1024, ext: 'png', width: 900, height: 360, compositeChecked: true, storagePath: 'companies/demo/media/m-selo', createdAt: now - 3 * DAY, createdBy: 'Cristina Albuquerque' });
   set(`${c}/playlists/p-verao`, { name: 'Vitrine de verão', updatedAt: now - 2 * DAY, items: [{ mediaId: 'm-verao', durationSec: 20 }] });
 
   set(`${c}/playlists/p1`, {

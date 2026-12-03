@@ -108,7 +108,7 @@ function demoArt(cols, rows) {
 const artParam = params.get('art');
 const artItems = artParam ? (() => {
   const [cols, rows] = artParam.split('x').map(Number);
-  return [{ key: 'art:0', mediaId: 'art', name: 'Vitrine de verão', type: 'image', url: demoArt(cols, rows), durationSec: 3600, composite: { cols, rows, gaps: false }, piece: Number(params.get('piece') ?? 0) }];
+  return [{ key: 'art:0', mediaId: 'art', name: 'Vitrine de verão', type: 'image', url: demoArt(cols, rows), durationSec: 3600, composite: { cols, rows, gaps: false }, piece: Number(params.get('piece') ?? 0), pieces: Array.from({ length: cols * rows }, (_, i) => i) }];
 })() : null;
 const allDay = { id: 'demo:0', priority: 0, days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '24:00', items: artItems || items };
 
@@ -143,7 +143,14 @@ export function demoState(kind) {
       const [cols, rows] = params.get('wall').split('x').map(Number);
       const [row, col] = (params.get('cell') || '0,0').split(',').map(Number);
       const number = Number(params.get('numero') || row * cols + col + 1);
-      return { id: 'w', name: 'Vitrine', rows, cols, row, col, bezel: Number(params.get('bezel') || 0), number, audio: number === 1, ...(params.get('identificar') ? { identifyUntil: Date.now() + 10 * MIN } : {}) };
+      // &rodizio=5&uma=1: uma mídia por TV andando; &passeio=1: o selo atravessa o wall; &cascata=300.
+      const travelSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="360"><rect x="10" y="10" width="880" height="340" rx="60" fill="#E24B4A"/><text x="450" y="240" font-family="Arial" font-weight="700" font-size="170" fill="#fff" text-anchor="middle">50% OFF</text></svg>`;
+      return {
+        id: 'w', name: 'Vitrine', rows, cols, row, col, bezel: Number(params.get('bezel') || 0), number, audio: number === 1,
+        slot: number - 1, size: rows * cols, tiles: !!params.get('uma'), rotateSec: Number(params.get('rodizio') || 0), cascadeMs: Number(params.get('cascata') || 0),
+        ...(params.get('passeio') ? { travel: { mediaId: 'selo', everySec: 10, sec: 6, path: params.get('passeio') === '1' ? 'line' : params.get('passeio'), size: 60, item: { mediaId: 'selo', url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(travelSvg)}` } } } : {}),
+        ...(params.get('identificar') ? { identifyUntil: Date.now() + 10 * MIN } : {}),
+      };
     })() : null,
     slots,
     fallback: [],

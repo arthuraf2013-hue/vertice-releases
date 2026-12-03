@@ -1,7 +1,7 @@
 import { DEFAULT_IMAGE_SECONDS, ORDER_BOARD_DEFAULTS, DISPLAY_DEFAULTS, DISPLAY_LIMITS, FIT_MODES, MEDIA_ADJUST_LIMITS } from './constants.js';
 import { normalizeApp, appDefaultSeconds, priceListForTv } from './apps.js';
 import { gifAutoSeconds } from './gif.js';
-import { wallForScreen, wallCell, normalizeWall, wallNumbers, wallSectors, sectorOfCell, sectorOrder, normalizeComposite, piecesForSector } from './wall.js';
+import { wallForScreen, wallCell, normalizeWall, wallNumbers, wallSectors, sectorOfCell, sectorOrder, normalizeComposite, piecesForSector, normalizeTravel, normalizeLive, WALL_CASCADE_MS } from './wall.js';
 import { layoutForScreen, normalizeLayout, hoursFor, normalizeAlert } from './signage.js';
 import { overlaysForScreen } from './overlay.js';
 import { tasksForScreen, normalizeStayFront } from './launcher.js';
@@ -337,12 +337,37 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     }
     slots.length = 0;
     const pl = playlistById.get(sector.playlistId) || playlistById.get(w.playlistId);
-    // Arte composta: qual pedaço esta TV mostra (-1 = nenhum: tela preta).
-    fallback = expandPlaylist(pl, mediaById, priceById).map((it) => {
+    const order = sectorOrder(sector, numbers);
+    // Rodízio e "uma mídia por TV": a ordem desta TV no setor e quantas TVs ele tem.
+    wall.slot = order.indexOf(index);
+    wall.size = order.length;
+    wall.tiles = sector.tiles;
+    wall.rotateSec = sector.rotateSec;
+    // Cascata: cada TV troca um pouquinho depois da anterior (efeito dominó).
+    const cascade = Number(w.cascadeMs) || 0;
+    if (WALL_CASCADE_MS[cascade] && cascade) wall.cascadeMs = cascade;
+    // Arte composta: qual pedaço esta TV mostra (-1 = nenhum: tela preta) e, no rodízio, o de cada TV.
+    const withPieces = (it, sec, ord) => {
       if (!it.composite) return it;
-      const map = piecesForSector({ sector, wall: nw, numbers, composite: it.composite, map: w.pieceMaps?.[it.mediaId] });
-      return { ...it, piece: map[screen.id] ?? -1 };
-    });
+      const map = piecesForSector({ sector: sec, wall: nw, numbers, composite: it.composite, map: w.pieceMaps?.[it.mediaId] });
+      return { ...it, piece: map[screen.id] ?? -1, pieces: ord.map((c) => map[nw.cells[c]] ?? -1) };
+    };
+    fallback = expandPlaylist(pl, mediaById, priceById).map((it) => withPieces(it, sector, order));
+    // Passeio: uma imagem que atravessa o wall todo de tempos em tempos.
+    const travel = normalizeTravel(w.travel);
+    const one = (mediaId, key) => expandPlaylist({ id: key, items: [{ mediaId, durationSec: 3600 }] }, mediaById, priceById)[0] || null;
+    const travelItem = travel && one(travel.mediaId, 'travel');
+    if (travelItem && travelItem.type === 'image') wall.travel = { ...travel, item: travelItem };
+    // Troca ao vivo pelo painel: uma mídia no wall todo, ou só em algumas TVs, até a hora marcada.
+    const live = normalizeLive(w.live);
+    if (live) {
+      const whole = wallSectors({ ...nw, mode: 'whole' })[0];
+      const allItem = live.all && one(live.all, 'live-all');
+      const tvItem = live.tvs[screen.id] && one(live.tvs[screen.id], 'live-tv');
+      if (allItem || tvItem) {
+        wall.live = { until: live.until, ...(allItem ? { all: withPieces(allItem, whole, sectorOrder(whole, numbers)) } : {}), ...(tvItem ? { tv: tvItem } : {}) };
+      }
+    }
   }
 
   // Ajustes desta tela para mídias específicas valem mais que tudo (playlist, mídia e padrão).
@@ -380,7 +405,8 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
 
   // Sobreposição: camadas do painel por cima de tudo (a imagem da logo vai para o cache da TV).
   const overlayLayers = overlaysForScreen(overlays || [], screen, mediaById);
-  const allItems = [...slots.flatMap((s) => s.items), ...fallback, ...zoneItems];
+  const wallExtras = wall ? [wall.travel?.item, wall.live?.all, wall.live?.tv].filter(Boolean) : [];
+  const allItems = [...slots.flatMap((s) => s.items), ...fallback, ...zoneItems, ...wallExtras];
   // Só o que tem arquivo para baixar (aplicativos se montam na TV).
   const files = [
     ...allItems.filter((it) => it.url),
