@@ -211,6 +211,14 @@ body.vx-cursor button { cursor: pointer !important; }
 .tv-wall { overflow: hidden; }
 .tv-wall-canvas { position: absolute; }
 .tv-wall-id { z-index: 44; }
+.tv-wall-full { position: absolute; inset: 0; overflow: hidden; }
+.tv-wall-slide { animation: tv-wall-slide .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes tv-wall-slide { from { transform: translateX(-100%); } to { transform: none; } }
+.tv-wall-slide-out { animation: tv-wall-slide-out .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes tv-wall-slide-out { from { transform: none; } to { transform: translateX(100%); } }
+.tv-wall-slide .tv-media, .tv-wall-slide-out .tv-media { animation: none; }
+.tv-wall-travel { z-index: 6; pointer-events: none; }
+.tv-wall-travel img { position: absolute; left: 0; top: 0; width: auto; max-width: none; will-change: transform; filter: drop-shadow(0 calc(12 * var(--u)) calc(30 * var(--u)) rgba(0, 0, 0, .45)); }
 .tv-wall-id b { font-size: calc(420 * var(--u)); }
 .tv-wall-id small { font: 500 calc(40 * var(--u)) var(--font-display); color: var(--tv-muted); }
 .tv-zone-empty { position: absolute; inset: 0; background: #050a1a; }

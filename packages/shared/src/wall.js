@@ -160,9 +160,9 @@ export function wallSectors(wall) {
   const mk = (s, cells, auto = false) => {
     const sorted = [...cells].sort((a, b) => a - b);
     const { r0, c0, r1, c1 } = rectOf(sorted, w.cols);
-    return { id: s.id, name: s.name || '', playlistId: s.playlistId || w.playlistId || '', cells: sorted, r0, c0, rows: r1 - r0 + 1, cols: c1 - c0 + 1, auto };
+    return { id: s.id, name: s.name || '', playlistId: s.playlistId || w.playlistId || '', cells: sorted, r0, c0, rows: r1 - r0 + 1, cols: c1 - c0 + 1, auto, ...sectorMotion(s, auto && s.id !== 'all') };
   };
-  if (w.mode !== 'sectors') return [mk({ id: 'all', name: w.name || 'Wall inteiro', playlistId: w.playlistId }, all, true)];
+  if (w.mode !== 'sectors') return [mk({ id: 'all', name: w.name || 'Wall inteiro', playlistId: w.playlistId, tiles: w.tiles, rotateSec: w.rotateSec }, all, true)];
   const used = new Set();
   const out = [];
   for (const s of Array.isArray(w.sectors) ? w.sectors : []) {
@@ -264,4 +264,76 @@ export function pieceCrop(composite, piece, bezel = 0) {
   const row = Math.floor(piece / composite.cols);
   const col = piece % composite.cols;
   return wallCrop({ rows: composite.rows, cols: composite.cols, row, col, bezel: composite.gaps ? bezel : 0 });
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Movimento: rodízio, cascata, passeio e troca ao vivo. Tudo sai da hora do servidor, então
+ * todas as TVs fazem a mesma coisa no mesmo instante sem conversar entre si.
+ * ---------------------------------------------------------------------------------------- */
+
+export const WALL_ROTATE_SECS = [0, 5, 8, 10, 15, 20, 30, 60];
+export const WALL_CASCADE_MS = { 0: 'Desligada', 150: 'Rápida', 300: 'Média', 600: 'Lenta' };
+export const TRAVEL_PATHS = { line: 'Pelo meio do wall', rows: 'Linha por linha', snake: 'Em zigue-zague' };
+export const TRAVEL_SIZES = { 40: 'Pequeno', 60: 'Médio', 85: 'Grande' };
+export const TRAVEL_EVERY = [30, 60, 120, 300, 600];
+export const TRAVEL_SECS = [4, 6, 8, 12, 16];
+export const LIVE_MINUTES = [15, 60, 240];
+
+/** tiles = uma mídia por TV; rotateSec = a cada quantos segundos tudo anda uma TV (0 = parado). */
+function sectorMotion(s, single) {
+  if (single) return { tiles: false, rotateSec: 0 };
+  const sec = Math.round(Number(s.rotateSec) || 0);
+  return { tiles: !!s.tiles, rotateSec: WALL_ROTATE_SECS.includes(sec) ? sec : 0 };
+}
+
+/** Quantos passos o rodízio já deu (igual em todas as TVs). */
+export function wallStep(nowMs, rotateSec) {
+  const s = Number(rotateSec) || 0;
+  return s > 0 ? Math.floor(nowMs / 1000 / s) : 0;
+}
+
+/** No rodízio, a TV de ordem `slot` mostra o que estava na anterior: índice no anel de `n`. */
+export function ringIndex(slot, step, n) {
+  if (!n) return -1;
+  return (((slot - step) % n) + n) % n;
+}
+
+/** Passeio válido: { mediaId, everySec, sec, path, size } ou null. */
+export function normalizeTravel(t) {
+  if (!t || !t.enabled || !t.mediaId) return null;
+  const pick = (v, list, d) => (list.includes(Number(v)) ? Number(v) : d);
+  return {
+    mediaId: String(t.mediaId),
+    everySec: pick(t.everySec, TRAVEL_EVERY, 60),
+    sec: pick(t.sec, TRAVEL_SECS, 8),
+    path: TRAVEL_PATHS[t.path] ? t.path : 'line',
+    size: pick(t.size, Object.keys(TRAVEL_SIZES).map(Number), 60),
+  };
+}
+
+/**
+ * Onde está a imagem do passeio agora, em frações do wall (0 a 1), ou null fora da passagem.
+ * @returns {{ x:number, y:number, p:number, dir:1|-1 }|null}  x = 0 entrando pela esquerda,
+ *   1 saindo pela direita (o desenho completa com a largura da imagem); y = centro da linha.
+ */
+export function travelPosition(travel, nowMs, rows = 1) {
+  if (!travel) return null;
+  const t = (nowMs / 1000) % travel.everySec;
+  if (t >= travel.sec) return null;
+  const p = t / travel.sec;
+  if (travel.path === 'line' || rows <= 1) return { x: p, y: 0.5, p, dir: 1 };
+  const seg = Math.min(rows - 1, Math.floor(p * rows));
+  const q = p * rows - seg;
+  const dir = travel.path === 'snake' && seg % 2 ? -1 : 1;
+  return { x: dir === 1 ? q : 1 - q, y: (seg + 0.5) / rows, p, dir };
+}
+
+/** Troca ao vivo ainda valendo? { until, all, tvs } com até 16 TVs. */
+export function normalizeLive(live, nowMs = Date.now()) {
+  if (!live || !(Number(live.until) > nowMs)) return null;
+  const tvs = {};
+  for (const [sid, mid] of Object.entries(live.tvs || {}).slice(0, 16)) if (sid && mid) tvs[sid] = String(mid);
+  const all = live.all ? String(live.all) : null;
+  if (!all && !Object.keys(tvs).length) return null;
+  return { until: Number(live.until), all, tvs };
 }

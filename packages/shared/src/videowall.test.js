@@ -123,3 +123,51 @@ describe('manifesto da TV no wall com setores e arte composta', () => {
     expect(m.assets.map((a) => a.mediaId).sort()).toEqual(['pano', 'set']);
   });
 });
+
+import { wallStep, ringIndex, travelPosition, normalizeTravel, normalizeLive } from './wall.js';
+
+describe('movimento do wall', () => {
+  it('rodízio: o passo sai da hora do servidor e cada TV pega o que estava na anterior', () => {
+    expect(wallStep(25_000, 10)).toBe(2);
+    expect(wallStep(25_000, 0)).toBe(0);
+    // 4 TVs, passo 1: a TV 2 (slot 1) mostra o que era da TV 1 (slot 0); a TV 1 recebe o da TV 4.
+    expect([0, 1, 2, 3].map((slot) => ringIndex(slot, 1, 4))).toEqual([3, 0, 1, 2]);
+    // Mais mídias que TVs: a esteira traz as de fora.
+    expect([0, 1, 2].map((slot) => ringIndex(slot, 2, 5))).toEqual([3, 4, 0]);
+  });
+  it('passeio: só durante a passagem; pelo meio ou linha por linha', () => {
+    const t = normalizeTravel({ enabled: true, mediaId: 'logo', everySec: 60, sec: 8, path: 'snake', size: 60 });
+    expect(travelPosition(t, 60_000 * 5 + 9_000, 2)).toBe(null);
+    expect(travelPosition({ ...t, path: 'line' }, 60_000 * 5 + 4_000, 2)).toEqual({ x: 0.5, y: 0.5, p: 0.5, dir: 1 });
+    expect(travelPosition(t, 60_000 * 5 + 2_000, 2)).toMatchObject({ x: 0.5, y: 0.25, dir: 1 });
+    expect(travelPosition(t, 60_000 * 5 + 6_000, 2)).toMatchObject({ x: 0.5, y: 0.75, dir: -1 });
+    expect(normalizeTravel({ enabled: false, mediaId: 'x' })).toBe(null);
+    expect(normalizeTravel({ enabled: true, mediaId: 'x', everySec: 7, size: 3 })).toMatchObject({ everySec: 60, size: 60, path: 'line' });
+  });
+  it('ao vivo vale até a hora marcada', () => {
+    expect(normalizeLive({ until: 2000, all: 'm' }, 1000)).toEqual({ until: 2000, all: 'm', tvs: {} });
+    expect(normalizeLive({ until: 500, all: 'm' }, 1000)).toBe(null);
+    expect(normalizeLive({ until: 2000, tvs: {} }, 1000)).toBe(null);
+  });
+  it('manifesto: rodízio, cascata, passeio e ao vivo', () => {
+    const media = [
+      { id: 'a', type: 'image', url: 'ua' }, { id: 'b', type: 'image', url: 'ub' }, { id: 'logo', type: 'image', url: 'ulogo' },
+      { id: 'pano', type: 'image', url: 'up', composite: { cols: 4, rows: 1 } },
+    ];
+    const playlists = [{ id: 'p', items: [{ mediaId: 'a' }, { mediaId: 'b' }, { mediaId: 'pano' }] }];
+    const walls = [{
+      id: 'w', rows: 2, cols: 2, cells: ['t1', 't2', 't3', 't4'], playlistId: 'p', tiles: true, rotateSec: 10, cascadeMs: 300,
+      travel: { enabled: true, mediaId: 'logo', everySec: 60, sec: 8 },
+      live: { until: Date.now() + 60_000, all: 'pano', tvs: { t2: 'a' } },
+    }];
+    const m = buildManifest({ screen: { id: 't2' }, schedules: [], playlists, media, walls });
+    expect(m.wall).toMatchObject({ slot: 1, size: 4, tiles: true, rotateSec: 10, cascadeMs: 300 });
+    expect(m.wall.travel).toMatchObject({ mediaId: 'logo', sec: 8, item: { url: 'ulogo' } });
+    expect(m.wall.live.all).toMatchObject({ mediaId: 'pano', piece: 1, pieces: [0, 1, 2, 3] });
+    expect(m.wall.live.tv).toMatchObject({ mediaId: 'a' });
+    expect(m.fallback.find((i) => i.mediaId === 'pano').pieces).toEqual([0, 1, 2, 3]);
+    expect(m.assets.map((x) => x.mediaId).sort()).toEqual(['a', 'b', 'logo', 'pano']);
+    const t1 = buildManifest({ screen: { id: 't1' }, schedules: [], playlists, media, walls });
+    expect(t1.wall.live.tv).toBeUndefined();
+  });
+});
