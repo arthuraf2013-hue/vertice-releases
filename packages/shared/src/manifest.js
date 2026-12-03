@@ -1,7 +1,7 @@
 import { DEFAULT_IMAGE_SECONDS, ORDER_BOARD_DEFAULTS, DISPLAY_DEFAULTS, DISPLAY_LIMITS, FIT_MODES, MEDIA_ADJUST_LIMITS } from './constants.js';
 import { normalizeApp, appDefaultSeconds, priceListForTv } from './apps.js';
 import { gifAutoSeconds } from './gif.js';
-import { wallForScreen, wallCell, normalizeWall } from './wall.js';
+import { wallForScreen, wallCell, normalizeWall, wallNumbers, wallSectors, sectorOfCell, sectorOrder, normalizeComposite, piecesForSector } from './wall.js';
 import { layoutForScreen, normalizeLayout, hoursFor, normalizeAlert } from './signage.js';
 import { overlaysForScreen } from './overlay.js';
 import { tasksForScreen, normalizeStayFront } from './launcher.js';
@@ -107,9 +107,21 @@ export function expandPlaylist(playlist, mediaById, priceById = null) {
         validTo: earlierDate(it.validTo, m.validTo),
         ...(m.advertiserId ? { advertiserId: m.advertiserId } : {}),
         ...dayp(m),
+        ...compositeOf(m, mediaById),
       };
     })
     .filter(Boolean);
+}
+
+/** Arte para várias TVs: a forma da grade e, se vier em vários arquivos, os arquivos (baixados junto). */
+function compositeOf(m, mediaById) {
+  const c = normalizeComposite(m.composite);
+  if (!c || (m.type !== 'image' && m.type !== 'video')) return {};
+  if (!c.parts) return { composite: c };
+  const parts = c.parts.map((id) => mediaById.get(id)).filter((x) => x?.url && x.type === 'image');
+  if (parts.length !== c.parts.length) return {};
+  const assets = parts.map((x) => ({ mediaId: x.id, url: x.url, ext: x.ext || guessExt(x), sizeBytes: x.sizeBytes || 0 }));
+  return { composite: { ...c, parts: assets }, extraAssets: assets };
 }
 
 /** Aplicativo na playlist: não tem arquivo; leva o tipo, a configuração e (Price) a tabela. */
@@ -309,9 +321,28 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
   if (w && playlistById.get(w.playlistId)) {
     const nw = normalizeWall(w);
     const cell = wallCell(nw, screen.id);
+    const index = cell.row * nw.cols + cell.col;
+    const numbers = wallNumbers(nw);
+    const sectors = wallSectors(nw);
+    const sector = sectorOfCell(sectors, index);
+    const minNumber = Math.min(...numbers.filter((n) => n != null));
     wall = { id: w.id, name: w.name || '', rows: nw.rows, cols: nw.cols, row: cell.row, col: cell.col, bezel: nw.bezel };
+    // Número da TV, setor (a TV mostra o seu pedaço do setor) e som só na TV de menor número.
+    wall.number = numbers[index];
+    wall.audio = numbers[index] === minNumber;
+    if (Number(w.identifyUntil) > 0) wall.identifyUntil = Number(w.identifyUntil);
+    const whole = sector.auto && sector.id === 'all';
+    if (!whole) {
+      wall.sector = { id: sector.id, name: sector.name, rows: sector.rows, cols: sector.cols, row: cell.row - sector.r0, col: cell.col - sector.c0, slot: sectorOrder(sector, numbers).indexOf(index), size: sectorOrder(sector, numbers).length };
+    }
     slots.length = 0;
-    fallback = expandPlaylist(playlistById.get(w.playlistId), mediaById, priceById);
+    const pl = playlistById.get(sector.playlistId) || playlistById.get(w.playlistId);
+    // Arte composta: qual pedaço esta TV mostra (-1 = nenhum: tela preta).
+    fallback = expandPlaylist(pl, mediaById, priceById).map((it) => {
+      if (!it.composite) return it;
+      const map = piecesForSector({ sector, wall: nw, numbers, composite: it.composite, map: w.pieceMaps?.[it.mediaId] });
+      return { ...it, piece: map[screen.id] ?? -1 };
+    });
   }
 
   // Ajustes desta tela para mídias específicas valem mais que tudo (playlist, mídia e padrão).
@@ -353,7 +384,8 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
   // Só o que tem arquivo para baixar (aplicativos se montam na TV).
   const files = [
     ...allItems.filter((it) => it.url),
-    ...allItems.flatMap((it) => it.extraAssets || []), // fotos das peças do Estúdio
+    // Fotos das peças do Estúdio e arquivos das artes compostas (estes só servem nas TVs de um wall).
+    ...allItems.flatMap((it) => (it.composite && !wall ? [] : it.extraAssets || [])),
     ...(layout?.bar?.logo ? [layout.bar.logo] : []), // logo da barra inferior
     ...overlayLayers.filter((o) => o.image).map((o) => o.image), // logos da sobreposição
   ];

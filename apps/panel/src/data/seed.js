@@ -18,6 +18,14 @@ ${unit ? `<text x="${20 + price.length * 19}" y="128" font-family="Manrope,sans-
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/** Arte feita para várias TVs (demonstração): uma faixa larga com uma palavra em cada pedaço. */
+export function panoArt({ cols, rows = 1, words, w = 1920, h = 1080 }) {
+  const W = w * cols, H = h * rows;
+  const text = words.map((t, i) => `<text x="${(i % cols) * w + w / 2}" y="${Math.floor(i / cols) * h + h * 0.6}" font-family="Sora,sans-serif" font-weight="700" font-size="${h * 0.2}" fill="#fff" text-anchor="middle">${t}</text>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#3C3489"/><stop offset=".5" stop-color="#0F6E56"/><stop offset="1" stop-color="#D85A30"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/><circle cx="${W * 0.86}" cy="${H * 0.28}" r="${h * 0.22}" fill="#FAC775"/>${text}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 
@@ -103,6 +111,13 @@ export function seedDemo({ set: put }) {
     });
   });
 
+  // Artes para o video wall: uma já marcada (4 TVs) e outra que o painel só "acha" pela proporção.
+  const verao = panoArt({ cols: 4, words: ['Verão', 'chegou:', 'tudo com', '30% OFF'] });
+  set(`${c}/media/m-verao`, { name: 'Vitrine de verão (4 telas).png', type: 'image', url: verao, thumbUrl: verao, sizeBytes: Math.round(1.9 * 1024 * 1024), ext: 'png', width: 7680, height: 1080, composite: { cols: 4, rows: 1, gaps: false }, compositeChecked: true, storagePath: 'companies/demo/media/m-verao', createdAt: now - 2 * DAY, createdBy: 'Cristina Albuquerque' });
+  const natal = panoArt({ cols: 3, words: ['Feliz', 'Natal', 'Boa Massa'] });
+  set(`${c}/media/m-natal-wall`, { name: 'Faixa de Natal.png', type: 'image', url: natal, thumbUrl: natal, sizeBytes: Math.round(1.4 * 1024 * 1024), ext: 'png', width: 5760, height: 1080, storagePath: 'companies/demo/media/m-natal-wall', createdAt: now - 1 * DAY, createdBy: 'Cristina Albuquerque' });
+  set(`${c}/playlists/p-verao`, { name: 'Vitrine de verão', updatedAt: now - 2 * DAY, items: [{ mediaId: 'm-verao', durationSec: 20 }] });
+
   set(`${c}/playlists/p1`, {
     name: 'Café da manhã', updatedAt: now - 2 * 1440 * MIN,
     items: [{ mediaId: 'm2', durationSec: 10 }, { mediaId: 'm4', durationSec: 10 }, { mediaId: 'm1', durationSec: 8 }, { mediaId: 'm7' }, { mediaId: 'price_pl1' }, { mediaId: 'app-clock' }],
@@ -144,9 +159,11 @@ export function seedDemo({ set: put }) {
     ['s4', 'VTX-0004', 'Caixa 2', 'u2', ['g1'], { lastSeen: now - 27 * MIN, nowPlaying: { mediaId: 'm2', name: 'Café + pão de queijo.png' } }, { mode: 'overlay' }],
     ['s5', 'VTX-0005', 'Vitrine Casa Forte', 'u2', ['g2'], { lastSeen: now - 3 * 60 * MIN - 12 * MIN, nowPlaying: { mediaId: 'm5', name: 'Vitrine de bolos.mp4' } }, { mode: 'off' }],
     ['s6', 'VTX-0006', 'Totem da entrada', 'u2', [], { lastSeen: now - 4 * MIN, simulate: 'live', appVersion: '0.0.9', orientation: 'portrait', nowPlaying: { mediaId: 'm7', name: 'Institucional Boa Massa.mp4' } }, { mode: 'off' }],
+    // TVs do video wall da vitrine de Casa Forte (3×2).
+    ...[7, 8, 9, 10, 11].map((n) => [`s${n}`, `VTX-00${String(n).padStart(2, '0')}`, `Painel ${n - 5}`, 'u2', ['g2'], { lastSeen: now - 1 * MIN, simulate: 'live', appVersion: '0.3.9', nowPlaying: { mediaId: 'm-verao', name: 'Vitrine de verão (4 telas).png' } }, { mode: 'off' }]),
   ];
   // Onde cada TV está (audiência), apps da TV Box e o horário individual da vitrine de Casa Forte.
-  const placement = { s1: 'caixa', s2: 'vitrine', s3: 'interna', s4: 'caixa', s5: 'vitrine', s6: 'entrada' };
+  const placement = { s1: 'caixa', s2: 'vitrine', s3: 'interna', s4: 'caixa', s5: 'vitrine', s6: 'entrada', s7: 'vitrine', s8: 'vitrine', s9: 'vitrine', s10: 'vitrine', s11: 'vitrine' };
   const tvApps = [
     { pkg: 'com.google.android.tvlauncher', label: 'Google TV', home: true },
     { pkg: 'com.google.android.youtube.tv', label: 'YouTube', home: false },
@@ -215,7 +232,12 @@ export function seedDemo({ set: put }) {
     app: { kind: 'studio', config: { template: 'notice', theme: 'brand', fields: { icon: 'clock', overline: 'NOVO HORÁRIO', title: 'Abrimos aos domingos', text: 'A partir de 15/11, das 7h às 13h.' } } } });
 
   // Video wall (Fase 3).
-  set(`${c}/videowalls/vw1`, { name: 'Vitrine Casa Forte', rows: 1, cols: 2, cells: ['s4', 's5'], playlistId: 'p1', bezel: 1.5, active: true, createdAt: now - 6 * 1440 * MIN });
+  // 3×2: TV 1 e TV 4 com a playlist principal, e as outras quatro num setor com a arte de 4 TVs.
+  set(`${c}/videowalls/vw1`, {
+    name: 'Vitrine Casa Forte', rows: 2, cols: 3, cells: ['s5', 's7', 's8', 's9', 's10', 's11'], playlistId: 'p1', bezel: 1.5, active: true,
+    numbering: 'reading', mode: 'sectors', sectors: [{ id: 'sv', name: 'Promoção', cells: [1, 2, 4, 5], playlistId: 'p-verao' }],
+    pieceMaps: {}, createdAt: now - 6 * 1440 * MIN,
+  });
 
   // Anunciantes (Fase 3).
   const isoDay = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
