@@ -30,10 +30,10 @@ const GUIDES = [
     'Ou crie um kit inteiro (comunicação interna, varejo, academia) com a playlist pronta.',
   ], link: ['/biblioteca', 'Abrir Biblioteca'] },
   { id: 'zonas', icon: 'layout', title: 'Dividir a tela em zonas e pôr a barra inferior', level: 'Intermediário', steps: [
-    'Em Layouts, escolha um modelo (lateral, dividida, em L).',
-    'Em cada zona, escolha o que passa: a programação, um aplicativo ou uma imagem fixa.',
-    'Ligue a barra inferior com hora, clima, avisos e o seu logo, e aplique às telas.',
-  ], link: ['/layouts', 'Abrir Layouts'] },
+    'Em Telas, abra a TV e vá em "Layout e zonas".',
+    'Desenhe as zonas (ou escolha um layout pronto) e diga o que passa em cada uma: a programação ou uma playlist.',
+    'Ligue a barra inferior com hora, avisos e o seu logo, e salve: a TV muda em segundos.',
+  ], link: ['/telas', 'Abrir Telas'] },
   { id: 'senhas', icon: 'bell', title: 'Chamar senha ou nome na TV', level: 'Intermediário', steps: [
     'Crie o aplicativo Chamada de senhas com os tipos (Normal, Preferencial) e os guichês.',
     'Coloque numa playlist da TV da recepção.',

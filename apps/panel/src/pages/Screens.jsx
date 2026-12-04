@@ -19,6 +19,7 @@ import {
 import { Icon } from '../ui/Icon.jsx';
 import { ScreenDisplay } from './ScreenDisplay.jsx';
 import { ScreenMediaBoard } from './ScreenMedia.jsx';
+import { ScreenLayout } from './ScreenLayout.jsx';
 import { ScreenRemote } from './ScreenRemote.jsx';
 import { Units, HoursFields } from './CompanyExtra.jsx';
 import { ScreenSim } from './ScreenSim.jsx';
@@ -330,6 +331,12 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
 
         <ScreenRemote base={base} screen={screen} now={now} readOnly={readOnly} />
         {onLink && <LinkInfo screen={screen} screens={screens} onManage={onLink} />}
+
+        <div className="vx-subsection">
+          <h3 className="vx-subtitle"><Icon name="layout" />Layout e zonas</h3>
+          <p className="vx-help">Divida esta TV em zonas (programação numa, clima, Wi-Fi ou cardápio nas outras) ou deixe a programação em tela inteira.</p>
+          <ScreenLayout screen={screen} screens={screens} readOnly={readOnly} />
+        </div>
 
         <div className="vx-subsection">
           <h3 className="vx-subtitle"><Icon name="image" />Mídias desta tela</h3>

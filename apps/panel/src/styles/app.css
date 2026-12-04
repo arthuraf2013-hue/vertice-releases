@@ -2060,3 +2060,9 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-upload-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 .vx-upload-stuck { color: var(--status-warn); font-weight: 700; }
 .vx-upload-err { white-space: normal; max-width: 520px; }
+
+/* Layout e zonas dentro da tela */
+.vx-scr-layout { display: grid; gap: var(--space-3); }
+.vx-scr-layout-now { display: flex; align-items: center; gap: var(--space-3); }
+.vx-scr-layout-now > div { display: grid; gap: 2px; }
+.vx-scr-layout-actions { display: grid; gap: var(--space-2); }

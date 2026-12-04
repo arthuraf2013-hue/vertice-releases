@@ -104,7 +104,7 @@ export function LayoutThumb({ template, bar, side = 30, size = 'md', boxes = nul
   );
 }
 
-function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSaved }) {
+export function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSaved, forScreen = null }) {
   const [f, setF] = useState(() => ({ ...value, bar: { ...value.bar, lines: value.bar?.lines || [] } }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -134,7 +134,7 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
 
   const save = async () => {
     if (!f.name?.trim()) return setError('Dê um nome para o layout.');
-    if (!f.groupIds.length && !f.screenIds.length) return setError('Escolha pelo menos um grupo ou uma tela.');
+    if (!forScreen && !f.groupIds.length && !f.screenIds.length) return setError('Escolha pelo menos um grupo ou uma tela.');
     const missing = LAYOUT_TEMPLATES[n.template].zones.find((z) => !n.zones[z]?.playlistId);
     if (missing) return setError(`Escolha a playlist da zona "${ZONE_LABEL[missing]}".`);
     if (custom) {
@@ -149,18 +149,19 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
       const data = {
         name: f.name.trim(), template: n.template, sideWidth: n.sideWidth, zones: custom ? {} : n.zones, bar: n.bar, border: n.border,
         ...(custom ? { boxes: normalizeBoxes(f.boxes), frame: n.frame, grid: n.grid } : {}),
-        groupIds: f.groupIds, screenIds: f.screenIds, active: f.active !== false, updatedAt: api.NOW,
+        groupIds: f.groupIds || [], screenIds: forScreen ? [...new Set([...(f.screenIds || []), forScreen.id])] : f.screenIds, active: f.active !== false, updatedAt: api.NOW,
       };
-      if (f.id) await api.update(`${base}/layouts/${f.id}`, data);
-      else await api.add(`${base}/layouts`, { ...data, createdAt: api.NOW });
-      await onSaved();
+      let id = f.id;
+      if (id) await api.update(`${base}/layouts/${id}`, data);
+      else id = await api.add(`${base}/layouts`, { ...data, createdAt: api.NOW });
+      await onSaved(id);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} width={1100} icon="layout" title={f.id ? 'Editar layout' : 'Novo layout'} subtitle="A zona principal mostra a programação de cada tela. As outras zonas tocam a playlist escolhida, sem som."
+    <Modal open onClose={onClose} width={1100} icon="layout" title={forScreen ? `Layout de ${forScreen.name}` : f.id ? 'Editar layout' : 'Novo layout'} subtitle={forScreen ? 'Divida esta TV em zonas: a zona da programação mostra a grade da tela; as outras tocam a playlist escolhida, sem som.' : 'A zona principal mostra a programação de cada tela. As outras zonas tocam a playlist escolhida, sem som.'}
       footer={<>
         {error && <span className="vx-field-error vx-mr-auto"><Icon name="alert" />{error}</span>}
         <Button onClick={onClose}>Cancelar</Button>
@@ -244,9 +245,9 @@ function LayoutEditor({ value, playlists, media, groups, screens, onClose, onSav
               </div>
             </>
           )}
-          <div className="vx-divider" />
-          <PillGroup label="Grupos de telas" value={f.groupIds} onChange={(groupIds) => setF({ ...f, groupIds })} options={groups.map((g) => ({ value: g.id, label: g.name }))} />
-          <PillGroup label="Telas avulsas" value={f.screenIds} onChange={(screenIds) => setF({ ...f, screenIds })} options={screens.map((s) => ({ value: s.id, label: s.name }))} help="Se a tela estiver em dois layouts, vale o marcado direto nela." />
+          {!forScreen && <div className="vx-divider" />}
+          {!forScreen && <PillGroup label="Grupos de telas" value={f.groupIds} onChange={(groupIds) => setF({ ...f, groupIds })} options={groups.map((g) => ({ value: g.id, label: g.name }))} />}
+          {!forScreen && <PillGroup label="Telas avulsas" value={f.screenIds} onChange={(screenIds) => setF({ ...f, screenIds })} options={screens.map((s) => ({ value: s.id, label: s.name }))} help="Se a tela estiver em dois layouts, vale o marcado direto nela." />}
         </div>
         <div className="vx-app-preview">
           <div className="vx-section-head"><span className="vx-label">Prévia na TV</span><Chip>{LAYOUT_TEMPLATES[n.template].label}</Chip></div>
