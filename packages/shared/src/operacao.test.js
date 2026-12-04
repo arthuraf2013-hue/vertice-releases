@@ -59,12 +59,17 @@ describe('horário do cliente ou da tela', () => {
   const company = { hours: { enabled: true, open: '08:00', close: '18:00', days: [1, 2, 3, 4, 5] } };
   const unit = { name: 'Centro', hours: { enabled: true, open: '09:00', close: '21:00', days: [1, 2, 3, 4, 5, 6] } };
   it('tela segue unidade, empresa ou o próprio horário', () => {
-    expect(hoursFor(company, null, screen).open).toBe('08:00');
-    expect(hoursFor(company, unit, screen).open).toBe('09:00');
+    const client = { ...screen, hoursMode: 'client' };
+    expect(hoursFor(company, null, client).open).toBe('08:00');
+    expect(hoursFor(company, unit, client).open).toBe('09:00');
+    // Padrão: exibe sempre, mesmo com horário na empresa.
+    expect(hoursFor(company, unit, screen).enabled).toBe(false);
+    expect(hoursFor(company, unit, { ...screen, hoursMode: 'always' }).enabled).toBe(false);
     const own = { ...screen, hoursMode: 'own', hours: { enabled: true, open: '07:00', close: '23:00', days: [0, 1, 2, 3, 4, 5, 6] } };
     expect(hoursFor(company, unit, own).open).toBe('07:00');
     expect(hoursSource(company, unit, own)).toBe('Horário individual da tela');
-    expect(hoursSource(company, unit, screen)).toBe('Horário da unidade Centro');
+    expect(hoursSource(company, unit, { ...screen, hoursMode: 'client' })).toBe('Horário da unidade Centro');
+    expect(hoursSource(company, unit, screen)).toBe('Exibe sempre');
   });
 });
 

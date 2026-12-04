@@ -9,7 +9,7 @@ import {
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { TvPreview } from '../ui/TvPreview.jsx';
-import { ZoneDesigner, zoneOptions } from './ZoneDesigner.jsx';
+import { ZoneDesigner, ZoneContent } from './ZoneDesigner.jsx';
 
 /**
  * Layouts: a tela dividida em zonas (a programação na principal e playlists fixas nas outras)
@@ -199,8 +199,7 @@ export function LayoutEditor({ value, playlists, media, groups, screens, onClose
             </Field>
           )}
           {LAYOUT_TEMPLATES[n.template].zones.map((z) => (
-            <Select key={z} label={ZONE_LABEL[z]} value={zoneVal(z)} onChange={(e) => setZone(z, e.target.value)}
-              options={zoneOptions(playlists, media, !zoneVal(z), { main: false })}
+            <ZoneContent key={z} label={ZONE_LABEL[z]} value={zoneVal(z)} onChange={(v) => setZone(z, v)} playlists={playlists} media={media} main={false}
               help={z === 'side' ? 'Boa para um app (clima, classificação, Wi-Fi, senhas) ou uma playlist.' : z === 'foot' ? 'Faixa baixa: um app (loterias, cotações, relógio) se ajusta sozinho à faixa.' : undefined} />
           ))}
           {n.template !== 'full' && (

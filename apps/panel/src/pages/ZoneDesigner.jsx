@@ -3,7 +3,9 @@ import {
   LAYOUT_FRAMES, LAYOUT_GRIDS, ZONE_ROTATIONS, ZONE_COLORS, MAX_BOXES, LAYOUT_TEMPLATES,
   boxesOverlap, boxPx, templateBoxes,
 } from '@vertice/shared';
-import { Button, Input, Select, Segmented } from '../ui/kit.jsx';
+import { Button, Input, Select, Segmented, Modal, MediaThumb } from '../ui/kit.jsx';
+import { useSession } from '../session.jsx';
+import { uploadMedia, mediaProblem } from '../data/mediaUpload.js';
 import { Icon } from '../ui/Icon.jsx';
 
 const pct = (u, n) => Math.round((u / n) * 100 * 1e4) / 1e4;
@@ -212,9 +214,8 @@ export function ZoneDesigner({ value, playlists, media = [], onChange }) {
           </div>
           <div className="vx-zd-grid4">
             <Input label="Nome" value={selected.name} maxLength={30} onChange={(e) => editBox(selected.id, { name: e.target.value })} />
-            <Select label="O que aparece nesta zona" value={zoneValue(selected)}
-              onChange={(e) => editBox(selected.id, zonePatch(e.target.value))}
-              options={zoneOptions(playlists, media, !zoneValue(selected))} />
+            <ZoneContent label="O que aparece nesta zona" value={zoneValue(selected)} playlists={playlists} media={media}
+              onChange={(v) => editBox(selected.id, zonePatch(v))} />
             <Select label="Giro do conteúdo" value={String(selected.rotate || 0)} onChange={(e) => editBox(selected.id, { rotate: Number(e.target.value) })}
               options={Object.entries(ZONE_ROTATIONS).map(([v, label]) => ({ value: v, label }))} />
           </div>
@@ -241,15 +242,74 @@ export function zonePatch(v) {
   if (v.startsWith('pl:')) return { content: 'playlist', playlistId: v.slice(3), mediaId: '' };
   return { content: 'playlist', playlistId: '', mediaId: '' };
 }
-/** Opções: programação, aplicativos criados, playlists e mídias (imagem e vídeo). */
-export function zoneOptions(playlists, media, empty, { main = true } = {}) {
+/**
+ * Opções: programação, aplicativos criados e playlists. Imagem e vídeo não entram na lista (seriam
+ * centenas): vêm de "Escolher imagem ou vídeo…", que abre a biblioteca; a escolhida aparece aqui.
+ */
+export function zoneOptions(playlists, media, value, { main = true } = {}) {
   const apps = media.filter((m) => m.type === 'app').sort((a, b) => a.name.localeCompare(b.name));
-  const files = media.filter((m) => m.type === 'image' || m.type === 'video').sort((a, b) => a.name.localeCompare(b.name));
+  const cur = value?.startsWith('m:') ? media.find((m) => m.id === value.slice(2)) : null;
   return [
     ...(main ? [{ value: '__main', label: 'Programação da tela (com som)' }] : []),
-    ...(empty ? [{ value: '', label: 'Escolha o que aparece' }] : []),
+    ...(!value ? [{ value: '', label: 'Escolha o que aparece' }] : []),
     ...apps.map((m) => ({ value: `m:${m.id}`, label: `App: ${m.name}` })),
     ...playlists.map((p) => ({ value: `pl:${p.id}`, label: `Playlist: ${p.name}` })),
-    ...files.map((m) => ({ value: `m:${m.id}`, label: `${m.type === 'video' ? 'Vídeo' : 'Imagem'}: ${m.name}` })),
+    ...(cur && cur.type !== 'app' ? [{ value: value, label: `${cur.type === 'video' ? 'Vídeo' : 'Imagem'}: ${cur.name}` }] : []),
+    { value: '__file', label: 'Escolher imagem ou vídeo…' },
   ];
+}
+
+/** Seletor do conteúdo da zona, com a biblioteca de imagens e vídeos (e envio na hora) à parte. */
+export function ZoneContent({ label, value, onChange, playlists, media, main = true, help }) {
+  const [picking, setPicking] = useState(false);
+  return (
+    <>
+      <Select label={label} value={value} help={help}
+        onChange={(e) => (e.target.value === '__file' ? setPicking(true) : onChange(e.target.value))}
+        options={zoneOptions(playlists, media, value, { main })} />
+      {picking && <MediaPick media={media} value={value} onPick={(id) => { onChange(`m:${id}`); setPicking(false); }} onClose={() => setPicking(false)} />}
+    </>
+  );
+}
+
+function MediaPick({ media, value, onPick, onClose }) {
+  const { base, member, company } = useSession();
+  const [busy, setBusy] = useState(0);
+  const [err, setErr] = useState('');
+  const [q, setQ] = useState('');
+  const files = media.filter((m) => (m.type === 'image' || m.type === 'video') && (!q || m.name.toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const send = async (file) => {
+    if (!file) return;
+    const quota = Number(company?.storageQuotaMB) || 0;
+    const problem = mediaProblem(file, quota > 0 ? Math.max(0, quota * 1048576 - (Number(company.storageUsedBytes) || 0)) : null);
+    if (problem) { setErr(problem); return; }
+    setErr(''); setBusy(0.01);
+    try {
+      const up = await uploadMedia({ base, file, actor: member?.name || '', onProgress: (x) => setBusy(Math.max(0.01, x)) });
+      onPick(up.id);
+    } catch (e) { setErr(e.message || 'Não deu para enviar agora.'); } finally { setBusy(0); }
+  };
+  return (
+    <Modal open onClose={onClose} width={900} icon="image" title="Imagem ou vídeo para a zona" subtitle="Escolha da biblioteca ou envie um arquivo novo (ele também fica em Mídias).">
+      <div className="vx-row">
+        <label className="vx-imgpick-up vx-grow">
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" onChange={(e) => send(e.target.files?.[0])} disabled={!!busy} />
+          <Icon name="upload" />{busy ? `Enviando… ${Math.round(busy * 100)}%` : 'Enviar do computador ou do celular'}
+        </label>
+        <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar na biblioteca" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar mídia" /></div>
+      </div>
+      {err && <p className="vx-help vx-help-warn"><Icon name="alert" />{err}</p>}
+      {files.length ? (
+        <div className="vx-adv-picker">
+          {files.map((m) => (
+            <button key={m.id} type="button" className={`vx-adv-pick ${value === `m:${m.id}` ? 'is-on' : ''}`} onClick={() => onPick(m.id)}>
+              <MediaThumb media={m} />
+              <span className="vx-ellipsis">{m.name}</span>
+            </button>
+          ))}
+        </div>
+      ) : <p className="vx-muted">{q ? 'Nada com esse nome.' : 'Nenhuma imagem ou vídeo na biblioteca ainda.'}</p>}
+    </Modal>
+  );
 }
