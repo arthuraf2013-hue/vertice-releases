@@ -18,7 +18,7 @@ import {
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { ScreenDisplay } from './ScreenDisplay.jsx';
-import { ScreenMediaList } from './ScreenMediaAdjust.jsx';
+import { ScreenMediaBoard } from './ScreenMedia.jsx';
 import { ScreenRemote } from './ScreenRemote.jsx';
 import { Units, HoursFields } from './CompanyExtra.jsx';
 import { ScreenSim } from './ScreenSim.jsx';
@@ -331,6 +331,12 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
         <ScreenRemote base={base} screen={screen} now={now} readOnly={readOnly} />
         {onLink && <LinkInfo screen={screen} screens={screens} onManage={onLink} />}
 
+        <div className="vx-subsection">
+          <h3 className="vx-subtitle"><Icon name="image" />Mídias desta tela</h3>
+          <p className="vx-help">Cada mídia como aparece nesta TV, na ordem em que toca. Arraste (ou use as setas) para mudar a ordem; "Ajustar" muda o preenchimento, o tamanho e a posição só aqui.</p>
+          <ScreenMediaBoard screen={screen} mediaById={mediaById} display={f.display} readOnly={readOnly} />
+        </div>
+
         <div className="vx-form-row">
           <Input label="Nome da tela" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <Select label="Unidade" value={f.unitId} onChange={(e) => setF({ ...f, unitId: e.target.value })}
@@ -406,12 +412,6 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
           <p className="vx-help">Gire o conteúdo conforme a TV foi instalada e acerte as bordas se a TV cortar a imagem.</p>
           <ScreenDisplay value={f.display} onChange={changeDisplay} disabled={readOnly} appVersion={screen.appVersion}
             calibrating={calibrating} calibBusy={calibBusy} onCalibrate={calibrate} />
-        </div>
-
-        <div className="vx-subsection">
-          <h3 className="vx-subtitle"><Icon name="image" />Ajustes por mídia nesta tela</h3>
-          <p className="vx-help">Mude o preenchimento, o tamanho e a posição de uma mídia só nesta TV. As outras telas continuam com o ajuste da mídia.</p>
-          <ScreenMediaList screen={screen} mediaById={mediaById} display={f.display} readOnly={readOnly} />
         </div>
 
         <div className="vx-subsection">

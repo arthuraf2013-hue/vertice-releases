@@ -76,6 +76,8 @@ const DEMO_APPS = {
   survey: { kind: 'survey', config: { title: 'Sua opinião importa', subtitle: 'Leva menos de 1 minuto', questions: [{ type: 'nps', text: 'De 0 a 10, quanto você recomendaria a gente a um amigo?' }, { type: 'stars', text: 'Como foi o atendimento hoje?' }], link: 'https://vertice.vettasistemas.com.br/pesquisa?e=demo&m=demo', theme: 'brand' } },
   radio: { kind: 'radio', config: { url: 'https://example.com/radio.mp3', name: 'Rádio Boa Massa', slogan: 'A trilha do seu café da manhã', theme: 'night' } },
   clock2: { kind: 'clock', config: { style: 'both', showSeconds: true, dateFormat: 'full', message: 'Bom dia! Pão quentinho até as 10h', theme: 'brand' } },
+  // Votação de músicas (&app=musica&mode=duel).
+  musica: { kind: 'spotify', config: { url: 'https://open.spotify.com/playlist/37i9dQZF1DX0FOF1IUWK1W', title: 'Trilha da casa', headline: 'A trilha sonora da casa', tracks: '', showQr: true, theme: params.get('tema') || 'night', vote: true, voteMode: params.get('mode') === 'duel' ? 'duel' : 'rank', voteId: 'demo', voteLink: 'https://vertice.vettasistemas.com.br/musica?e=demo&m=demo' } },
 };
 // Peças do Estúdio (&app=studio&tpl=offer|notice|menu|welcome|event), com uma "foto" desenhada.
 const PHOTO = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900"><defs><radialGradient id="g" cx=".4" cy=".4"><stop offset="0" stop-color="#F2C46B"/><stop offset=".6" stop-color="#B8642A"/><stop offset="1" stop-color="#3B1A0C"/></radialGradient></defs><rect width="1200" height="900" fill="url(#g)"/><circle cx="600" cy="470" r="250" fill="#E9B26A" stroke="#7A3B14" stroke-width="30"/><path d="M380 470 Q600 300 820 470" stroke="#7A3B14" stroke-width="18" fill="none"/></svg>')}`;

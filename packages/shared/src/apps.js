@@ -419,9 +419,9 @@ export const APP_KINDS = {
     label: 'Playlist do Spotify',
     icon: 'music',
     group: 'Interação',
-    desc: 'A playlist da casa na tela: capa, nome, faixas em destaque e QR para o cliente seguir no Spotify.',
+    desc: 'A playlist da casa na tela: capa, nome, faixas e QR. Com a votação, o público sobe e desce as músicas ou escolhe a próxima num duelo.',
     defaultSec: 15,
-    defaults: { url: '', title: '', cover: '', headline: 'A trilha sonora da casa', subtitle: 'Aponte a câmera e siga no Spotify', tracks: '', showQr: true, imageMediaId: '', theme: 'night' },
+    defaults: { url: '', title: '', cover: '', headline: 'A trilha sonora da casa', subtitle: 'Aponte a câmera e siga no Spotify', tracks: '', showQr: true, imageMediaId: '', theme: 'night', vote: false, voteMode: 'rank', voteId: '', voteLink: '' },
   },
   studio: {
     label: 'Peça do Estúdio',

@@ -17,7 +17,8 @@
     "./audience": "./src/audience.js",
     "./llm": "./src/llm.js",
     "./soundtrack": "./src/soundtrack.js",
-    "./livequiz": "./src/livequiz.js"
+    "./livequiz": "./src/livequiz.js",
+    "./musicvote": "./src/musicvote.js"
   },
   "scripts": {
     "test": "vitest run"

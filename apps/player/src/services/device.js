@@ -311,8 +311,10 @@ export function createDevice(onChange) {
 
   /* ---------- Mídias ---------- */
   function runSync(manifest) {
-    cache.sync(manifest.assets || [], (sync) => {
+    const assets = manifest.assets || [];
+    cache.sync(assets, (sync) => {
       set({ sync, cacheVersion: state.cacheVersion + 1 });
+      noteFiles(assets, sync.status);
       // Avisa o painel na hora em que começa/termina de baixar (não espera o próximo minuto).
       if (sync.status !== lastSyncSent) {
         lastSyncSent = sync.status;
@@ -366,6 +368,22 @@ export function createDevice(onChange) {
   let home = null;
   let homeKey = '';
   let homePending = false;
+  // Mídias já baixadas e as que faltam (Telas › Mídias desta tela): só quando a lista muda.
+  let files = null;
+  let filesKey = '';
+  let filesPending = false;
+
+  function noteFiles(assets, status) {
+    if (filesKey === 'off') return;
+    const ids = [...new Set(assets.map((a) => a.mediaId))];
+    const ready = ids.filter((id) => cache.isReady(id)).slice(0, 300);
+    const pending = ids.filter((id) => !cache.isReady(id)).slice(0, 300);
+    const key = `${status}|${ready.join(',')}|${pending.join(',')}`;
+    if (key === filesKey) return;
+    filesKey = key;
+    files = { ready, pending, status, at: Date.now() };
+    filesPending = true;
+  }
 
   async function heartbeat() {
     if (!state.companyId || !state.screenId) return;
@@ -387,15 +405,18 @@ export function createDevice(onChange) {
         // Apps do aparelho para escolher nas tarefas (só quando a lista muda).
         ...(appsPending ? { apps } : {}),
         ...(homePending ? { home } : {}),
+        ...(filesPending ? { files } : {}),
       });
       appsPending = false;
       homePending = false;
+      filesPending = false;
       // A medida do relógio só faz falta no Video wall; nas outras telas economiza uma leitura.
       if (state.manifest?.wall) measureClock(ref, t0);
     } catch (e) {
       console.warn('[vx] heartbeat', e.code || e);
       // Regras ainda sem o campo novo "home": deixa de mandar e segue com o sinal de vida normal.
       if (e.code === 'permission-denied' && homePending) { homePending = false; home = null; homeKey = 'off'; return heartbeat(); }
+      if (e.code === 'permission-denied' && filesPending) { filesPending = false; files = null; filesKey = 'off'; return heartbeat(); }
       if (e.code === 'permission-denied' || e.code === 'not-found') verifyPairing();
     }
   }

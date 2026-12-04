@@ -527,6 +527,76 @@ service cloud.firestore {
         allow delete: if hasRole(cid, 'editor');
       }
 
+      // Votação de músicas (Playlist do Spotify): um voto por música (subir ou descer) ou um por
+      // duelo, por aparelho e rodada; o placar muda só 1 na música votada, no mesmo lote.
+      match /musicVotes/{mid} {
+        allow get: if true;
+        allow list: if isMember(cid);
+        allow create, update: if hasRole(cid, 'editor')
+          && request.resource.data.keys().hasOnly(['title', 'mode', 'tracks', 'duel', 'open', 'round', 'history', 'companyName', 'theme', 'url', 'updatedAt'])
+          && request.resource.data.mode in ['rank', 'duel']
+          && request.resource.data.tracks is list && request.resource.data.tracks.size() <= 20
+          && request.resource.data.round is int;
+        allow delete: if hasRole(cid, 'editor');
+
+        match /votes/{vid} {
+          function mv() { return get(/databases/$(database)/documents/companies/$(cid)/musicVotes/$(mid)).data; }
+          function tallyPath() { return /databases/$(database)/documents/companies/$(cid)/musicTallies/$(mid); }
+          function d() { return request.resource.data; }
+          function okRank() {
+            return mv().mode == 'rank'
+              && d().keys().hasOnly(['track', 'dir', 'at'])
+              && d().track is int && d().track >= 0 && d().track < mv().tracks.size()
+              && d().dir in [1, -1]
+              && vid == string(mv().round) + '_' + string(d().track) + '_' + uid();
+          }
+          function okDuel() {
+            return mv().mode == 'duel'
+              && d().keys().hasOnly(['track', 'at'])
+              && d().track is int && mv().get('duel', null) is list && d().track in mv().duel
+              && vid == string(mv().round) + '_d_' + uid();
+          }
+          allow read: if isMember(cid);
+          allow create: if signedIn()
+            && mv().get('open', false) == true
+            && d().at == request.time
+            && (okRank() || okDuel())
+            && getAfter(tallyPath()).data.total == get(tallyPath()).data.get('total', 0) + 1
+            && licensed(cid);
+          allow delete: if hasRole(cid, 'editor');
+        }
+      }
+
+      match /musicTallies/{mid} {
+        function vpath(k) {
+          return /databases/$(database)/documents/companies/$(cid)/musicVotes/$(mid)/votes/$(string(resource.data.round) + '_' + k + '_' + uid());
+        }
+        function nd() { return request.resource.data; }
+        function okRank(k) {
+          return k.matches('[0-9]{1,2}')
+            && nd().diff(resource.data).affectedKeys().hasOnly(['score', 'total', 'last'])
+            && nd().score.diff(resource.data.get('score', {})).affectedKeys().hasOnly([k])
+            && nd().score[k] == resource.data.get('score', {}).get(k, 0) + getAfter(vpath(k)).data.dir;
+        }
+        function okDuel() {
+          let k = string(getAfter(vpath('d')).data.track);
+          return nd().diff(resource.data).affectedKeys().hasOnly(['duel', 'total', 'last'])
+            && nd().duel.diff(resource.data.get('duel', {})).affectedKeys().hasOnly([k])
+            && nd().duel[k] == resource.data.get('duel', {}).get(k, 0) + 1;
+        }
+        function okVote() {
+          let k = nd().get('last', '');
+          return signedIn() && k is string
+            && !exists(vpath(k)) && existsAfter(vpath(k))
+            && nd().total == resource.data.get('total', 0) + 1
+            && ((k == 'd' && okDuel()) || (k != 'd' && okRank(k)));
+        }
+        allow get: if true;
+        allow create: if hasRole(cid, 'editor');
+        allow update: if hasRole(cid, 'editor') || okVote();
+        allow delete: if hasRole(cid, 'editor');
+      }
+
       match /videowalls/{id} {
         allow read: if isMember(cid);
         allow write: if hasRole(cid, 'editor');
@@ -581,12 +651,17 @@ service cloud.firestore {
         // A TV só atualiza o próprio sinal de vida, com o horário do servidor.
         allow update: if hasRole(cid, 'admin')
           || (isScreen(cid, sid)
-              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health', 'away', 'apps', 'home'])
+              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health', 'away', 'apps', 'home', 'files'])
               && request.resource.data.lastSeen == request.time
               // Períodos fora do player (tarefas agendadas) e apps do aparelho: listas curtas.
               && (!('away' in request.resource.data) || (request.resource.data.away is list && request.resource.data.away.size() <= 8))
               && (!('apps' in request.resource.data) || (request.resource.data.apps is list && request.resource.data.apps.size() <= 150))
-              && (!('home' in request.resource.data) || request.resource.data.home == null || (request.resource.data.home is map && request.resource.data.home.size() <= 6)));
+              && (!('home' in request.resource.data) || request.resource.data.home == null || (request.resource.data.home is map && request.resource.data.home.size() <= 6))
+              // Mídias baixadas e as que faltam (Telas › Mídias desta tela).
+              && (!('files' in request.resource.data) || request.resource.data.files == null || (request.resource.data.files is map
+                  && request.resource.data.files.keys().hasOnly(['ready', 'pending', 'status', 'at'])
+                  && request.resource.data.files.ready is list && request.resource.data.files.ready.size() <= 300
+                  && request.resource.data.files.pending is list && request.resource.data.files.pending.size() <= 300)));
 
         // Controle remoto: o painel manda um comando (live/command); a TV responde com o
         // diagnóstico (live/diagnostics, com a resposta em "ack") e a foto da tela (live/screenshot).

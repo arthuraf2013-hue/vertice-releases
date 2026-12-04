@@ -41,3 +41,5 @@ export * from './livequiz.js';
 export * from './pastas.js';
 export * from './mural.js';
 export * from './academy.js';
+export * from './screenfiles.js';
+export * from './musicvote.js';

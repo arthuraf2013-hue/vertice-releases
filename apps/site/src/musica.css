@@ -1,0 +1,25 @@
+.mv-help { margin: -4px 0 12px; opacity: .75; font-size: 15px; }
+.mv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.mv-row { display: grid; grid-template-columns: 22px 1fr auto auto; align-items: center; gap: 8px; padding: 10px 10px 10px 12px; border-radius: 14px; border: 1px solid rgba(10, 26, 68, .12); background: #fff; transition: transform .25s; }
+.mv-pos { font: 800 16px/1 inherit; color: #1160d6; text-align: center; }
+.mv-name { min-width: 0; }
+.mv-name b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 16px; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere; }
+.mv-name span { display: block; font-size: 13px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-score { font: 700 14px/1 inherit; min-width: 28px; text-align: right; opacity: .8; }
+.mv-btns { display: flex; gap: 6px; }
+.mv-btn { width: 42px; height: 42px; border-radius: 12px; border: 2px solid rgba(10, 26, 68, .14); background: #fff; font-size: 20px; line-height: 1; cursor: pointer; color: inherit; }
+.mv-btn:disabled { opacity: .35; cursor: default; }
+.mv-btn[aria-pressed="true"] { opacity: 1; border-color: #1160d6; background: #1160d6; color: #fff; }
+.mv-btn.is-down[aria-pressed="true"] { border-color: #c2412d; background: #c2412d; }
+.mv-btn:focus-visible { outline: 3px solid #e8a93a; outline-offset: 2px; }
+.mv-total { margin: 12px 0 0; font-size: 14px; opacity: .65; }
+.mv-duel { display: grid; gap: 12px; }
+.mv-side { position: relative; overflow: hidden; display: grid; gap: 4px; width: 100%; padding: 22px 18px; border-radius: 18px; border: 2px solid rgba(10, 26, 68, .14); background: #fff; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.mv-side b { position: relative; font-size: 20px; }
+.mv-side span { position: relative; opacity: .7; }
+.mv-side i { position: absolute; inset: 0 auto 0 0; background: rgba(17, 96, 214, .12); transition: width .5s; }
+.mv-side em { position: relative; font-style: normal; font-weight: 800; font-size: 22px; color: #1160d6; }
+.mv-side[aria-pressed="true"] { border-color: #1160d6; }
+.mv-side:disabled { cursor: default; }
+.mv-vs { text-align: center; font-weight: 800; opacity: .5; }
+.mv-spotify { display: block; margin: 16px auto 0; padding: 14px 18px; max-width: 360px; border-radius: 99px; background: #1db954; color: #fff; text-align: center; font-weight: 700; text-decoration: none; }

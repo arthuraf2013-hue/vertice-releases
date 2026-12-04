@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { COMMENT_STATUS, commentLink, timeAgo, qrMatrix, qrPath, formatDateTime, pollResults, pollOptions, voteLink, surveyReport, surveyLink, npsZone, toCsv } from '@vertice/shared';
+import { COMMENT_STATUS, commentLink, timeAgo, qrMatrix, qrPath, formatDateTime, pollResults, pollOptions, voteLink, surveyReport, surveyLink, npsZone, toCsv, rankOrder, duelResult, duelWinner, nextDuel, musicVoteLink, musicTracks, splitTrack, MUSICVOTE_LIMITS } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol, useDoc, useNow } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -9,6 +8,7 @@ import {
   PageHeader, Button, Card, Loading, EmptyState, useToast, useConfirm, Toggle, Tabs, Select, IconButton,
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
+import { Apps } from './Apps.jsx';
 
 /**
  * Comentários: moderação dos murais (app "Mural de comentários"). O público envia pelo QR Code
@@ -20,36 +20,39 @@ export function Comments() {
   const list = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'comments' || m.app?.kind === 'photowall' || m.app?.kind === 'songs').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), [boards]);
   const polls = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'poll'), [boards]);
   const surveys = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'survey'), [boards]);
+  const musics = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'spotify' && m.app?.config?.vote), [boards]);
   const [picked, setPicked] = useState(null);
-  const [view, setView] = useState('murais');
+  const [view, setView] = useState('');
   if (!boards) return <Loading />;
   const board = list.find((b) => b.id === picked) || list[0];
+  const tabs = [
+    ...(list.length ? [{ id: 'murais', label: 'Murais', count: list.length }] : []),
+    ...(polls.length ? [{ id: 'enquetes', label: 'Enquetes', count: polls.length }] : []),
+    ...(surveys.length ? [{ id: 'pesquisas', label: 'Pesquisas', count: surveys.length }] : []),
+    ...(musics.length ? [{ id: 'musicas', label: 'Músicas', count: musics.length }] : []),
+  ];
+  const cur = tabs.find((t) => t.id === view)?.id || tabs[0]?.id;
   return (
     <div className="vx-page">
-      <PageHeader overline="CONTEÚDO" title="Interação" subtitle="Comentários, fotos, pedidos de música e votos do público. Só o que você aprovar aparece nas telas." />
-      {(polls.length > 0 || surveys.length > 0) && (
-        <Tabs value={view} onChange={setView} tabs={[
-          { id: 'murais', label: 'Murais', count: list.length },
-          ...(polls.length ? [{ id: 'enquetes', label: 'Enquetes', count: polls.length }] : []),
-          ...(surveys.length ? [{ id: 'pesquisas', label: 'Pesquisas', count: surveys.length }] : []),
-        ]} />
-      )}
-      {view === 'pesquisas' && surveys.length > 0 ? <Surveys surveys={surveys} base={base} companyId={companyId} canEdit={can('editor')} />
-        : view === 'enquetes' && polls.length > 0 ? <Polls polls={polls} base={base} companyId={companyId} canEdit={can('editor')} /> : !board ? (
-        <Card>
-          <EmptyState icon="message" title="Nenhum mural ainda"
-            action={can('editor') && <Link className="vx-btn vx-btn-primary" to="/aplicativos"><Icon name="plus" />Criar mural em Aplicativos</Link>}>
-            Crie um "Mural de comentários" em Aplicativos e coloque numa playlist. A TV mostra o QR Code e os comentários aprovados.
-          </EmptyState>
-        </Card>
-      ) : (
+      <PageHeader overline="CONTEÚDO" title="Interação" subtitle="Mural, fotos, pedidos de música, enquetes, quiz, pesquisas e votação de músicas: crie, configure e acompanhe aqui. Só o que você aprovar aparece nas telas." />
+      <Apps interaction />
+      {tabs.length > 0 && (
         <>
-          {list.length > 1 && (
-            <div className="vx-comments-pick">
-              <Select label="Mural" value={board.id} onChange={(e) => setPicked(e.target.value)} options={list.map((b) => ({ value: b.id, label: b.name }))} />
-            </div>
-          )}
-          <Board key={board.id} media={board} base={base} companyId={companyId} canEdit={can('editor')} />
+          <h2 className="vx-subtitle vx-interaction-follow"><Icon name="eye" />Acompanhar</h2>
+          {tabs.length > 1 && <Tabs value={cur} onChange={setView} tabs={tabs} />}
+          {cur === 'pesquisas' ? <Surveys surveys={surveys} base={base} companyId={companyId} canEdit={can('editor')} />
+            : cur === 'enquetes' ? <Polls polls={polls} base={base} companyId={companyId} canEdit={can('editor')} />
+              : cur === 'musicas' ? <div className="vx-polls">{musics.map((m) => <MusicVoteCard key={m.id} media={m} base={base} companyId={companyId} canEdit={can('editor')} />)}</div>
+                : board && (
+                  <>
+                    {list.length > 1 && (
+                      <div className="vx-comments-pick">
+                        <Select label="Mural" value={board.id} onChange={(e) => setPicked(e.target.value)} options={list.map((b) => ({ value: b.id, label: b.name }))} />
+                      </div>
+                    )}
+                    <Board key={board.id} media={board} base={base} companyId={companyId} canEdit={can('editor')} />
+                  </>
+                )}
         </>
       )}
     </div>
@@ -108,8 +111,7 @@ function Board({ media, base, companyId, canEdit }) {
 
   return (
     <div className="vx-comments">
-      <Card title={media.name} icon={songs ? 'music' : 'message'}
-        actions={canEdit && <Link className="vx-btn vx-btn-sm" to="/aplicativos"><Icon name="edit" />Configurar</Link>}>
+      <Card title={media.name} icon={songs ? 'music' : 'message'}>
         <div className="vx-comments-board">
           <SmallQr text={link} />
           <div className="vx-comments-board-text">
@@ -211,6 +213,101 @@ function PollCard({ media, base, companyId, canEdit }) {
           </div>
           <div className="vx-comments-link"><code>{link}</code><a className="vx-icon-btn" href={link} target="_blank" rel="noreferrer" aria-label="Abrir a página de votação"><Icon name="link" /></a></div>
           {canEdit && <Toggle label="Recebendo votos" checked={open} onChange={(v) => api.update(`${base}/polls/${media.id}`, { open: v, updatedAt: api.NOW }).then(() => toast(v ? 'Votação aberta.' : 'Votação encerrada.'))} />}
+        </div>
+      </div>
+      {confirmDialog}
+    </Card>
+  );
+}
+
+/* ---------------- Votação de músicas ---------------- */
+
+/**
+ * Votação de músicas (Playlist do Spotify com votação): a ordem votada ou o duelo da vez, ao vivo.
+ * No duelo, quem cuida do som encerra o duelo quando a música escolhida começa e o próximo abre.
+ */
+function MusicVoteCard({ media, base, companyId, canEdit }) {
+  const toast = useToast();
+  const [confirm, confirmDialog] = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const mv = useDoc(`${base}/musicVotes/${media.id}`);
+  const tally = useDoc(`${base}/musicTallies/${media.id}`);
+  const c = media.app?.config || {};
+  const tracks = mv?.tracks?.length ? mv.tracks : musicTracks(c.tracks);
+  const mode = mv?.mode || c.voteMode || 'rank';
+  const link = c.voteLink || musicVoteLink(siteBase(), companyId, media.id);
+  const open = mv ? mv.open !== false : true;
+  const total = Number(tally?.total) || 0;
+  const reset = async () => {
+    if (!(await confirm({ title: 'Zerar os votos?', message: 'A votação recomeça do zero e todo mundo pode votar de novo.', confirmLabel: 'Zerar', danger: true }))) return;
+    const round = (Number(mv?.round) || 0) + 1;
+    await api.batch([
+      { op: 'update', path: `${base}/musicVotes/${media.id}`, data: { round, updatedAt: api.NOW } },
+      { op: 'set', path: `${base}/musicTallies/${media.id}`, data: { round, score: {}, duel: {}, total: 0 } },
+    ]);
+    toast('Votos zerados.');
+  };
+  /** Duelo: a vencedora vai para o histórico e abre o próximo, numa rodada nova. */
+  const nextRound = async () => {
+    setBusy(true);
+    try {
+      const won = duelWinner(mv?.duel || [], tally);
+      const history = [...(mv?.history || []), ...(won != null ? [won] : [])].slice(-MUSICVOTE_LIMITS.history);
+      const duel = nextDuel(tracks.length, mv?.duel || null, history);
+      const round = (Number(mv?.round) || 0) + 1;
+      await api.batch([
+        { op: 'update', path: `${base}/musicVotes/${media.id}`, data: { round, duel, history, updatedAt: api.NOW } },
+        { op: 'set', path: `${base}/musicTallies/${media.id}`, data: { round, score: {}, duel: {}, total: 0 } },
+      ]);
+      toast(won != null ? `"${splitTrack(tracks[won]).title}" venceu. O próximo duelo já está na TV.` : 'Próximo duelo aberto.');
+    } catch (e) {
+      toast(e.message, 'offline');
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** Ranking: a primeira tocou, vai para o fim da fila (abaixo da última). */
+  const played = async (i) => {
+    const score = { ...(tally?.score || {}) };
+    const min = Math.min(0, ...tracks.map((_, k) => Number(score[String(k)]) || 0));
+    score[String(i)] = min - 1;
+    await api.update(`${base}/musicTallies/${media.id}`, { score });
+    toast(`"${splitTrack(tracks[i]).title}" foi para o fim da fila.`);
+  };
+  const duel = mode === 'duel' ? duelResult(tracks, mv?.duel || [], tally) : null;
+  const rows = mode === 'rank' ? rankOrder(tracks, tally) : [];
+  return (
+    <Card title={media.name} icon="music" actions={canEdit && <Button size="sm" icon="sync" onClick={reset}>Zerar votos</Button>}>
+      <div className="vx-comments-board">
+        <SmallQr text={link} />
+        <div className="vx-comments-board-text">
+          <p className="vx-comments-question">{mode === 'duel' ? 'Duelo: qual toca em seguida?' : 'Ordem votada pelo público'}</p>
+          {mode === 'duel' ? (
+            <div className="vx-poll-admin">
+              {duel ? [duel.a, duel.b].map((sd) => (
+                <div key={sd.i} className={`vx-poll-admin-row ${duel.leader === sd.i ? 'is-leader' : ''}`}>
+                  <span>{sd.label}</span><b className="vx-num">{sd.votes} · {sd.pct}%</b>
+                  <i style={{ width: `${sd.pct}%` }} />
+                </div>
+              )) : <span className="vx-faint">Coloque pelo menos duas músicas.</span>}
+              <span className="vx-faint">{total} {total === 1 ? 'voto' : 'votos'} neste duelo{(mv?.history || []).length ? ` · já escolhidas: ${mv.history.map((i) => splitTrack(tracks[i] || '').title).join(', ')}` : ''}</span>
+              {canEdit && duel && <div><Button size="sm" variant="primary" icon="arrowRight" loading={busy} onClick={nextRound}>A escolhida começou: abrir o próximo duelo</Button></div>}
+            </div>
+          ) : (
+            <ol className="vx-music-rank">
+              {rows.map((r) => (
+                <li key={r.i} className={r.pos === 0 ? 'is-next' : ''}>
+                  <b className="vx-num">{r.pos + 1}</b>
+                  <span>{r.label}</span>
+                  <small className={`vx-num ${r.score > 0 ? 'is-up' : r.score < 0 ? 'is-down' : ''}`}>{r.score > 0 ? `+${r.score}` : r.score}</small>
+                  {canEdit && r.pos === 0 && <Button size="sm" variant="ghost" onClick={() => played(r.i)}>Tocou</Button>}
+                </li>
+              ))}
+              <span className="vx-faint">{total} {total === 1 ? 'voto' : 'votos'}. A primeira é a próxima a tocar; depois de tocar, marque "Tocou" e ela vai para o fim.</span>
+            </ol>
+          )}
+          <div className="vx-comments-link"><code>{link}</code><a className="vx-icon-btn" href={link} target="_blank" rel="noreferrer" aria-label="Abrir a página de votação"><Icon name="link" /></a></div>
+          {canEdit && <Toggle label="Recebendo votos" checked={open} onChange={(v) => api.update(`${base}/musicVotes/${media.id}`, { open: v, updatedAt: api.NOW }).then(() => toast(v ? 'Votação aberta.' : 'Votação encerrada.'))} />}
         </div>
       </div>
       {confirmDialog}

@@ -6,6 +6,7 @@ import {
   voteLink, pollOptions, normalizeQueueConfig, sampleQueue, sampleTally, samplePhotos,
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
   liveQuestions, publicQuestions, quizLink, sampleLiveQuiz, liveImages,
+  musicTracks, musicVoteLink, nextDuel,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -26,7 +27,11 @@ const CATALOG = [
   ...Object.entries(APP_KINDS).filter(([, d]) => !d.managed).map(([kind, d]) => ({ id: kind, kind, ...d })),
   ...APP_PRESETS.map((p) => ({ ...p, preset: true })),
 ];
-const GROUPS = ['Todos', ...new Set(CATALOG.map((d) => d.group))];
+/** Aplicativos de interação com o público: criados e configurados em Conteúdo › Interação. */
+export const INTERACTION_KINDS = Object.entries(APP_KINDS).filter(([, d]) => d.group === 'Interação' && !d.managed).map(([k]) => k);
+const isInteraction = (kind) => INTERACTION_KINDS.includes(kind);
+const OTHERS = CATALOG.filter((d) => !isInteraction(d.kind));
+const GROUPS = ['Todos', ...new Set(OTHERS.map((d) => d.group))];
 // Cor e ícone de cada tipo: cartão e menu ficam fáceis de reconhecer de longe.
 const GROUP_LOOK = {
   Todos: { icon: 'apps', tone: '#e3a33b' },
@@ -57,7 +62,11 @@ const FEEDS = [
  * Aplicativos: conteúdo que se atualiza sozinho. Cada app configurado vira uma "mídia" do tipo
  * app e entra nas playlists como qualquer imagem.
  */
-export function Apps() {
+/**
+ * Aplicativos. Com `interaction`, mostra só os de interação com o público (mural, fotos, pedidos
+ * de música, enquete, quiz, pesquisa, Spotify), dentro da página Interação; sem, mostra os outros.
+ */
+export function Apps({ interaction = false } = {}) {
   const { base, companyId, can, member, company } = useSession();
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
@@ -88,11 +97,11 @@ export function Apps() {
   }, [playlists]);
 
   if (!media) return <Loading />;
-  const mine = media.filter((m) => APP_KINDS[m.app?.kind] && !APP_KINDS[m.app.kind].managed).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const mine = media.filter((m) => APP_KINDS[m.app?.kind] && !APP_KINDS[m.app.kind].managed && isInteraction(m.app.kind) === interaction).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const term = norm(q.trim());
   const inGroup = (d) => group === 'Todos' || (group === FAV ? favs.has(d.kind) : group === RAMO ? forMe.has(d.kind) && !d.preset : d.group === group);
-  const catalog = CATALOG.filter((d) => (term ? (norm(`${d.label} ${d.group}`).includes(term) || norm(d.desc).split(/[^a-z0-9]+/).some((w) => term.length >= 4 && w.startsWith(term))) : inGroup(d)))
+  const catalog = interaction ? CATALOG.filter((d) => isInteraction(d.kind)) : CATALOG.filter((d) => !isInteraction(d.kind) && (term ? (norm(`${d.label} ${d.group}`).includes(term) || norm(d.desc).split(/[^a-z0-9]+/).some((w) => term.length >= 4 && w.startsWith(term))) : inGroup(d)))
     .sort((a, b) => (favs.has(b.kind) - favs.has(a.kind)) || ((forMe.has(b.kind) && !b.preset) - (forMe.has(a.kind) && !a.preset)));
   const groups = [FAV, ...(segment ? [RAMO, ...GROUPS] : GROUPS)];
 
@@ -116,6 +125,7 @@ export function Apps() {
     if (e.kind === 'livequiz') return saveLiveQuiz(e, data);
     if (e.kind === 'queue' || e.kind === 'timer') return saveLive(e, data);
     if (e.kind === 'survey') return saveSurvey(e, data);
+    if (e.kind === 'spotify' && (e.config.vote || e.id)) return saveSpotify(e, data);
     if (e.id) {
       await api.update(`${base}/media/${e.id}`, data);
       if (usage.has(e.id)) await rebuildManifests(companyId);
@@ -151,6 +161,50 @@ export function Apps() {
     await api.batch(ops);
     if (usage.has(id)) await rebuildManifests(companyId);
     toast(e.id ? 'Mural salvo.' : `Mural criado. Coloque numa playlist e acompanhe ${e.kind === 'photowall' ? 'as fotos' : e.kind === 'songs' ? 'os pedidos de música' : 'os comentários'} em Interação.`);
+    setEdit(null);
+  };
+
+  /**
+   * Playlist do Spotify com votação: a mídia, a votação pública (lista e duelo da vez) e o placar.
+   * Mudou a lista ou o jeito de votar, os votos recomeçam. Desligou a votação: ela fecha.
+   */
+  const saveSpotify = async (e, data) => {
+    const id = e.id || api.newId(`${base}/media`);
+    const c = e.config;
+    const prev = e.id ? await api.getDoc(`${base}/musicVotes/${id}`) : null;
+    if (!c.vote) {
+      await api.batch([
+        { op: 'update', path: `${base}/media/${id}`, data },
+        ...(prev ? [{ op: 'update', path: `${base}/musicVotes/${id}`, data: { open: false, updatedAt: api.NOW } }] : []),
+      ]);
+      if (usage.has(id)) await rebuildManifests(companyId);
+      toast('Aplicativo salvo.');
+      setEdit(null);
+      return;
+    }
+    const tracks = musicTracks(c.tracks);
+    const mode = c.voteMode === 'duel' ? 'duel' : 'rank';
+    const config = { ...c, voteMode: mode, voteId: id, voteLink: musicVoteLink(siteBase(), companyId, id) };
+    const changed = !prev || prev.mode !== mode || JSON.stringify(prev.tracks || []) !== JSON.stringify(tracks);
+    const round = prev ? (Number(prev.round) || 0) + (changed ? 1 : 0) : 0;
+    const ops = [
+      e.id
+        ? { op: 'update', path: `${base}/media/${id}`, data: { ...data, app: { kind: 'spotify', config } } }
+        : { op: 'set', path: `${base}/media/${id}`, data: { ...data, app: { kind: 'spotify', config }, sizeBytes: 0, createdAt: api.NOW, createdBy: member?.name || '' } },
+      {
+        op: 'set', merge: true, path: `${base}/musicVotes/${id}`,
+        data: {
+          title: (c.title || c.headline || 'Playlist').slice(0, 80), mode, tracks, round, url: c.url || '', companyName: company?.name || '', theme: c.theme || 'night', updatedAt: api.NOW,
+          duel: mode === 'duel' ? (changed || !prev?.duel ? nextDuel(tracks.length) : prev.duel) : null,
+          history: changed ? [] : (prev.history || []),
+          ...(prev && prev.open !== false ? {} : { open: true }),
+        },
+      },
+      ...(changed ? [{ op: 'set', path: `${base}/musicTallies/${id}`, data: { round, score: {}, duel: {}, total: 0 } }] : []),
+    ];
+    await api.batch(ops);
+    if (usage.has(id)) await rebuildManifests(companyId);
+    toast(changed && prev ? 'Salvo. A lista mudou, então os votos recomeçaram.' : e.id ? 'Aplicativo salvo.' : 'Votação criada. Coloque numa playlist; acompanhe em Interação › Músicas.');
     setEdit(null);
   };
 
@@ -276,7 +330,7 @@ export function Apps() {
     const used = usage.get(m.id);
     const ok = await confirm({
       title: `Excluir "${m.name}"?`,
-      message: `${used ? `Ele sai das playlists: ${[...used].join(', ')}.` : 'Ele não está em nenhuma playlist.'}${m.app?.kind === 'comments' || m.app?.kind === 'songs' ? ` Os ${m.app?.kind === 'songs' ? 'pedidos' : 'comentários do mural'} também são apagados.` : m.app?.kind === 'photowall' ? ' As fotos enviadas também são apagadas.' : m.app?.kind === 'poll' ? ' Os votos também são apagados.' : m.app?.kind === 'survey' ? ' As respostas também são apagadas.' : ''}`,
+      message: `${used ? `Ele sai das playlists: ${[...used].join(', ')}.` : 'Ele não está em nenhuma playlist.'}${m.app?.kind === 'comments' || m.app?.kind === 'songs' ? ` Os ${m.app?.kind === 'songs' ? 'pedidos' : 'comentários do mural'} também são apagados.` : m.app?.kind === 'photowall' ? ' As fotos enviadas também são apagadas.' : m.app?.kind === 'poll' || (m.app?.kind === 'spotify' && m.app?.config?.vote) ? ' Os votos também são apagados.' : m.app?.kind === 'survey' ? ' As respostas também são apagadas.' : ''}`,
       confirmLabel: 'Excluir',
       danger: true,
     });
@@ -296,6 +350,11 @@ export function Apps() {
       const votes = await api.getCol(`${base}/polls/${m.id}/votes`);
       for (const v of votes.slice(0, 400)) ops.push({ op: 'delete', path: `${base}/polls/${m.id}/votes/${v.id}` });
       ops.push({ op: 'delete', path: `${base}/polls/${m.id}` }, { op: 'delete', path: `${base}/pollTallies/${m.id}` });
+    }
+    if (m.app?.kind === 'spotify' && m.app?.config?.voteId) {
+      const votes = await api.getCol(`${base}/musicVotes/${m.id}/votes`).catch(() => []);
+      for (const v of votes.slice(0, 400)) ops.push({ op: 'delete', path: `${base}/musicVotes/${m.id}/votes/${v.id}` });
+      ops.push({ op: 'delete', path: `${base}/musicVotes/${m.id}` }, { op: 'delete', path: `${base}/musicTallies/${m.id}` });
     }
     if (m.app?.kind === 'survey') {
       const resp = await api.getCol(`${base}/surveys/${m.id}/responses`);
@@ -321,13 +380,8 @@ export function Apps() {
     toast('Aplicativo excluído.');
   };
 
-  return (
-    <div className="vx-page">
-      <PageHeader overline="CONTEÚDO" title="Aplicativos" subtitle="Conteúdo que se atualiza sozinho. Escolha, configure e coloque numa playlist." />
-      {host && <LiveQuizHost media={host} onClose={() => setHost(null)} />}
-
-      {mine.length > 0 && (
-        <Card title="Seus aplicativos" icon="apps">
+  const mineList = mine.length > 0 && (
+        <Card title={interaction ? 'Suas interações' : 'Seus aplicativos'} icon={interaction ? 'message' : 'apps'}>
           <div className="vx-apps-mine">
             {mine.map((m) => {
               const def = APP_KINDS[m.app.kind];
@@ -351,23 +405,53 @@ export function Apps() {
             })}
           </div>
         </Card>
-      )}
+  );
+
+  if (interaction) {
+    return (
+      <>
+        {host && <LiveQuizHost media={host} onClose={() => setHost(null)} />}
+        {mineList}
+        {can('editor') && (
+          <Card title={mine.length ? 'Criar outra interação' : 'Criar uma interação'} icon="plus">
+            <div className="vx-apps-grid vx-apps-grid-compact">
+              {catalog.map((d) => (
+                <button key={d.id} type="button" className="vx-card vx-app-card vx-app-card-pick" style={{ '--tone': look(d.group).tone }} onClick={() => open(d.kind, null, d.preset ? d : null)}>
+                  <div className="vx-app-card-top"><span className="vx-tile vx-app-ico"><Icon name={d.icon} /></span></div>
+                  <h3>{d.label}</h3>
+                  <p className="vx-faint">{d.desc}</p>
+                </button>
+              ))}
+            </div>
+          </Card>
+        )}
+        {edit && <AppEditor value={edit} onChange={setEdit} onClose={() => setEdit(null)} onSave={save} />}
+        {confirmDialog}
+      </>
+    );
+  }
+
+  return (
+    <div className="vx-page">
+      <PageHeader overline="CONTEÚDO" title="Aplicativos" subtitle="Conteúdo que se atualiza sozinho. Escolha, configure e coloque numa playlist." />
+      {host && <LiveQuizHost media={host} onClose={() => setHost(null)} />}
+      {mineList}
 
       <div className="vx-apps-layout">
         <nav className="vx-card vx-apps-groups" aria-label="Tipos de aplicativo">
           <span className="vx-overline">Explorar por tipo</span>
           {groups.map((g) => (
             <button key={g} type="button" className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)} style={{ '--tone': look(g).tone }}>
-              <span className="vx-apps-group-name"><span className="vx-apps-group-ico"><Icon name={look(g).icon} /></span>{g}</span><span className="vx-num">{g === 'Todos' ? CATALOG.length : g === FAV ? CATALOG.filter((d) => favs.has(d.kind)).length : g === RAMO ? CATALOG.filter((d) => forMe.has(d.kind) && !d.preset).length : CATALOG.filter((d) => d.group === g).length}</span>
+              <span className="vx-apps-group-name"><span className="vx-apps-group-ico"><Icon name={look(g).icon} /></span>{g}</span><span className="vx-num">{g === 'Todos' ? OTHERS.length : g === FAV ? OTHERS.filter((d) => favs.has(d.kind)).length : g === RAMO ? OTHERS.filter((d) => forMe.has(d.kind) && !d.preset).length : OTHERS.filter((d) => d.group === g).length}</span>
             </button>
           ))}
           <div className="vx-apps-hint">
             <Icon name="tag" />
-            <span>Tabela de preços fica em <a href="#/price">Price</a>; peças de oferta e aviso, no <a href="#/estudio">Estúdio</a>.</span>
+            <span>Tabela de preços fica em <a href="#/price">Price</a>; peças de oferta e aviso, no <a href="#/estudio">Estúdio</a>; mural, enquete, quiz e votação de músicas, em <a href="#/comentarios">Interação</a>.</span>
           </div>
         </nav>
         <div className="vx-apps-main">
-        <div className="vx-search vx-apps-search"><Icon name="search" /><input className="vx-input" placeholder={`Buscar entre ${CATALOG.length} aplicativos`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar aplicativo" /></div>
+        <div className="vx-search vx-apps-search"><Icon name="search" /><input className="vx-input" placeholder={`Buscar entre ${OTHERS.length} aplicativos`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar aplicativo" /></div>
         {!catalog.length && <p className="vx-faint vx-apps-none">{term ? 'Nenhum aplicativo com esse nome.' : group === FAV ? 'Marque a estrela de um aplicativo para ele aparecer aqui.' : 'Nada neste grupo.'}</p>}
         <div className="vx-apps-grid">
           {catalog.map((d) => (
@@ -586,7 +670,8 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
   const shown = (app.kind === 'comments' || app.kind === 'photowall' || app.kind === 'songs') && !c.link ? { ...app, config: { ...c, link: `${siteBase()}comentar` } }
     : app.kind === 'poll' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}votar` } }
       : app.kind === 'survey' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}pesquisa` } }
-        : app.kind === 'livequiz' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}quiz` } } : app;
+        : app.kind === 'livequiz' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}quiz` } }
+          : app.kind === 'spotify' && c.vote && !c.voteLink ? { ...app, config: { ...c, voteLink: `${siteBase()}musica` } } : app;
   const [np, setNp] = useState(null);
   const { companyId: npCid } = useSession();
   useEffect(() => {
