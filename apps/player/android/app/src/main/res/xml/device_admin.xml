@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O player não usa nenhuma política: só precisa ser administrador para instalar sem perguntar. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

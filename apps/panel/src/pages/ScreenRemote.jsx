@@ -118,6 +118,9 @@ export function ScreenRemote({ base, screen, now, readOnly }) {
               <dl>
                 <div><dt>Versão</dt><dd className="vx-mono">v{diag.appVersion}{diag.nativeVersion && diag.nativeVersion !== diag.appVersion ? ` · app ${diag.nativeVersion}` : ''}</dd></div>
                 <div><dt>Atualização</dt><dd>{diag.update?.label || '—'}</dd></div>
+                {diag.silentUpdate != null && (
+                  <div><dt>Atualiza sozinho</dt><dd>{diag.silentUpdate ? (diag.deviceOwner ? 'Sim (dono do aparelho)' : 'Sim') : 'Pede um toque na TV na próxima atualização do app'}</dd></div>
+                )}
                 <div><dt>Internet</dt><dd className={diag.online === false ? 'is-bad' : ''}>{diag.online === false ? 'sem conexão' : ms(lat.internet)}</dd></div>
                 <div><dt>Firebase</dt><dd className={lat.firebase === null ? 'is-bad' : ''}>{ms(lat.firebase)}</dd></div>
                 <div><dt>Espaço livre</dt><dd className={st.freeBytes !== null && st.freeBytes < 500 * 1024 * 1024 ? 'is-bad' : ''}>{bytes(st.freeBytes)} de {bytes(st.totalBytes)}</dd></div>

@@ -39,7 +39,9 @@ export function startRemote({ device, updater, ui }) {
           await host.restart();
           break;
         case 'update': {
-          await updater.check({ interactive: true });
+          // Pelo painel, sem abrir a tela "Atualizar?" do Android: a TV atualiza sozinha quando
+          // o Android deixa; se ele exigir o toque, o diagnóstico avisa.
+          await updater.check({ interactive: false });
           await responder({ message: updateLabel(updater.getState()) });
           break;
         }
