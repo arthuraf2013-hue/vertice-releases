@@ -6,6 +6,11 @@ import { api } from './api.js';
 
 export const MEDIA_MAX_BYTES = 500 * 1024 * 1024;
 export const MEDIA_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm';
+const INSPECT_MS = 15_000;
+
+/** Envio cancelado por quem enviou (não é erro: a linha só some). */
+export const isAbort = (e) => e?.name === 'AbortError';
+const aborted = () => Object.assign(new Error('Envio cancelado.'), { name: 'AbortError' });
 
 /** Dimensões, duração (vídeo e GIF) e a miniatura do vídeo. */
 export async function inspectMedia(file) {
@@ -14,8 +19,9 @@ export async function inspectMedia(file) {
     if (file.type.startsWith('image/')) {
       const img = await new Promise((res, rej) => {
         const i = new Image();
-        i.onload = () => res(i);
-        i.onerror = rej;
+        const t = setTimeout(() => rej(new Error('Não foi possível abrir a imagem. Ela pode estar corrompida.')), INSPECT_MS);
+        i.onload = () => { clearTimeout(t); res(i); };
+        i.onerror = () => { clearTimeout(t); rej(new Error('Não foi possível abrir a imagem. Ela pode estar corrompida.')); };
         i.src = url;
       });
       // GIF animado: guarda a duração de uma volta (0 = parado) para o tempo na tela sair sozinho.
@@ -26,7 +32,17 @@ export async function inspectMedia(file) {
     v.muted = true;
     v.preload = 'auto';
     v.src = url;
-    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; });
+    // Alguns vídeos (codec que o navegador não abre, como HEVC) nunca avisam que carregaram: sem o
+    // prazo, o envio ficava parado em "Preparando" para sempre. Passou do prazo, envia sem miniatura.
+    const loaded = await new Promise((res) => {
+      const t = setTimeout(() => res(false), INSPECT_MS);
+      v.onloadeddata = () => { clearTimeout(t); res(true); };
+      v.onerror = () => { clearTimeout(t); res(false); };
+    });
+    if (!loaded) {
+      const dur = Number.isFinite(v.duration) && v.duration > 0 ? Math.round(v.duration * 10) / 10 : null;
+      return { type: 'video', width: v.videoWidth || null, height: v.videoHeight || null, durationSec: dur, thumb: null };
+    }
     v.currentTime = Math.min(1, (v.duration || 2) / 2);
     await new Promise((res) => { v.onseeked = res; setTimeout(res, 1500); });
     const c = document.createElement('canvas');
@@ -52,17 +68,31 @@ export function mediaProblem(file, budget = null) {
  * Envia um arquivo e cria a mídia. Devolve { id, name, type, width, height, durationSec, url, thumbUrl, sizeBytes, meta }.
  * @param {{ base: string, file: File, actor?: string, onProgress?: (p:number)=>void, extra?: object }} p
  */
-export async function uploadMedia({ base, file, actor = '', onProgress = () => {}, extra = {} }) {
+export async function uploadMedia({ base, file, actor = '', onProgress = () => {}, onPhase = () => {}, extra = {}, signal = null }) {
+  const check = () => { if (signal?.aborted) throw aborted(); };
+  onPhase('preparing');
   const meta = await inspectMedia(file);
+  check();
   const id = api.newId(`${base}/media`);
   const ext = (file.name.split('.').pop() || (meta.type === 'video' ? 'mp4' : 'jpg')).toLowerCase();
   const storagePath = `${base}/media/${id}.${ext}`;
-  const { url } = await api.upload(storagePath, file, onProgress);
+  onPhase('sending');
+  const { url } = await api.upload(storagePath, file, onProgress, { signal });
   let thumbUrl = meta.type === 'image' ? url : null;
   let thumbPath = null;
-  if (meta.thumb) {
-    thumbPath = `${base}/media/${id}_thumb.jpg`;
-    thumbUrl = (await api.upload(thumbPath, new File([meta.thumb], 'thumb.jpg', { type: 'image/jpeg' }))).url;
+  // Cancelou depois de o arquivo subir: apaga o que já foi, para não ocupar espaço à toa.
+  const undo = async () => { await api.deleteFile(storagePath).catch(() => {}); if (thumbPath) await api.deleteFile(thumbPath).catch(() => {}); };
+  try {
+    check();
+    onPhase('saving');
+    if (meta.thumb) {
+      thumbPath = `${base}/media/${id}_thumb.jpg`;
+      thumbUrl = (await api.upload(thumbPath, new File([meta.thumb], 'thumb.jpg', { type: 'image/jpeg' }), null, { signal })).url;
+    }
+    check();
+  } catch (e) {
+    await undo();
+    throw e;
   }
   const durationSec = Number.isFinite(meta.durationSec) && meta.durationSec > 0 ? meta.durationSec : null;
   await api.batch([

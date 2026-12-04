@@ -374,9 +374,10 @@ export function createDemoBackend() {
       return { id };
     },
 
-    async upload(path, file, onProgress) {
+    async upload(path, file, onProgress, { signal } = {}) {
       for (let i = 1; i <= 10; i++) {
         await new Promise((r) => setTimeout(r, 80));
+        if (signal?.aborted) throw Object.assign(new Error('Envio cancelado.'), { name: 'AbortError' });
         onProgress?.(i / 10);
       }
       return { url: URL.createObjectURL(file) };

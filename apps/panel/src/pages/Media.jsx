@@ -12,7 +12,10 @@ import { MediaWhere } from './MediaWhere.jsx';
 import { CompositePreview } from '../ui/PieceImage.jsx';
 import { mediaScreens } from '@vertice/shared';
 import { useSearchParams } from 'react-router-dom';
-import { MEDIA_ACCEPT, MEDIA_MAX_BYTES, mediaProblem, uploadMedia } from '../data/mediaUpload.js';
+import { MEDIA_ACCEPT, MEDIA_MAX_BYTES, mediaProblem, uploadMedia, isAbort } from '../data/mediaUpload.js';
+
+/** Sem progresso por este tempo, o envio aparece como parado e ganha o botão Recomeçar. */
+const STUCK_MS = 20_000;
 
 const ACCEPT = MEDIA_ACCEPT;
 const PICK = `${ACCEPT},application/pdf`;
@@ -72,7 +75,16 @@ export function Media() {
   const semTela = params.has('sem-tela');
   const [type, setType] = useState('all');
   const [q, setQ] = useState('');
-  const [uploads, setUploads] = useState([]); // {name, progress, error}
+  const [uploads, setUploads] = useState([]); // { id, name, file, progress, phase, lastAt, error }
+  const ctrls = useRef(new Map()); // id da linha → AbortController do envio
+  const dropped = useRef(new Set()); // linhas canceladas antes de começar (na fila)
+  const [now, setNow] = useState(() => Date.now());
+  const sending = uploads.some((u) => !u.error);
+  useEffect(() => {
+    if (!sending) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [sending]);
   const [drag, setDrag] = useState(false);
   const [settings, setSettings] = useState(null); // ids das mídias em ajuste
   const [selected, setSelected] = useState(() => new Set());
@@ -174,28 +186,63 @@ export function Media() {
     },
   });
 
+  // Envios em andamento: cada linha guarda o arquivo (para tentar de novo) e o controle de cancelar.
+  const patchUpload = (id, p) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const dropUpload = (id) => { ctrls.current.delete(id); dropped.current.add(id); setUploads((u) => u.filter((x) => x.id !== id)); };
+
+  /** Envia uma linha. Devolve o id da mídia criada, ou null (erro ou cancelado). */
+  const runUpload = async (row) => {
+    if (dropped.current.has(row.id) && !row.restart?.current && !row.retrying) return null;
+    const ctrl = new AbortController();
+    ctrls.current.set(row.id, ctrl);
+    patchUpload(row.id, { progress: 0, error: null, phase: 'preparing', lastAt: Date.now() });
+    try {
+      const problem = mediaProblem(row.file, quota ? Math.max(0, quota - used) : null);
+      if (problem) throw new Error(problem);
+      const up = await uploadMedia({
+        base, file: row.file, actor: member?.name || user?.email, extra: intoFolder, signal: ctrl.signal,
+        onProgress: (p) => patchUpload(row.id, { progress: p, lastAt: Date.now() }),
+        onPhase: (phase) => patchUpload(row.id, { phase, lastAt: Date.now() }),
+      });
+      dropUpload(row.id);
+      return up?.id || null;
+    } catch (e) {
+      if (isAbort(e)) {
+        // Recomeçar também cancela: aí a linha continua e o envio volta do zero.
+        if (!row.restart?.current) { dropUpload(row.id); toast(`Envio de "${row.name}" cancelado.`); }
+        return null;
+      }
+      patchUpload(row.id, { error: e.message, phase: null });
+      return null;
+    } finally {
+      if (ctrls.current.get(row.id) === ctrl) ctrls.current.delete(row.id);
+    }
+  };
+  const cancelUpload = (u) => { if (ctrls.current.has(u.id)) ctrls.current.get(u.id).abort(); else dropUpload(u.id); };
+  /** Recomeçar (travou) ou tentar de novo (deu erro): o mesmo arquivo, do zero. */
+  const retryUpload = async (u) => {
+    if (ctrls.current.has(u.id)) {
+      u.restart.current = true;
+      ctrls.current.get(u.id).abort();
+      await new Promise((r) => setTimeout(r, 50));
+      u.restart.current = false;
+    }
+    const id = await runUpload(u);
+    if (id) setWhere([id]);
+  };
+
   const handleFiles = async (files) => {
     if (!can('editor')) return;
-    let budget = quota - used;
     const novas = [];
+    const rows = [];
     for (const file of [...files]) {
-      if (file.type === 'application/pdf') {
-        await importPdf(file);
-        continue;
-      }
-      const row = { id: Math.random(), name: file.name, progress: 0 };
-      setUploads((u) => [...u, row]);
-      const patch = (p) => setUploads((u) => u.map((x) => (x.id === row.id ? { ...x, ...p } : x)));
-      try {
-        const problem = mediaProblem(file, quota ? budget : null);
-        if (problem) throw new Error(problem);
-        const up = await uploadMedia({ base, file, actor: member?.name || user?.email, onProgress: (p) => patch({ progress: p }), extra: intoFolder });
-        if (up?.id) novas.push(up.id);
-        budget -= file.size;
-        setUploads((u) => u.filter((x) => x.id !== row.id));
-      } catch (e) {
-        patch({ error: e.message });
-      }
+      if (file.type === 'application/pdf') { await importPdf(file); continue; }
+      rows.push({ id: Math.random(), name: file.name, file, progress: 0, phase: 'waiting', restart: { current: false } });
+    }
+    setUploads((u) => [...u, ...rows]);
+    for (const row of rows) {
+      const id = await runUpload(row);
+      if (id) novas.push(id);
     }
     // Logo depois de enviar: o caminho até a TV (telas e bloco), para a mídia não ficar parada.
     if (novas.length) setWhere(novas);
@@ -309,19 +356,35 @@ export function Media() {
       </Card>
 
       {uploads.length > 0 && (
-        <Card title="Enviando" icon="upload">
+        <Card title="Enviando" icon="upload"
+          actions={uploads.length > 1 && <Button size="sm" variant="ghost" icon="x" onClick={() => uploads.forEach(cancelUpload)}>Cancelar todos</Button>}>
           <ul className="vx-uploads">
-            {uploads.map((u) => (
-              <li key={u.id}>
-                <span className="vx-upload-name">{u.name}</span>
-                {u.error ? (
-                  <><span className="vx-badge vx-badge-offline"><Icon name="alert" />{u.error}</span><IconButton icon="x" label="Dispensar" variant="ghost" onClick={() => setUploads((x) => x.filter((y) => y.id !== u.id))} /></>
-                ) : (
-                  <><div className="vx-bar vx-upload-bar"><i style={{ width: `${Math.round(u.progress * 100)}%`, background: 'var(--status-sync)' }} /></div><span className="vx-num vx-faint">{Math.round(u.progress * 100)}%</span></>
-                )}
-              </li>
-            ))}
+            {uploads.map((u) => {
+              const stuck = !u.error && u.phase && u.phase !== 'waiting' && now - (u.lastAt || now) > STUCK_MS;
+              const label = u.error ? null
+                : stuck ? `Parado há ${Math.round((now - u.lastAt) / 1000)} s`
+                  : { waiting: 'Na fila', preparing: 'Preparando…', saving: 'Salvando…' }[u.phase] || `${Math.round(u.progress * 100)}%`;
+              return (
+                <li key={u.id} className={stuck ? 'is-stuck' : ''}>
+                  <span className="vx-upload-name" title={u.name}>{u.name}</span>
+                  {u.error ? (
+                    <span className="vx-badge vx-badge-offline vx-upload-err"><Icon name="alert" />{u.error}</span>
+                  ) : (
+                    <>
+                      <div className="vx-bar vx-upload-bar"><i style={{ width: `${Math.round((u.progress || 0) * 100)}%`, background: stuck ? 'var(--status-warn)' : 'var(--status-sync)' }} /></div>
+                      <span className={`vx-num ${stuck ? 'vx-upload-stuck' : 'vx-faint'}`}>{label}</span>
+                    </>
+                  )}
+                  <span className="vx-upload-actions">
+                    {u.file && (u.error || stuck) && <Button size="sm" variant={stuck ? 'primary' : 'secondary'} icon="sync" onClick={() => retryUpload(u)}>{u.error ? 'Tentar de novo' : 'Recomeçar'}</Button>}
+                    {u.file && !u.error && !stuck && u.phase !== 'waiting' && <IconButton icon="sync" label={`Recomeçar ${u.name}`} variant="ghost" onClick={() => retryUpload(u)} />}
+                    <IconButton icon="x" label={u.error ? `Dispensar ${u.name}` : `Cancelar envio de ${u.name}`} variant="ghost" onClick={() => cancelUpload(u)} />
+                  </span>
+                </li>
+              );
+            })}
           </ul>
+          {uploads.some((u) => u.phase === 'waiting') && <p className="vx-help">Os arquivos sobem um de cada vez. Cancelar um não para os outros.</p>}
         </Card>
       )}
 
