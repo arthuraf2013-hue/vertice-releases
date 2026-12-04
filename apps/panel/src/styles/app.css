@@ -2053,3 +2053,10 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-app-card-pick h3 { margin: 0; font-size: 15px; }
 .vx-app-card-pick p { margin: 0; font-size: 13px; }
 .vx-interaction-follow { margin: var(--space-6) 0 var(--space-3); font-size: 18px; }
+
+/* Envio de mídias: cancelar, recomeçar e tentar de novo */
+.vx-uploads li { flex-wrap: wrap; }
+.vx-uploads li.is-stuck .vx-upload-name { color: var(--status-warn); }
+.vx-upload-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.vx-upload-stuck { color: var(--status-warn); font-weight: 700; }
+.vx-upload-err { white-space: normal; max-width: 520px; }

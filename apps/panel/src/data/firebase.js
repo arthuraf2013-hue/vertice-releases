@@ -89,9 +89,13 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
    * (até 3 tentativas, com token novo). Antes o envio podia ficar parado em 37% para sempre, sem aviso.
    */
   const STALL_MS = 45_000;
-  const sendOnce = (path, file, onProgress, token) => new Promise((resolve, reject) => {
+  const abortError = () => Object.assign(new Error('Envio cancelado.'), { name: 'AbortError' });
+  const sendOnce = (path, file, onProgress, token, signal) => new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
     const xhr = new XMLHttpRequest();
     let stall = null;
+    const onAbort = () => { clearTimeout(stall); xhr.abort(); reject(abortError()); };
+    signal?.addEventListener('abort', onAbort, { once: true });
     const arm = () => { clearTimeout(stall); stall = setTimeout(() => { xhr.abort(); reject(Object.assign(new Error('O envio parou de andar (a internet ou o servidor deixou de responder).'), { retry: true })); }, STALL_MS); };
     xhr.open('PUT', `${mediaBase}/v1/files/${path}`);
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
@@ -99,26 +103,28 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
     xhr.upload.onprogress = (e) => { arm(); if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
     xhr.onload = () => {
       clearTimeout(stall);
+      signal?.removeEventListener('abort', onAbort);
       let body = {};
       try { body = JSON.parse(xhr.responseText || '{}'); } catch { /* resposta vazia */ }
       if (xhr.status >= 200 && xhr.status < 300 && body.url) return resolve({ url: body.url });
       const msg = xhr.status === 413 ? (body.error || 'Arquivo grande demais para o servidor.') : (body.error || `Servidor de mídias respondeu ${xhr.status}.`);
       reject(Object.assign(new Error(msg), { retry: xhr.status >= 500 || xhr.status === 408 || xhr.status === 429 }));
     };
-    xhr.onerror = () => { clearTimeout(stall); reject(Object.assign(new Error('Não foi possível falar com o servidor de mídias. Confira o endereço e a internet.'), { retry: true })); };
+    xhr.onerror = () => { clearTimeout(stall); signal?.removeEventListener('abort', onAbort); reject(Object.assign(new Error('Não foi possível falar com o servidor de mídias. Confira o endereço e a internet.'), { retry: true })); };
     arm();
     xhr.send(file);
   });
-  async function uploadToMediaServer(path, file, onProgress) {
+  async function uploadToMediaServer(path, file, onProgress, signal) {
     let last;
     for (let i = 0; i < 3; i++) {
       try {
         onProgress?.(0);
-        return await sendOnce(path, file, onProgress, await idToken());
+        return await sendOnce(path, file, onProgress, await idToken(), signal);
       } catch (e) {
         last = e;
-        if (!e.retry) break;
+        if (e.name === 'AbortError' || !e.retry) throw e;
         await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+        if (signal?.aborted) throw abortError();
       }
     }
     throw new Error(`${last.message} Tentamos 3 vezes. Confira a internet e o tamanho do arquivo.`);
@@ -471,15 +477,29 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return res.json();
     },
 
-    upload(path, file, onProgress) {
-      if (mediaBase) return uploadToMediaServer(path, file, onProgress);
+    /** Envia um arquivo. `signal` (AbortController) cancela; parado sem progresso por STALL_MS, dá erro. */
+    upload(path, file, onProgress, { signal } = {}) {
+      if (mediaBase) return uploadToMediaServer(path, file, onProgress, signal);
       return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(abortError());
         const task = uploadBytesResumable(sref(storage, path), file, { contentType: file.type });
+        let stall = null;
+        let why = null;
+        const arm = () => { clearTimeout(stall); stall = setTimeout(() => { why = 'stall'; task.cancel(); }, STALL_MS); };
+        const onAbort = () => { why = 'abort'; task.cancel(); };
+        signal?.addEventListener('abort', onAbort, { once: true });
+        arm();
         task.on(
           'state_changed',
-          (s) => onProgress?.(s.bytesTransferred / s.totalBytes),
-          reject,
-          async () => resolve({ url: await getDownloadURL(task.snapshot.ref) }),
+          (s) => { arm(); onProgress?.(s.bytesTransferred / s.totalBytes); },
+          (e) => {
+            clearTimeout(stall);
+            signal?.removeEventListener('abort', onAbort);
+            if (why === 'abort') reject(abortError());
+            else if (why === 'stall') reject(new Error('O envio parou de andar (a internet deixou de responder). Tente de novo.'));
+            else reject(e);
+          },
+          async () => { clearTimeout(stall); signal?.removeEventListener('abort', onAbort); resolve({ url: await getDownloadURL(task.snapshot.ref) }); },
         );
       });
     },
