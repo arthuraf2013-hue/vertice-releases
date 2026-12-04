@@ -85,6 +85,9 @@ export async function collectDiagnostics(state, extra = {}) {
     sync: state.sync || null,
     phase: state.phase,
     update: extra.update || null,
+    // Android: instala atualizações do app sem pedir confirmação?
+    silentUpdate: nativo ? !!nativo.silentUpdate : null,
+    deviceOwner: nativo ? !!nativo.deviceOwner : null,
     errors: recentErrors().slice(0, 10),
   };
 }

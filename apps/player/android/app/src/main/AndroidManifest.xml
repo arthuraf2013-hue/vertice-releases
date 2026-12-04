@@ -67,6 +67,17 @@
             android:name=".InstallReceiver"
             android:exported="false" />
 
+        <!-- Dono do dispositivo (opcional, via ADB): atualização do APK sem confirmação em qualquer Android. -->
+        <receiver
+            android:name=".AdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -109,4 +120,7 @@
     <!-- Atualização automática: o player instala a versão nova dele mesmo. Na primeira vez o
          Android pede para liberar "Instalar apps desconhecidos" (o menu do operador leva até lá). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: sem esta permissão o Android sempre pedia "Atualizar?" na tela, mesmo quando o
+         próprio player é quem se atualiza. Com ela, a atualização do APK é silenciosa. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 </manifest>

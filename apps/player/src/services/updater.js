@@ -61,7 +61,8 @@ export function createUpdater() {
       shell: 'android', version: APP_VERSION, nativeVersion: info?.versionName, badWeb: info?.badWeb || [],
     });
     // APK opcional (recursos novos do Android): só quando alguém pede "Atualizar agora".
-    if (!plan.apk && !plan.web && plan.apkOptional && interactive) plan.apk = plan.apkOptional;
+    // Quando o Android instala sem perguntar (dono do dispositivo, ou Android 12+ já atualizado uma vez pelo player), entra sozinho.
+    if (!plan.apk && !plan.web && plan.apkOptional && (interactive || info?.silentUpdate)) plan.apk = plan.apkOptional;
     const apk = plan.apk ? { available: plan.apk.version || manifest.version, status: info?.apkStatus || null }
       : plan.apkOptional ? { available: plan.apkOptional.version, optional: true, status: info?.apkStatus || null } : null;
     if (plan.web) {
@@ -163,8 +164,8 @@ export function updateLabel(s) {
     case 'applying': return `Aplicando a versão${versao}…`;
     case 'installing': return `Instalando a versão${versao}…`;
     case 'needs-permission': return 'Libere "Instalar atualizações" para atualizar o app';
-    case 'needs-confirmation':
-    case 'waiting-confirmation': return `Versão${versao} pronta: toque em "Atualizar agora" e confirme "Instalar"`;
+    case 'needs-confirmation': return `Versão${versao} pronta: este Android pede um toque em "Atualizar" (só na primeira vez; depois atualiza sozinho)`;
+    case 'waiting-confirmation': return `Versão${versao} pronta: confirme "Atualizar" na TV`;
     case 'installed': return 'Atualização instalada';
     case 'error': return `Não atualizou: ${s.error || 'erro desconhecido'}`;
     case 'dev': return 'Modo de desenvolvimento';

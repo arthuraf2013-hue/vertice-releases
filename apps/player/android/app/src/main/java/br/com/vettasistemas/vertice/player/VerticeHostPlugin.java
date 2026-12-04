@@ -128,6 +128,21 @@ public class VerticeHostPlugin extends Plugin {
         r.put("sdk", Build.VERSION.SDK_INT);
         r.put("model", Build.MANUFACTURER + " " + Build.MODEL);
         r.put("canInstall", podeInstalar());
+        // Instala sem perguntar? Dono do dispositivo (qualquer Android) ou Android 12+ com o player
+        // como instalador de origem (depois da primeira atualização feita por ele mesmo).
+        boolean dono = false;
+        try {
+            android.app.admin.DevicePolicyManager dpm = (android.app.admin.DevicePolicyManager) getContext().getSystemService(Context.DEVICE_POLICY_SERVICE);
+            dono = dpm != null && dpm.isDeviceOwnerApp(getContext().getPackageName());
+        } catch (Exception ignored) { }
+        r.put("deviceOwner", dono);
+        String origem = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 30) origem = getContext().getPackageManager().getInstallSourceInfo(getContext().getPackageName()).getInstallingPackageName();
+            else origem = getContext().getPackageManager().getInstallerPackageName(getContext().getPackageName());
+        } catch (Exception ignored) { }
+        r.put("installer", origem);
+        r.put("silentUpdate", dono || (Build.VERSION.SDK_INT >= 31 && getContext().getPackageName().equals(origem)));
         r.put("webVersion", p.getString("webVersion", null));
         r.put("webPending", p.getBoolean("webPending", false));
         r.put("apkStatus", p.getString("apkStatus", null));

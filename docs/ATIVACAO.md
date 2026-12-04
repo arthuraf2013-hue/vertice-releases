@@ -38,3 +38,26 @@ O grupo é opcional em tudo: grades, sobreposições, tarefas e "Onde a mídia p
 - **Conteúdo:** grades, layouts, sobreposições e tarefas publicadas para o grupo valem para todas as telas dele, ao vivo.
 - **Configuração da tela modelo** (opcional): escolha uma tela do grupo como modelo e o que replicar (posição na TV, horário, player na frente, som ambiente, painel de pedidos, ajustes por mídia). Ao salvar, as outras telas do grupo ficam iguais ao modelo nisso. Quem entrar no grupo depois recebe a mesma configuração ao salvar a tela.
 - A tabela de grupos mostra o que cada um replica. Código: `GROUP_ASPECTS`, `groupTemplatePatch` e `groupSaveOps` em `packages/shared/src/clone.js`.
+
+## Atualização do app sem confirmação (Android)
+
+O conteúdo do player (telas, apps, correções) sempre atualiza sozinho, sem perguntar nada.
+O APK (a parte nativa) depende do Android:
+
+- **Android 12 ou mais novo:** a partir da versão 0.3.43 o player tem a permissão
+  `UPDATE_PACKAGES_WITHOUT_USER_ACTION`. A atualização que instala essa versão ainda pede um toque
+  em "Atualizar" (o app antigo não tinha a permissão). Depois disso, as próximas atualizações
+  entram sozinhas.
+- **Android 11 ou mais antigo (comum em TV box):** o Android só deixa instalar sem perguntar se o
+  player for o "dono do aparelho". Faz-se uma vez, com o aparelho ligado no computador por cabo ou
+  na rede (ADB) e **sem contas Google cadastradas** nele:
+
+  ```
+  adb shell dpm set-device-owner br.com.vettasistemas.vertice.player/.AdminReceiver
+  ```
+
+  Se responder "Success", todas as atualizações do APK passam a ser silenciosas, em qualquer versão.
+
+Em Telas › abrir a TV › Controle remoto › diagnóstico, a linha "Atualiza sozinho" mostra se aquela
+TV já instala sem perguntar. O botão "Atualizar agora" do painel não abre mais a tela "Atualizar?"
+na TV; o do menu do operador, na própria TV, ainda abre (para quando alguém está lá para tocar).
