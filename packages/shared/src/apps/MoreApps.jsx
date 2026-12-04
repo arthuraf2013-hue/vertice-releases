@@ -7,6 +7,7 @@ import {
 } from '../more.js';
 import { youtubeEmbedUrl, spotifyLink, spotifyTracks, SPOTIFY_TYPES } from '../apps.js';
 import { HLS_CDN } from '../extras.js';
+import { musicTracks, rankOrder, duelResult, splitTrack, MUSICVOTE_LIMITS } from '../musicvote.js';
 import { useNow, Waiting } from './DataApps.jsx';
 
 /**
@@ -499,12 +500,13 @@ export function NowPlayingView({ c, d, status, portrait }) {
  * no celular do cliente. A capa vem do Spotify (oEmbed, guardada na configuração) ou de uma foto da
  * biblioteca; sem internet, aparece o disco desenhado.
  */
-export function SpotifyView({ c, image, portrait }) {
+export function SpotifyView({ c, d, image, portrait }) {
   const link = spotifyLink(c.url);
   const tracks = spotifyTracks(c.tracks);
   const [broken, setBroken] = useState(false);
   const cover = image || (!broken && c.cover) || null;
   const kind = SPOTIFY_TYPES[link?.type] || 'Playlist';
+  if (c.vote) return <SpotifyVoteView c={c} d={d} cover={cover} onBroken={() => setBroken(true)} portrait={portrait} kind={kind} />;
   return (
     <div className={`vxa-sp ${portrait ? 'col' : ''} ${tracks.length ? 'has-tracks' : ''}`}>
       <div className="vxa-sp-art">
@@ -529,6 +531,80 @@ export function SpotifyView({ c, image, portrait }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Votação de músicas na TV: a ordem votada (subir e descer) ou o duelo da vez, ao vivo, com o QR
+ * que abre a votação no celular. Sem dados ainda (prévia ou TV sem internet), mostra a lista do
+ * painel sem votos.
+ */
+function SpotifyVoteView({ c, d, cover, onBroken, portrait, kind }) {
+  const mv = d?.mv || null;
+  const tally = d?.tally || {};
+  const mode = mv?.mode || c.voteMode || 'rank';
+  const list = mv?.tracks?.length ? mv.tracks : musicTracks(c.tracks);
+  const open = mv ? mv.open !== false : true;
+  const qr = c.showQr !== false && c.voteLink && open ? (
+    <div className="vxa-sp-qr">
+      <Qr text={c.voteLink} size={portrait ? 230 : 220} />
+      <span>{mode === 'duel' ? 'Aponte a câmera e escolha a próxima' : 'Aponte a câmera e vote na ordem'}</span>
+    </div>
+  ) : null;
+  const head = (
+    <div className="vxa-spv-head">
+      <div className="vxa-spv-cover">{cover ? <img src={cover} alt="" onError={onBroken} /> : <NoteIcon />}</div>
+      <div>
+        <div className="vxa-over">{kind.toUpperCase()} NO SPOTIFY · VOTAÇÃO</div>
+        <div className="vxa-spv-title">{c.title || c.headline || 'A trilha da casa'}</div>
+      </div>
+    </div>
+  );
+  if (mode === 'duel') {
+    const r = duelResult(list, mv?.duel || [0, 1], tally);
+    const last = (mv?.history || []).slice(-1)[0];
+    return (
+      <div className={`vxa-sp vxa-spv ${portrait ? 'col' : ''}`}>
+        <div className="vxa-spv-main">
+          {head}
+          <div className="vxa-spv-ask">{open ? 'Qual toca em seguida?' : 'Votação encerrada'}</div>
+          {r ? (
+            <div className="vxa-spv-duel">
+              {[r.a, r.b].map((side, k) => (
+                <div key={side.i} className={`vxa-spv-side ${r.leader === side.i ? 'is-lead' : ''}`}>
+                  <i style={{ width: `${side.pct}%` }} />
+                  <span className="vxa-spv-letter">{k ? 'B' : 'A'}</span>
+                  <div><b>{side.title}</b><span>{side.artist}</span></div>
+                  <em>{side.pct}%</em>
+                </div>
+              ))}
+              <div className="vxa-spv-meta">{r.total} {r.total === 1 ? 'voto' : 'votos'}{last != null && list[last] ? ` · Última escolhida: ${splitTrack(list[last]).title}` : ''}</div>
+            </div>
+          ) : <div className="vxa-spv-meta">Coloque pelo menos duas músicas.</div>}
+        </div>
+        {qr}
+      </div>
+    );
+  }
+  const rows = rankOrder(list, tally).slice(0, portrait ? 11 : MUSICVOTE_LIMITS.shownRank);
+  return (
+    <div className={`vxa-sp vxa-spv ${portrait ? 'col' : ''}`}>
+      <div className="vxa-spv-main">
+        {head}
+        <div className="vxa-spv-ask">{open ? 'A ordem quem decide é você' : 'Votação encerrada'}</div>
+        <ol className="vxa-spv-rank">
+          {rows.map((r) => (
+            <li key={r.i} className={r.pos === 0 ? 'is-next' : ''}>
+              <b>{String(r.pos + 1).padStart(2, '0')}</b>
+              <div><strong>{r.title}</strong><span>{r.pos === 0 ? 'Próxima' : r.artist}</span></div>
+              <em className={r.moved > 0 ? 'up' : r.moved < 0 ? 'down' : ''}>{r.moved > 0 ? `▲${r.moved}` : r.moved < 0 ? `▼${-r.moved}` : '•'}</em>
+              <small>{r.score > 0 ? `+${r.score}` : r.score}</small>
+            </li>
+          ))}
+        </ol>
+      </div>
+      {qr}
     </div>
   );
 }

@@ -851,6 +851,44 @@
 .vxa-songs-body small { font-size: 30px; opacity: .65; }
 .vxa-songs-list .vxa-wall-empty { flex-direction: column; align-items: flex-start; background: none; }
 .vxa-sp-disc.is-still { animation-play-state: paused; }
+/* Votação de músicas (Playlist do Spotify com votação) */
+.vxa-spv { align-items: stretch; gap: 70px; padding: 80px 90px; }
+.vxa-spv.col { flex-direction: column; align-items: center; text-align: left; gap: 50px; padding: 90px 70px; justify-content: flex-start; }
+.vxa-spv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 26px; }
+.vxa-spv.col .vxa-spv-main { width: 100%; flex: none; }
+.vxa-spv-head { display: flex; align-items: center; gap: 30px; }
+.vxa-spv-cover { flex: none; width: 150px; height: 150px; border-radius: 20px; overflow: hidden; background: color-mix(in srgb, var(--vxa-fg) 10%, transparent); color: var(--vxa-accent); padding: 0; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
+.vxa-spv-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vxa-spv-cover svg { padding: 34px; box-sizing: border-box; }
+.vxa-spv-title { font-size: 56px; font-weight: 800; line-height: 1.05; }
+.vxa-spv-ask { font-size: 44px; font-weight: 700; color: var(--vxa-accent); }
+.vxa-spv-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.vxa-spv-rank li { display: grid; grid-template-columns: 80px 1fr 110px 90px; align-items: center; gap: 22px; padding: 10px 26px; border-radius: 20px; background: color-mix(in srgb, var(--vxa-fg) 7%, transparent); font-size: 34px; }
+.vxa-spv-rank li.is-next { background: var(--vxa-accent); color: var(--vxa-bg); }
+.vxa-spv-rank li > b { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; opacity: .7; }
+.vxa-spv-rank li div { min-width: 0; display: grid; }
+.vxa-spv-rank strong, .vxa-spv-rank span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vxa-spv-rank strong { font-weight: 700; }
+.vxa-spv-rank span { font-size: 24px; opacity: .7; }
+.vxa-spv-rank em { font-style: normal; font-weight: 800; text-align: center; opacity: .6; }
+.vxa-spv-rank em.up { color: #3ddc84; opacity: 1; }
+.vxa-spv-rank em.down { color: #ff7a6b; opacity: 1; }
+.vxa-spv-rank li.is-next em { color: inherit; }
+.vxa-spv-rank small { font-size: 28px; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+.vxa-spv-duel { display: grid; gap: 26px; }
+.vxa-spv-side { position: relative; overflow: hidden; display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 30px; padding: 40px 44px; border-radius: 30px; background: color-mix(in srgb, var(--vxa-fg) 8%, transparent); border: 4px solid transparent; }
+.vxa-spv-side.is-lead { border-color: var(--vxa-accent); }
+.vxa-spv-side > i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--vxa-accent) 28%, transparent); transition: width 1s ease; }
+.vxa-spv-side > * { position: relative; }
+.vxa-spv-letter { width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; background: var(--vxa-accent); color: var(--vxa-bg); font-size: 60px; font-weight: 800; }
+.vxa-spv-side div { min-width: 0; display: grid; gap: 6px; }
+.vxa-spv-side b { font-size: 52px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vxa-spv-side div span { font-size: 34px; opacity: .7; }
+.vxa-spv-side em { font-style: normal; font-size: 72px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.vxa-spv-meta { font-size: 30px; opacity: .7; }
+.vxa-spv .vxa-sp-qr { flex-direction: column; justify-content: center; text-align: center; gap: 24px; margin: 0; width: 300px; font-size: 32px; }
+.vxa-spv.col .vxa-sp-qr { flex-direction: row; width: auto; text-align: left; }
+
 .vxa-np .vxa-eq { margin-top: 10px; }
 
 /* Quiz ao vivo */

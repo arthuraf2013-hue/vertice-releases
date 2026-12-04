@@ -180,6 +180,10 @@ export function seedDemo({ set: put }) {
       // Tela inicial do aparelho e "manter na frente" (a s1 fica travada no player).
       home: { isDefault: id !== 's6', kind: 'android', name: id === 's6' ? 'Google TV' : 'Vértice Player', overlay: true, at: now - 5 * MIN },
       ...(id === 's1' ? { stayFront: { on: true, sec: 30 } } : {}),
+      // O que a TV já baixou (Mídias desta tela): na Caixa 1 falta um vídeo.
+      files: id === 's1'
+        ? { ready: media.map((x) => x[0]).filter((x) => x !== 'm5'), pending: ['m5'], status: 'syncing', at: now - 2 * MIN }
+        : { ready: media.map((x) => x[0]), pending: [], status: 'synced', at: now - 5 * MIN },
       ...(id === 's5' ? { hoursMode: 'own', hours: { enabled: true, open: '06:00', close: '23:00', days: [0, 1, 2, 3, 4, 5, 6], volumes: [] } } : {}),
       ...extra,
     });
@@ -195,6 +199,15 @@ export function seedDemo({ set: put }) {
   // Aplicativos e Price (Fase 2).
   set(`${c}/media/app-clock`, { type: 'app', name: 'Relógio da loja', app: { kind: 'clock', config: { message: 'Pão quentinho saindo de hora em hora', theme: 'night' } }, sizeBytes: 0, createdAt: now - 3 * 1440 * MIN, updatedAt: now - 3 * 1440 * MIN });
   set(`${c}/media/app-weather`, { type: 'app', name: 'Clima em Recife', app: { kind: 'weather', config: { city: 'Recife, Pernambuco', lat: -8.05389, lon: -34.88111, days: 4, theme: 'brand' } }, sizeBytes: 0, createdAt: now - 2 * 1440 * MIN });
+  // Playlist do Spotify com votação (Interação › Músicas) e uma em duelo.
+  const trilha = ['Anunciação - Alceu Valença', 'Frevo Mulher - Zé Ramalho', 'Banho de Cheiro - Elba Ramalho', 'Chão de Giz - Zé Ramalho', 'Morena Tropicana - Alceu Valença', 'Asa Branca - Luiz Gonzaga', 'Eu Só Quero um Xodó - Dominguinhos', 'Lanterna dos Afogados - Paralamas'];
+  const spUrl = 'https://open.spotify.com/playlist/37i9dQZF1DX0FOF1IUWK1W';
+  set(`${c}/media/app-musica`, { type: 'app', name: 'Trilha da casa (votação)', app: { kind: 'spotify', config: { url: spUrl, title: 'Trilha da casa', cover: '', headline: 'A trilha sonora da casa', subtitle: '', tracks: trilha.join('\n'), showQr: true, imageMediaId: '', theme: 'night', vote: true, voteMode: 'rank', voteId: 'app-musica', voteLink: 'https://vertice.vettati.com.br/musica?e=demo&m=app-musica' } }, sizeBytes: 0, createdAt: now - 2 * 1440 * MIN });
+  set(`${c}/musicVotes/app-musica`, { title: 'Trilha da casa', mode: 'rank', tracks: trilha, duel: null, open: true, round: 1, history: [], companyName: 'Padaria Boa Massa', theme: 'night', url: spUrl });
+  set(`${c}/musicTallies/app-musica`, { round: 1, score: { 0: 4, 1: 12, 2: -3, 3: 7, 4: 1, 5: 15, 6: 2, 7: -1 }, duel: {}, total: 61 });
+  set(`${c}/media/app-duelo`, { type: 'app', name: 'Duelo de músicas', app: { kind: 'spotify', config: { url: spUrl, title: 'Sexta do forró', cover: '', headline: 'Sexta do forró', subtitle: '', tracks: trilha.join('\n'), showQr: true, imageMediaId: '', theme: 'wine', vote: true, voteMode: 'duel', voteId: 'app-duelo', voteLink: 'https://vertice.vettati.com.br/musica?e=demo&m=app-duelo' } }, sizeBytes: 0, createdAt: now - 1440 * MIN });
+  set(`${c}/musicVotes/app-duelo`, { title: 'Sexta do forró', mode: 'duel', tracks: trilha, duel: [1, 5], open: true, round: 3, history: [0], companyName: 'Padaria Boa Massa', theme: 'wine', url: spUrl });
+  set(`${c}/musicTallies/app-duelo`, { round: 3, score: {}, duel: { 1: 23, 5: 31 }, total: 54 });
   set(`${c}/media/app-ticker`, { type: 'app', name: 'Avisos do balcão', app: { kind: 'ticker', config: { title: 'Encomendas de Natal abertas', lines: ['Peça seu chester e panetone até 20/12', 'Aceitamos Pix e cartão', 'Wi-Fi: BoaMassa-Clientes'], speed: 'normal', theme: 'wine' } }, sizeBytes: 0, createdAt: now - 1440 * MIN });
   set(`${c}/priceLists/pl1`, {
     name: 'Pães e salgados', title: 'Pães e salgados', subtitle: 'Saindo do forno agora', footer: 'Aceitamos Pix, cartão e vale-refeição', theme: 'night', layout: 'list',

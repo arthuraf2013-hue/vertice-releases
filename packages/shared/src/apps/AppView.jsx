@@ -94,7 +94,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'room' && <RoomView c={c} d={data} status={status} now={now} portrait={portrait} />}
           {app.kind === 'survey' && <SurveyView c={c} now={now} portrait={portrait} />}
           {app.kind === 'radio' && <RadioView c={c} image={image} preview={preview} />}
-          {app.kind === 'spotify' && <SpotifyView c={c} image={image} portrait={portrait} />}
+          {app.kind === 'spotify' && <SpotifyView c={c} d={data} image={image} portrait={portrait} />}
           {app.kind === 'nowplaying' && <NowPlayingView c={c} d={data} status={status} portrait={portrait} />}
           {app.kind === 'notices' && <NoticesView c={c} now={now} portrait={portrait} preview={preview} />}
         </div>

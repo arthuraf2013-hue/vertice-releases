@@ -7,7 +7,7 @@ import {
   audioKind, isInsecureAudio, safeHttpUrl, youtubeId, youtubePlaylistId, youtubeChannelId, CLOCK_DATE_FORMATS, WEEK_KEYS,
   SAFETY_TEMPLATES, HIGHLIGHT_TEMPLATES, safetyDays, safetyRecord, highlightPeriod,
   MURAL_TEMPLATES, NOTICE_CATEGORIES, MURAL_LIMITS, blankNotice, activeNotices,
-  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES, liveQuestions, bankLines, LIVEQUIZ_TIMES, LIVEQUIZ_CHOICES, quizImageKey,
+  spotifyLink, spotifyOembedUrl, SPOTIFY_TYPES, MUSICVOTE_MODES, MUSICVOTE_LIMITS, musicTracks, liveQuestions, bankLines, LIVEQUIZ_TIMES, LIVEQUIZ_CHOICES, quizImageKey,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { Button, Input, Select, Toggle, Segmented, PillGroup, Modal, MediaThumb } from '../ui/kit.jsx';
@@ -514,14 +514,27 @@ function SpotifyFields({ c, set }) {
         <Input label="Chamada" value={c.headline} maxLength={40} onChange={(e) => set({ headline: e.target.value })} placeholder="A trilha sonora da casa" />
         <Input label={`Nome ${link ? `d${link.type === 'playlist' || link.type === 'track' ? 'a' : 'o'} ${(SPOTIFY_TYPES[link.type] || 'playlist').toLowerCase()}` : 'da playlist'}`} value={c.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} />
       </div>
+      <div className="vx-subsection">
+        <Toggle label="Votação do público" checked={!!c.vote} onChange={(v) => set({ vote: v })}
+          help="O cliente lê o QR da TV e vota no celular, sem baixar nada. A TV mostra o resultado ao vivo e você acompanha em Interação › Músicas." />
+        {c.vote && (
+          <>
+            <Segmented label="Como votar" value={c.voteMode === 'duel' ? 'duel' : 'rank'} onChange={(voteMode) => set({ voteMode })}
+              options={Object.entries(MUSICVOTE_MODES).map(([value, m]) => ({ value, label: m.label }))} />
+            <p className="vx-help">{MUSICVOTE_MODES[c.voteMode === 'duel' ? 'duel' : 'rank'].help}{c.voteMode === 'duel' ? ' Quando a música escolhida começar, abra o próximo duelo em Interação › Músicas.' : ''}</p>
+          </>
+        )}
+      </div>
       <label className="vx-field">
-        <span className="vx-label">Faixas em destaque (opcional, uma por linha, até 5)</span>
-        <textarea className="vx-input vx-textarea" rows={4} value={c.tracks} onChange={(e) => set({ tracks: e.target.value })} placeholder={'Garota de Ipanema – Tom Jobim\nÁguas de Março – Elis Regina'} />
+        <span className="vx-label">{c.vote ? `Músicas da votação (uma por linha, de 2 a ${MUSICVOTE_LIMITS.tracks})` : 'Faixas em destaque (opcional, uma por linha, até 5)'}</span>
+        <textarea className="vx-input vx-textarea" rows={c.vote ? 8 : 4} value={c.tracks} onChange={(e) => set({ tracks: e.target.value })} placeholder={'Garota de Ipanema - Tom Jobim\nÁguas de Março - Elis Regina'} />
+        {c.vote && <span className="vx-help">{musicTracks(c.tracks).length} {musicTracks(c.tracks).length === 1 ? 'música' : 'músicas'}. Escreva "Música - Artista". Mudar a lista zera os votos.</span>}
       </label>
       <div className="vx-form-row">
-        <Toggle label="Mostrar QR para seguir a playlist" checked={c.showQr !== false} onChange={(v) => set({ showQr: v })} />
-        <Input label="Texto do QR" value={c.subtitle} maxLength={60} onChange={(e) => set({ subtitle: e.target.value })} />
+        <Toggle label={c.vote ? 'Mostrar QR da votação' : 'Mostrar QR para seguir a playlist'} checked={c.showQr !== false} onChange={(v) => set({ showQr: v })} />
+        {!c.vote && <Input label="Texto do QR" value={c.subtitle} maxLength={60} onChange={(e) => set({ subtitle: e.target.value })} />}
       </div>
+      {c.vote && <p className="vx-help"><Icon name="alert" />O Spotify não deixa outro aplicativo mudar a ordem da playlist da loja. A votação define a ordem na TV e no painel, e quem toca a música segue essa ordem.</p>}
       <PhotoField c={c} set={set} label="Capa própria (opcional)" help="Se escolher uma foto, ela entra no lugar da capa do Spotify e aparece mesmo sem internet." />
       <p className="vx-help vx-help-warn"><Icon name="alert" />A TV mostra a playlist, mas não toca: o Spotify é só para uso pessoal e não pode ser tocado em lojas, bares e restaurantes. Para som ambiente, ligue a Soundtrack (música licenciada) em Empresa › Integrações ou use uma rádio licenciada, com o ECAD em dia.</p>
     </>
@@ -767,6 +780,7 @@ export function validateMoreApp(kind, c) {
   if (kind === 'livequiz' && !liveQuestions(c.list).length) return 'Escreva pelo menos uma pergunta (pergunta | certa | errada).';
   if (kind === 'nowplaying' && !c.zoneId) return 'Escolha a zona de som da Soundtrack.';
   if (kind === 'spotify' && !spotifyLink(c.url)) return 'Cole o link da playlist do Spotify (open.spotify.com/playlist/…).';
+  if (kind === 'spotify' && c.vote && musicTracks(c.tracks).length < 2) return 'Para a votação, escreva pelo menos 2 músicas (uma por linha).';
   if (kind === 'radio' && !audioKind(c.url)) return 'Cole o link direto do áudio da rádio (começando com https://).';
   if (kind === 'youtube') {
     if (c.source === 'playlist' && !youtubePlaylistId(c.url)) return 'Cole o link de uma playlist do YouTube (com list=…).';

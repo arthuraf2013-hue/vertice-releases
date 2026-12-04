@@ -54,7 +54,7 @@ export function ScreenMediaList({ screen, mediaById, display, readOnly }) {
   );
 }
 
-function MediaAdjustModal({ screen, media, display, overrides, onSaved, onClose }) {
+export function MediaAdjustModal({ screen, media, display, overrides, onSaved, onClose }) {
   const { base, companyId } = useSession();
   const toast = useToast();
   const [a, setA] = useState(() => ({ ...NEUTRAL, ...(overrides[media.id] || {}), fit: overrides[media.id]?.fit || '' }));

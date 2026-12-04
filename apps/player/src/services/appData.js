@@ -10,7 +10,7 @@ import { watchComments } from './comments.js';
 import { fb, hasFirebase } from './firebase.js';
 import { watchLive, watchList } from './live.js';
 import { clockOffset } from './clock.js';
-import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig, sampleLiveQuiz } from '@vertice/shared';
+import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig, sampleLiveQuiz, sampleMusicVote } from '@vertice/shared';
 import { dingDong, speak } from './speak.js';
 
 // Open-Meteo pede chave para uso comercial (servidor "customer-"). Vem do PLAYER_ENV na publicação.
@@ -135,6 +135,19 @@ export function useAppData(app) {
       if (demo) { done({ data: { tally: sampleTally((app.config.options || []).length || 3) }, status: null }); return () => { alive = false; }; }
       const off = watchLive('pollTallies', app.config.pollId, (tally) => done({ data: { tally }, status: null }));
       return () => { alive = false; off(); };
+    }
+    if (kind === 'spotify' && app.config.vote) {
+      // Votação de músicas: a lista e o duelo da vez (musicVotes) e o placar (musicTallies).
+      if (demo) {
+        const sm = sampleMusicVote(app.config.voteMode === 'duel' ? 'duel' : 'rank');
+        done({ data: { mv: { mode: app.config.voteMode === 'duel' ? 'duel' : 'rank', tracks: sm.tracks, duel: sm.duel, history: sm.history, open: true }, tally: sm.tally }, status: null });
+        return () => { alive = false; };
+      }
+      let mv = null; let tally = null;
+      const push = () => done({ data: { mv, tally }, status: null });
+      const offA = watchLive('musicVotes', app.config.voteId, (x) => { mv = x; push(); });
+      const offB = watchLive('musicTallies', app.config.voteId, (x) => { tally = x; push(); });
+      return () => { alive = false; offA(); offB(); };
     }
     if (kind === 'photowall') {
       if (demo) { done({ comments: samplePhotos(), status: null }); return () => { alive = false; }; }

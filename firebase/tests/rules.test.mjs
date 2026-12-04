@@ -673,6 +673,67 @@ test('enquete: um voto por aparelho, placar sobe 1 na opção votada, fechada n�
   await assertFails(vote('v7', 0, { round: 1 }));
 });
 
+async function seedMusic({ mode = 'rank', open = true, round = 0, duel = null } = {}) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `companies/${CID}/musicVotes/sp1`), { title: 'Trilha', mode, tracks: ['A', 'B', 'C', 'D'], duel, open, round, history: [], companyName: 'Acme', theme: 'night', url: '' });
+    await setDoc(doc(db, `companies/${CID}/musicTallies/sp1`), { round, score: {}, duel: {}, total: 0 });
+  });
+}
+function musicVote(uid, { track, dir = 1, duel = false, round = 0, key, inc, onlyVote = false, onlyTally = false, last }) {
+  const db = as(uid);
+  const b = writeBatch(db);
+  const id = duel ? `${round}_d_${uid}` : `${round}_${track}_${uid}`;
+  if (!onlyTally) b.set(doc(db, `companies/${CID}/musicVotes/sp1/votes/${id}`), duel ? { track, at: serverTimestamp() } : { track, dir, at: serverTimestamp() });
+  const k = key ?? track;
+  if (!onlyVote) b.update(doc(db, `companies/${CID}/musicTallies/sp1`), duel
+    ? { [`duel.${k}`]: increment(inc ?? 1), total: increment(1), last: last ?? 'd' }
+    : { [`score.${k}`]: increment(inc ?? dir), total: increment(1), last: last ?? String(track) });
+  return b.commit();
+}
+
+test('votação de músicas: subir e descer, um voto por música por aparelho', async () => {
+  await seedCompany();
+  await seedMusic();
+  await assertSucceeds(getDoc(doc(anon(), `companies/${CID}/musicVotes/sp1`)));
+  await assertSucceeds(getDoc(doc(anon(), `companies/${CID}/musicTallies/sp1`)));
+  await assertSucceeds(musicVote('v1', { track: 2, dir: 1 }));
+  await assertSucceeds(musicVote('v1', { track: 0, dir: -1 })); // outra música, pode
+  await assertFails(musicVote('v1', { track: 2, dir: 1 })); // mesma música de novo
+  await assertFails(musicVote('v2', { track: 1, dir: 1, key: 3, last: '3' })); // placar em outra música
+  await assertFails(musicVote('v3', { track: 1, dir: 1, inc: 5 })); // soma mais de 1
+  await assertFails(musicVote('v4', { track: 1, dir: 1, inc: -1 })); // voto sobe, placar desce
+  await assertFails(musicVote('v5', { track: 1, dir: 2, inc: 2 })); // voto que vale 2
+  await assertFails(musicVote('v6', { track: 9, dir: 1 })); // música que não existe
+  await assertFails(musicVote('v7', { track: 1, onlyVote: true }));
+  await assertFails(musicVote('v8', { track: 1, onlyTally: true }));
+  await assertFails(musicVote('v9', { track: 1, duel: true })); // duelo com a votação em modo ranking
+  let t;
+  await env.withSecurityRulesDisabled(async (ctx) => { t = (await getDoc(doc(ctx.firestore(), `companies/${CID}/musicTallies/sp1`))).data(); });
+  assert.deepEqual([t.total, t.score['2'], t.score['0']], [2, 1, -1]);
+  await assertFails(getDoc(doc(as('v1'), `companies/${CID}/musicVotes/sp1/votes/0_2_v1`)));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `companies/${CID}/musicVotes/sp1`), { open: false }));
+  await assertFails(musicVote('v10', { track: 1 }));
+});
+
+test('votação de músicas: duelo, um voto por aparelho, só nas duas da vez', async () => {
+  await seedCompany();
+  await seedMusic({ mode: 'duel', duel: [1, 3] });
+  await assertSucceeds(musicVote('v1', { track: 3, duel: true }));
+  await assertFails(musicVote('v1', { track: 1, duel: true })); // segundo voto no mesmo duelo
+  await assertFails(musicVote('v2', { track: 0, duel: true })); // fora do duelo
+  await assertFails(musicVote('v3', { track: 1, duel: true, key: 3 })); // placar na outra
+  await assertFails(musicVote('v4', { track: 1, dir: 1 })); // ranking com o modo duelo
+  // Editor abre o próximo duelo: nova rodada, o mesmo aparelho vota de novo.
+  const ed = as('editor');
+  const r = writeBatch(ed);
+  r.update(doc(ed, `companies/${CID}/musicVotes/sp1`), { round: 1, duel: [0, 2], history: [3] });
+  r.set(doc(ed, `companies/${CID}/musicTallies/sp1`), { round: 1, score: {}, duel: {}, total: 0 });
+  await assertSucceeds(r.commit());
+  await assertSucceeds(musicVote('v1', { track: 2, duel: true, round: 1 }));
+  await assertFails(setDoc(doc(as('v1'), `companies/${CID}/musicVotes/sp1`), { title: 'x', mode: 'duel', tracks: [], round: 9 }));
+});
+
 test('foto no telão: só foto deste mural, enviada pelo servidor; mural de texto não aceita foto', async () => {
   await seedCompany();
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -910,6 +971,10 @@ test('sobreposição, tarefas agendadas e audiência: quem grava cada parte', as
   await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), away: Array.from({ length: 9 }, () => ({ f: 1, u: 2 })) }));
   await assertSucceeds(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), home: { isDefault: true, kind: 'android', name: null, overlay: true, at: 1 } }));
   await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), home: 'sim' }));
+  // Mídias baixadas e as que faltam (Mídias desta tela).
+  await assertSucceeds(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), files: { ready: ['m1', 'm2'], pending: ['m3'], status: 'syncing', at: 1 } }));
+  await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), files: { ready: Array.from({ length: 301 }, (_, i) => `m${i}`), pending: [], status: 'synced', at: 1 } }));
+  await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), files: { ready: [], pending: [], status: 'synced', at: 1, extra: 1 } }));
   await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), stayFront: { on: false } }));
   await assertFails(updateDoc(doc(tv, scr), { lastSeen: serverTimestamp(), audience: { viewersDay: 1e6 } })); // a TV não mexe na audiência
   // Sobreposição: editor; tarefas: admin.

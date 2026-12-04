@@ -6,6 +6,7 @@ import {
   voteLink, pollOptions, normalizeQueueConfig, sampleQueue, sampleTally, samplePhotos,
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
   liveQuestions, publicQuestions, quizLink, sampleLiveQuiz, liveImages,
+  musicTracks, musicVoteLink, nextDuel,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -116,6 +117,7 @@ export function Apps() {
     if (e.kind === 'livequiz') return saveLiveQuiz(e, data);
     if (e.kind === 'queue' || e.kind === 'timer') return saveLive(e, data);
     if (e.kind === 'survey') return saveSurvey(e, data);
+    if (e.kind === 'spotify' && (e.config.vote || e.id)) return saveSpotify(e, data);
     if (e.id) {
       await api.update(`${base}/media/${e.id}`, data);
       if (usage.has(e.id)) await rebuildManifests(companyId);
@@ -151,6 +153,50 @@ export function Apps() {
     await api.batch(ops);
     if (usage.has(id)) await rebuildManifests(companyId);
     toast(e.id ? 'Mural salvo.' : `Mural criado. Coloque numa playlist e acompanhe ${e.kind === 'photowall' ? 'as fotos' : e.kind === 'songs' ? 'os pedidos de música' : 'os comentários'} em Interação.`);
+    setEdit(null);
+  };
+
+  /**
+   * Playlist do Spotify com votação: a mídia, a votação pública (lista e duelo da vez) e o placar.
+   * Mudou a lista ou o jeito de votar, os votos recomeçam. Desligou a votação: ela fecha.
+   */
+  const saveSpotify = async (e, data) => {
+    const id = e.id || api.newId(`${base}/media`);
+    const c = e.config;
+    const prev = e.id ? await api.getDoc(`${base}/musicVotes/${id}`) : null;
+    if (!c.vote) {
+      await api.batch([
+        { op: 'update', path: `${base}/media/${id}`, data },
+        ...(prev ? [{ op: 'update', path: `${base}/musicVotes/${id}`, data: { open: false, updatedAt: api.NOW } }] : []),
+      ]);
+      if (usage.has(id)) await rebuildManifests(companyId);
+      toast('Aplicativo salvo.');
+      setEdit(null);
+      return;
+    }
+    const tracks = musicTracks(c.tracks);
+    const mode = c.voteMode === 'duel' ? 'duel' : 'rank';
+    const config = { ...c, voteMode: mode, voteId: id, voteLink: musicVoteLink(siteBase(), companyId, id) };
+    const changed = !prev || prev.mode !== mode || JSON.stringify(prev.tracks || []) !== JSON.stringify(tracks);
+    const round = prev ? (Number(prev.round) || 0) + (changed ? 1 : 0) : 0;
+    const ops = [
+      e.id
+        ? { op: 'update', path: `${base}/media/${id}`, data: { ...data, app: { kind: 'spotify', config } } }
+        : { op: 'set', path: `${base}/media/${id}`, data: { ...data, app: { kind: 'spotify', config }, sizeBytes: 0, createdAt: api.NOW, createdBy: member?.name || '' } },
+      {
+        op: 'set', merge: true, path: `${base}/musicVotes/${id}`,
+        data: {
+          title: (c.title || c.headline || 'Playlist').slice(0, 80), mode, tracks, round, url: c.url || '', companyName: company?.name || '', theme: c.theme || 'night', updatedAt: api.NOW,
+          duel: mode === 'duel' ? (changed || !prev?.duel ? nextDuel(tracks.length) : prev.duel) : null,
+          history: changed ? [] : (prev.history || []),
+          ...(prev && prev.open !== false ? {} : { open: true }),
+        },
+      },
+      ...(changed ? [{ op: 'set', path: `${base}/musicTallies/${id}`, data: { round, score: {}, duel: {}, total: 0 } }] : []),
+    ];
+    await api.batch(ops);
+    if (usage.has(id)) await rebuildManifests(companyId);
+    toast(changed && prev ? 'Salvo. A lista mudou, então os votos recomeçaram.' : e.id ? 'Aplicativo salvo.' : 'Votação criada. Coloque numa playlist; acompanhe em Interação › Músicas.');
     setEdit(null);
   };
 
@@ -276,7 +322,7 @@ export function Apps() {
     const used = usage.get(m.id);
     const ok = await confirm({
       title: `Excluir "${m.name}"?`,
-      message: `${used ? `Ele sai das playlists: ${[...used].join(', ')}.` : 'Ele não está em nenhuma playlist.'}${m.app?.kind === 'comments' || m.app?.kind === 'songs' ? ` Os ${m.app?.kind === 'songs' ? 'pedidos' : 'comentários do mural'} também são apagados.` : m.app?.kind === 'photowall' ? ' As fotos enviadas também são apagadas.' : m.app?.kind === 'poll' ? ' Os votos também são apagados.' : m.app?.kind === 'survey' ? ' As respostas também são apagadas.' : ''}`,
+      message: `${used ? `Ele sai das playlists: ${[...used].join(', ')}.` : 'Ele não está em nenhuma playlist.'}${m.app?.kind === 'comments' || m.app?.kind === 'songs' ? ` Os ${m.app?.kind === 'songs' ? 'pedidos' : 'comentários do mural'} também são apagados.` : m.app?.kind === 'photowall' ? ' As fotos enviadas também são apagadas.' : m.app?.kind === 'poll' || (m.app?.kind === 'spotify' && m.app?.config?.vote) ? ' Os votos também são apagados.' : m.app?.kind === 'survey' ? ' As respostas também são apagadas.' : ''}`,
       confirmLabel: 'Excluir',
       danger: true,
     });
@@ -296,6 +342,11 @@ export function Apps() {
       const votes = await api.getCol(`${base}/polls/${m.id}/votes`);
       for (const v of votes.slice(0, 400)) ops.push({ op: 'delete', path: `${base}/polls/${m.id}/votes/${v.id}` });
       ops.push({ op: 'delete', path: `${base}/polls/${m.id}` }, { op: 'delete', path: `${base}/pollTallies/${m.id}` });
+    }
+    if (m.app?.kind === 'spotify' && m.app?.config?.voteId) {
+      const votes = await api.getCol(`${base}/musicVotes/${m.id}/votes`).catch(() => []);
+      for (const v of votes.slice(0, 400)) ops.push({ op: 'delete', path: `${base}/musicVotes/${m.id}/votes/${v.id}` });
+      ops.push({ op: 'delete', path: `${base}/musicVotes/${m.id}` }, { op: 'delete', path: `${base}/musicTallies/${m.id}` });
     }
     if (m.app?.kind === 'survey') {
       const resp = await api.getCol(`${base}/surveys/${m.id}/responses`);
@@ -586,7 +637,8 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
   const shown = (app.kind === 'comments' || app.kind === 'photowall' || app.kind === 'songs') && !c.link ? { ...app, config: { ...c, link: `${siteBase()}comentar` } }
     : app.kind === 'poll' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}votar` } }
       : app.kind === 'survey' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}pesquisa` } }
-        : app.kind === 'livequiz' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}quiz` } } : app;
+        : app.kind === 'livequiz' && !c.link ? { ...app, config: { ...c, link: `${siteBase()}quiz` } }
+          : app.kind === 'spotify' && c.vote && !c.voteLink ? { ...app, config: { ...c, voteLink: `${siteBase()}musica` } } : app;
   const [np, setNp] = useState(null);
   const { companyId: npCid } = useSession();
   useEffect(() => {
