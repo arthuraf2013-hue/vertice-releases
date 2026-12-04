@@ -1031,3 +1031,7 @@
 /* Zona mais alta que o desenho do app (ex.: quase quadrada): o conteúdo fica no meio, não no topo. */
 .vxa.is-tall { justify-content: center; }
 .vxa.is-tall > .vxa-dx { flex: 0 1 auto; }
+.vxc-qr { flex: none; align-self: center; background: #fff; border-radius: 22px; padding: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.25); }
+.vxc-qr svg { display: block; width: 100%; height: 100%; }
+.vxc-strip .vxc-qr { height: 100%; aspect-ratio: 1; margin-right: 0; }
+.vxc-column .vxc-qr { width: 100%; aspect-ratio: 1; margin-top: auto; }

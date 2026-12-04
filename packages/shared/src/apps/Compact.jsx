@@ -8,6 +8,9 @@ import { useEffect, useState } from 'react';
 import { weatherLabel, formatMoney } from '../apps.js';
 import { prizeText } from '../more.js';
 import { pollResults } from '../interact.js';
+import { countdownParts, zoneTime, WORLD_ZONES, parseBirthdays, birthdaysOf, quoteOfDay } from '../feeds.js';
+import { qrContent, qrMatrix, qrPath } from '../qr.js';
+import { APP_KINDS } from '../apps.js';
 import { rankOrder, duelResult, musicTracks } from '../musicvote.js';
 import { Illustration } from './Illustrations.jsx';
 
@@ -81,8 +84,43 @@ export function compactOf(app, { data, weather, feed, comments, now = Date.now()
       return { title: 'A ordem quem decide é você', kicker: 'Vote pelo QR', items: rankOrder(list, data?.tally || {}).slice(0, 5).map((r) => ({ big: `${r.pos + 1}º ${r.title}`, small: r.artist, tone: r.pos === 0 ? 'accent' : undefined })) };
     }
     case 'comments': case 'songs': return comments?.length ? { title: c.title || (app.kind === 'songs' ? 'Pedidos de música' : 'Mural'), items: comments.slice(0, 6).map((x) => ({ big: x.text || x.song || '', small: x.name || '', wide: true })) } : null;
-    case 'quote': return c.text || c.quotes ? null : null;
-    default: return null;
+    case 'quote': {
+      const q = quoteOfDay(c.list, new Date(now));
+      return { title: c.title || 'Frase do dia', items: [{ big: `“${q.text}”`, small: q.author, wide: true }] };
+    }
+    case 'countdown': {
+      const p = countdownParts(c.target, now);
+      if (!p) return null;
+      if (p.done) return { title: c.title || 'Contagem', items: [{ big: c.doneText || 'Chegou o dia!', tone: 'accent', wide: true }] };
+      return { title: c.title || 'Faltam', items: [{ big: String(p.days), small: p.days === 1 ? 'dia' : 'dias', tone: 'accent' }, { big: p2(p.hours), small: 'horas' }, { big: p2(p.minutes), small: 'minutos' }] };
+    }
+    case 'worldclock': return {
+      title: 'Agora em', items: (c.zones?.length ? c.zones : ['America/Sao_Paulo']).slice(0, 6).map((z) => {
+        const t = zoneTime(z, now);
+        return { big: t?.time || '--:--', small: WORLD_ZONES[z] || z.split('/').pop().replace(/_/g, ' ') };
+      }),
+    };
+    case 'birthdays': {
+      const list = birthdaysOf(parseBirthdays(c.list), new Date(now), c.scope);
+      return list.length ? { title: c.title || 'Aniversariantes', items: list.slice(0, 12).map((b) => ({ big: b.name, small: b.today ? 'Hoje!' : `Dia ${b.day}`, tone: b.today ? 'accent' : undefined })) } : null;
+    }
+    case 'ticker': return (c.lines || []).filter(Boolean).length ? { title: c.title || 'Avisos', items: c.lines.filter(Boolean).slice(0, 12).map((l) => ({ big: l, wide: true })) } : null;
+    case 'qr': {
+      const text = qrContent(c);
+      return text ? { title: c.title || 'Aponte a câmera', kicker: c.mode === 'wifi' ? 'Wi-Fi grátis' : c.mode === 'pix' ? 'Pague com Pix' : 'QR Code', qr: text, items: c.mode === 'wifi' && c.ssid ? [{ big: c.ssid, small: c.password ? `Senha: ${c.password}` : 'Rede aberta', wide: true }] : c.subtitle ? [{ big: c.subtitle, wide: true }] : [] } : null;
+    }
+    case 'price': {
+      const its = app.data?.items || [];
+      return its.length ? { title: app.data.title || 'Preços', items: its.slice(0, 16).map((it) => ({ big: formatMoney(it.price), small: it.name, tone: it.oldPrice ? 'accent' : undefined })) } : null;
+    }
+    case 'poll_qr': return null;
+    default: {
+      // Os outros apps de informação: o título e o texto principal, em grande.
+      if (['studio', 'tribute', 'highlight', 'safety', 'fitness', 'photowall', 'cinema', 'drive', 'notices', 'livequiz', 'quiz', 'survey', 'stream', 'youtube', 'web', 'html', 'powerbi', 'sheet', 'timer', 'queue', 'radio'].includes(app?.kind)) return null;
+      const label = APP_KINDS[app?.kind]?.label;
+      const text = c.message || c.subtitle || c.slogan || c.reason || '';
+      return label ? { title: c.title || c.name || label, items: text ? [{ big: text, wide: true }] : [{ big: c.title || label, wide: true }] } : null;
+    }
   }
 }
 
@@ -137,7 +175,19 @@ export function CompactView({ kind, info, shape, W, H }) {
           </div>
         ))}
       </div>
+      {info.qr && <CompactQr text={info.qr} />}
       {pages > 1 && <div className="vxc-dots">{Array.from({ length: pages }, (_, k) => <i key={k} className={k === page ? 'is-on' : ''} />)}</div>}
+    </div>
+  );
+}
+
+function CompactQr({ text }) {
+  const m = qrMatrix(text);
+  if (!m) return null;
+  const n = m.length;
+  return (
+    <div className="vxc-qr">
+      <svg viewBox={`-1 -1 ${n + 2} ${n + 2}`} aria-hidden shapeRendering="crispEdges"><rect x="-1" y="-1" width={n + 2} height={n + 2} fill="#fff" /><path d={qrPath(m)} fill="#0b1020" /></svg>
     </div>
   );
 }

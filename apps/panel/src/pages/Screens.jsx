@@ -215,7 +215,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
     name: screen.name || '', unitId: screen.unitId || '', groupIds: screen.groupIds || [],
     display: screenDisplay(screen), orderBoard: { ...ORDER_BOARD_DEFAULTS, ...(screen.orderBoard || {}) },
     ambientMediaId: screen.ambientMediaId || '', ambientVolume: Number(screen.ambientVolume) || 40, soundtrackZone: screen.soundtrackZone || null,
-    hoursMode: screen.hoursMode === 'own' ? 'own' : 'client',
+    hoursMode: ['own', 'client'].includes(screen.hoursMode) ? screen.hoursMode : 'always',
     hours: { ...HOURS_DEFAULTS, ...(screen.hours || {}), enabled: true },
     placement: screen.audienceSetup?.placement || 'interna',
     stayFront: normalizeStayFront(screen.stayFront),
@@ -357,12 +357,15 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
         <div className="vx-subsection">
           <h3 className="vx-subtitle"><Icon name="clock" />Horário desta tela</h3>
           <Segmented value={f.hoursMode} onChange={(hoursMode) => setF({ ...f, hoursMode })} options={[
-            { value: 'client', label: 'Seguir o horário do cliente' },
-            { value: 'own', label: 'Horário individual' },
+            { value: 'always', label: 'Exibir sempre' },
+            { value: 'own', label: 'Definir horário' },
+            { value: 'client', label: 'Seguir o horário da empresa' },
           ]} />
-          <p className="vx-help">{f.hoursMode === 'client'
-            ? `Agora: ${hoursSource(company, units.find((u) => u.id === f.unitId), null)}. Vale para o escurecer fora do expediente e para as tarefas agendadas.`
-            : 'Só esta tela: por exemplo, a TV da vitrine que fica ligada depois que a loja fecha.'}</p>
+          <p className="vx-help">{f.hoursMode === 'always'
+            ? 'A TV mostra a programação o tempo todo, sem escurecer.'
+            : f.hoursMode === 'client'
+              ? `Agora: ${hoursSource(company, units.find((u) => u.id === f.unitId), null)}. Vale para o escurecer fora do expediente e para as tarefas agendadas.`
+              : 'Só esta tela: escolha os dias e o horário em que ela exibe. Fora dele, a tela escurece (ou mostra o relógio ou o aviso).'}</p>
           {f.hoursMode === 'own' && <HoursFields value={f.hours} onChange={(hours) => setF({ ...f, hours })} disabled={readOnly} />}
         </div>
 

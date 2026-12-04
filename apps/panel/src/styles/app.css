@@ -2066,3 +2066,4 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-scr-layout-now { display: flex; align-items: center; gap: var(--space-3); }
 .vx-scr-layout-now > div { display: grid; gap: 2px; }
 .vx-scr-layout-actions { display: grid; gap: var(--space-2); }
+.vx-grow { flex: 1; min-width: 0; }
