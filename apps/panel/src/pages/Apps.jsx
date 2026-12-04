@@ -27,7 +27,11 @@ const CATALOG = [
   ...Object.entries(APP_KINDS).filter(([, d]) => !d.managed).map(([kind, d]) => ({ id: kind, kind, ...d })),
   ...APP_PRESETS.map((p) => ({ ...p, preset: true })),
 ];
-const GROUPS = ['Todos', ...new Set(CATALOG.map((d) => d.group))];
+/** Aplicativos de interação com o público: criados e configurados em Conteúdo › Interação. */
+export const INTERACTION_KINDS = Object.entries(APP_KINDS).filter(([, d]) => d.group === 'Interação' && !d.managed).map(([k]) => k);
+const isInteraction = (kind) => INTERACTION_KINDS.includes(kind);
+const OTHERS = CATALOG.filter((d) => !isInteraction(d.kind));
+const GROUPS = ['Todos', ...new Set(OTHERS.map((d) => d.group))];
 // Cor e ícone de cada tipo: cartão e menu ficam fáceis de reconhecer de longe.
 const GROUP_LOOK = {
   Todos: { icon: 'apps', tone: '#e3a33b' },
@@ -58,7 +62,11 @@ const FEEDS = [
  * Aplicativos: conteúdo que se atualiza sozinho. Cada app configurado vira uma "mídia" do tipo
  * app e entra nas playlists como qualquer imagem.
  */
-export function Apps() {
+/**
+ * Aplicativos. Com `interaction`, mostra só os de interação com o público (mural, fotos, pedidos
+ * de música, enquete, quiz, pesquisa, Spotify), dentro da página Interação; sem, mostra os outros.
+ */
+export function Apps({ interaction = false } = {}) {
   const { base, companyId, can, member, company } = useSession();
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
@@ -89,11 +97,11 @@ export function Apps() {
   }, [playlists]);
 
   if (!media) return <Loading />;
-  const mine = media.filter((m) => APP_KINDS[m.app?.kind] && !APP_KINDS[m.app.kind].managed).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const mine = media.filter((m) => APP_KINDS[m.app?.kind] && !APP_KINDS[m.app.kind].managed && isInteraction(m.app.kind) === interaction).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const term = norm(q.trim());
   const inGroup = (d) => group === 'Todos' || (group === FAV ? favs.has(d.kind) : group === RAMO ? forMe.has(d.kind) && !d.preset : d.group === group);
-  const catalog = CATALOG.filter((d) => (term ? (norm(`${d.label} ${d.group}`).includes(term) || norm(d.desc).split(/[^a-z0-9]+/).some((w) => term.length >= 4 && w.startsWith(term))) : inGroup(d)))
+  const catalog = interaction ? CATALOG.filter((d) => isInteraction(d.kind)) : CATALOG.filter((d) => !isInteraction(d.kind) && (term ? (norm(`${d.label} ${d.group}`).includes(term) || norm(d.desc).split(/[^a-z0-9]+/).some((w) => term.length >= 4 && w.startsWith(term))) : inGroup(d)))
     .sort((a, b) => (favs.has(b.kind) - favs.has(a.kind)) || ((forMe.has(b.kind) && !b.preset) - (forMe.has(a.kind) && !a.preset)));
   const groups = [FAV, ...(segment ? [RAMO, ...GROUPS] : GROUPS)];
 
@@ -372,13 +380,8 @@ export function Apps() {
     toast('Aplicativo excluído.');
   };
 
-  return (
-    <div className="vx-page">
-      <PageHeader overline="CONTEÚDO" title="Aplicativos" subtitle="Conteúdo que se atualiza sozinho. Escolha, configure e coloque numa playlist." />
-      {host && <LiveQuizHost media={host} onClose={() => setHost(null)} />}
-
-      {mine.length > 0 && (
-        <Card title="Seus aplicativos" icon="apps">
+  const mineList = mine.length > 0 && (
+        <Card title={interaction ? 'Suas interações' : 'Seus aplicativos'} icon={interaction ? 'message' : 'apps'}>
           <div className="vx-apps-mine">
             {mine.map((m) => {
               const def = APP_KINDS[m.app.kind];
@@ -402,23 +405,53 @@ export function Apps() {
             })}
           </div>
         </Card>
-      )}
+  );
+
+  if (interaction) {
+    return (
+      <>
+        {host && <LiveQuizHost media={host} onClose={() => setHost(null)} />}
+        {mineList}
+        {can('editor') && (
+          <Card title={mine.length ? 'Criar outra interação' : 'Criar uma interação'} icon="plus">
+            <div className="vx-apps-grid vx-apps-grid-compact">
+              {catalog.map((d) => (
+                <button key={d.id} type="button" className="vx-card vx-app-card vx-app-card-pick" style={{ '--tone': look(d.group).tone }} onClick={() => open(d.kind, null, d.preset ? d : null)}>
+                  <div className="vx-app-card-top"><span className="vx-tile vx-app-ico"><Icon name={d.icon} /></span></div>
+                  <h3>{d.label}</h3>
+                  <p className="vx-faint">{d.desc}</p>
+                </button>
+              ))}
+            </div>
+          </Card>
+        )}
+        {edit && <AppEditor value={edit} onChange={setEdit} onClose={() => setEdit(null)} onSave={save} />}
+        {confirmDialog}
+      </>
+    );
+  }
+
+  return (
+    <div className="vx-page">
+      <PageHeader overline="CONTEÚDO" title="Aplicativos" subtitle="Conteúdo que se atualiza sozinho. Escolha, configure e coloque numa playlist." />
+      {host && <LiveQuizHost media={host} onClose={() => setHost(null)} />}
+      {mineList}
 
       <div className="vx-apps-layout">
         <nav className="vx-card vx-apps-groups" aria-label="Tipos de aplicativo">
           <span className="vx-overline">Explorar por tipo</span>
           {groups.map((g) => (
             <button key={g} type="button" className={group === g ? 'is-on' : ''} onClick={() => setGroup(g)} style={{ '--tone': look(g).tone }}>
-              <span className="vx-apps-group-name"><span className="vx-apps-group-ico"><Icon name={look(g).icon} /></span>{g}</span><span className="vx-num">{g === 'Todos' ? CATALOG.length : g === FAV ? CATALOG.filter((d) => favs.has(d.kind)).length : g === RAMO ? CATALOG.filter((d) => forMe.has(d.kind) && !d.preset).length : CATALOG.filter((d) => d.group === g).length}</span>
+              <span className="vx-apps-group-name"><span className="vx-apps-group-ico"><Icon name={look(g).icon} /></span>{g}</span><span className="vx-num">{g === 'Todos' ? OTHERS.length : g === FAV ? OTHERS.filter((d) => favs.has(d.kind)).length : g === RAMO ? OTHERS.filter((d) => forMe.has(d.kind) && !d.preset).length : OTHERS.filter((d) => d.group === g).length}</span>
             </button>
           ))}
           <div className="vx-apps-hint">
             <Icon name="tag" />
-            <span>Tabela de preços fica em <a href="#/price">Price</a>; peças de oferta e aviso, no <a href="#/estudio">Estúdio</a>.</span>
+            <span>Tabela de preços fica em <a href="#/price">Price</a>; peças de oferta e aviso, no <a href="#/estudio">Estúdio</a>; mural, enquete, quiz e votação de músicas, em <a href="#/comentarios">Interação</a>.</span>
           </div>
         </nav>
         <div className="vx-apps-main">
-        <div className="vx-search vx-apps-search"><Icon name="search" /><input className="vx-input" placeholder={`Buscar entre ${CATALOG.length} aplicativos`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar aplicativo" /></div>
+        <div className="vx-search vx-apps-search"><Icon name="search" /><input className="vx-input" placeholder={`Buscar entre ${OTHERS.length} aplicativos`} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar aplicativo" /></div>
         {!catalog.length && <p className="vx-faint vx-apps-none">{term ? 'Nenhum aplicativo com esse nome.' : group === FAV ? 'Marque a estrela de um aplicativo para ele aparecer aqui.' : 'Nada neste grupo.'}</p>}
         <div className="vx-apps-grid">
           {catalog.map((d) => (

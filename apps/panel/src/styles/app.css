@@ -2045,3 +2045,11 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-music-rank small { font-weight: 700; }
 .vx-music-rank small.is-up { color: var(--status-online); }
 .vx-music-rank small.is-down { color: var(--status-offline); }
+
+/* Interação: criar e acompanhar na mesma página */
+.vx-apps-grid-compact { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--space-3); }
+.vx-app-card-pick { text-align: left; cursor: pointer; font: inherit; color: inherit; transition: transform .15s, box-shadow .15s; }
+.vx-app-card-pick:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.12); }
+.vx-app-card-pick h3 { margin: 0; font-size: 15px; }
+.vx-app-card-pick p { margin: 0; font-size: 13px; }
+.vx-interaction-follow { margin: var(--space-6) 0 var(--space-3); font-size: 18px; }

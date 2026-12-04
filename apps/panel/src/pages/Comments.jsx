@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { COMMENT_STATUS, commentLink, timeAgo, qrMatrix, qrPath, formatDateTime, pollResults, pollOptions, voteLink, surveyReport, surveyLink, npsZone, toCsv, rankOrder, duelResult, duelWinner, nextDuel, musicVoteLink, musicTracks, splitTrack, MUSICVOTE_LIMITS } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol, useDoc, useNow } from '../data/hooks.js';
@@ -9,6 +8,7 @@ import {
   PageHeader, Button, Card, Loading, EmptyState, useToast, useConfirm, Toggle, Tabs, Select, IconButton,
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
+import { Apps } from './Apps.jsx';
 
 /**
  * Comentários: moderação dos murais (app "Mural de comentários"). O público envia pelo QR Code
@@ -22,37 +22,37 @@ export function Comments() {
   const surveys = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'survey'), [boards]);
   const musics = useMemo(() => (boards || []).filter((m) => m.app?.kind === 'spotify' && m.app?.config?.vote), [boards]);
   const [picked, setPicked] = useState(null);
-  const [view, setView] = useState('murais');
+  const [view, setView] = useState('');
   if (!boards) return <Loading />;
   const board = list.find((b) => b.id === picked) || list[0];
+  const tabs = [
+    ...(list.length ? [{ id: 'murais', label: 'Murais', count: list.length }] : []),
+    ...(polls.length ? [{ id: 'enquetes', label: 'Enquetes', count: polls.length }] : []),
+    ...(surveys.length ? [{ id: 'pesquisas', label: 'Pesquisas', count: surveys.length }] : []),
+    ...(musics.length ? [{ id: 'musicas', label: 'Músicas', count: musics.length }] : []),
+  ];
+  const cur = tabs.find((t) => t.id === view)?.id || tabs[0]?.id;
   return (
     <div className="vx-page">
-      <PageHeader overline="CONTEÚDO" title="Interação" subtitle="Comentários, fotos, pedidos de música e votos do público. Só o que você aprovar aparece nas telas." />
-      {(polls.length > 0 || surveys.length > 0 || musics.length > 0) && (
-        <Tabs value={view} onChange={setView} tabs={[
-          { id: 'murais', label: 'Murais', count: list.length },
-          ...(polls.length ? [{ id: 'enquetes', label: 'Enquetes', count: polls.length }] : []),
-          ...(surveys.length ? [{ id: 'pesquisas', label: 'Pesquisas', count: surveys.length }] : []),
-          ...(musics.length ? [{ id: 'musicas', label: 'Músicas', count: musics.length }] : []),
-        ]} />
-      )}
-      {view === 'musicas' && musics.length > 0 ? <div className="vx-polls">{musics.map((m) => <MusicVoteCard key={m.id} media={m} base={base} companyId={companyId} canEdit={can('editor')} />)}</div>
-        : view === 'pesquisas' && surveys.length > 0 ? <Surveys surveys={surveys} base={base} companyId={companyId} canEdit={can('editor')} />
-        : view === 'enquetes' && polls.length > 0 ? <Polls polls={polls} base={base} companyId={companyId} canEdit={can('editor')} /> : !board ? (
-        <Card>
-          <EmptyState icon="message" title="Nenhum mural ainda"
-            action={can('editor') && <Link className="vx-btn vx-btn-primary" to="/aplicativos"><Icon name="plus" />Criar mural em Aplicativos</Link>}>
-            Crie um "Mural de comentários" em Aplicativos e coloque numa playlist. A TV mostra o QR Code e os comentários aprovados.
-          </EmptyState>
-        </Card>
-      ) : (
+      <PageHeader overline="CONTEÚDO" title="Interação" subtitle="Mural, fotos, pedidos de música, enquetes, quiz, pesquisas e votação de músicas: crie, configure e acompanhe aqui. Só o que você aprovar aparece nas telas." />
+      <Apps interaction />
+      {tabs.length > 0 && (
         <>
-          {list.length > 1 && (
-            <div className="vx-comments-pick">
-              <Select label="Mural" value={board.id} onChange={(e) => setPicked(e.target.value)} options={list.map((b) => ({ value: b.id, label: b.name }))} />
-            </div>
-          )}
-          <Board key={board.id} media={board} base={base} companyId={companyId} canEdit={can('editor')} />
+          <h2 className="vx-subtitle vx-interaction-follow"><Icon name="eye" />Acompanhar</h2>
+          {tabs.length > 1 && <Tabs value={cur} onChange={setView} tabs={tabs} />}
+          {cur === 'pesquisas' ? <Surveys surveys={surveys} base={base} companyId={companyId} canEdit={can('editor')} />
+            : cur === 'enquetes' ? <Polls polls={polls} base={base} companyId={companyId} canEdit={can('editor')} />
+              : cur === 'musicas' ? <div className="vx-polls">{musics.map((m) => <MusicVoteCard key={m.id} media={m} base={base} companyId={companyId} canEdit={can('editor')} />)}</div>
+                : board && (
+                  <>
+                    {list.length > 1 && (
+                      <div className="vx-comments-pick">
+                        <Select label="Mural" value={board.id} onChange={(e) => setPicked(e.target.value)} options={list.map((b) => ({ value: b.id, label: b.name }))} />
+                      </div>
+                    )}
+                    <Board key={board.id} media={board} base={base} companyId={companyId} canEdit={can('editor')} />
+                  </>
+                )}
         </>
       )}
     </div>
@@ -111,8 +111,7 @@ function Board({ media, base, companyId, canEdit }) {
 
   return (
     <div className="vx-comments">
-      <Card title={media.name} icon={songs ? 'music' : 'message'}
-        actions={canEdit && <Link className="vx-btn vx-btn-sm" to="/aplicativos"><Icon name="edit" />Configurar</Link>}>
+      <Card title={media.name} icon={songs ? 'music' : 'message'}>
         <div className="vx-comments-board">
           <SmallQr text={link} />
           <div className="vx-comments-board-text">
