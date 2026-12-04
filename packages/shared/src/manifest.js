@@ -393,7 +393,9 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     const nl = normalizeLayout(lay);
     const zones = {};
     for (const [z, cfg] of Object.entries(nl.zones)) {
-      zones[z] = expand(playlistById.get(cfg.playlistId)).map(applyOverride);
+      // Zona com uma mídia só (um aplicativo, por exemplo): ela fica parada na zona.
+      const pl = cfg.mediaId ? { id: `zona-${z}`, items: [{ mediaId: cfg.mediaId, durationSec: 3600 }] } : playlistById.get(cfg.playlistId);
+      zones[z] = expand(pl).map(applyOverride);
     }
     let bar = null;
     if (nl.bar.enabled) {

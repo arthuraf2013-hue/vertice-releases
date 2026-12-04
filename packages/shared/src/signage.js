@@ -59,8 +59,10 @@ export function normalizeBoxes(boxes) {
       id: String(b.id || `z${out.length + 1}`).replace(/[^\w-]/g, '').slice(0, 20) || `z${out.length + 1}`,
       name: String(b.name || '').slice(0, 30),
       x: r4(x), y: r4(y), w: r4(w), h: r4(h),
-      content: b.content === 'main' && !hasMain ? 'main' : 'playlist',
+      // Na zona: a programação da tela, uma playlist ou uma mídia só (aplicativo, imagem ou vídeo).
+      content: b.content === 'main' && !hasMain ? 'main' : b.content === 'media' && b.mediaId ? 'media' : 'playlist',
       playlistId: String(b.playlistId || ''),
+      mediaId: b.content === 'media' ? String(b.mediaId || '').slice(0, 64) : '',
       rotate: ZONE_ROTATIONS[Number(b.rotate)] ? Number(b.rotate) : 0,
     };
     if (out.some((o) => boxesOverlap(o, box)) || out.some((o) => o.id === box.id)) continue;
@@ -139,10 +141,11 @@ export function normalizeLayout(l) {
   if (!l) return null;
   const template = LAYOUT_TEMPLATES[l.template] ? l.template : 'full';
   const zones = {};
-  for (const z of LAYOUT_TEMPLATES[template].zones) zones[z] = { playlistId: l.zones?.[z]?.playlistId || '' };
+  const zoneOf = (cfg) => (cfg?.mediaId ? { mediaId: String(cfg.mediaId) } : { playlistId: cfg?.playlistId || '' });
+  for (const z of LAYOUT_TEMPLATES[template].zones) zones[z] = zoneOf(l.zones?.[z]);
   // Livre: cada zona que não é a principal toca a playlist dela.
   const boxes = template === 'custom' ? normalizeBoxes(l.boxes) : null;
-  if (boxes) for (const b of boxes) if (b.content !== 'main') zones[b.id] = { playlistId: b.playlistId };
+  if (boxes) for (const b of boxes) if (b.content !== 'main') zones[b.id] = b.content === 'media' ? { mediaId: b.mediaId } : { playlistId: b.playlistId };
   return {
     id: l.id || '',
     name: l.name || '',

@@ -18,7 +18,7 @@ const newId = () => `z${Date.now().toString(36)}${Math.floor(Math.random() * 100
  *
  * @param {{ value: { boxes, frame, grid }, playlists: object[], onChange: (v) => void }} p
  */
-export function ZoneDesigner({ value, playlists, onChange }) {
+export function ZoneDesigner({ value, playlists, media = [], onChange }) {
   const boxes = value.boxes || [];
   const frame = LAYOUT_FRAMES[value.frame] ? value.frame : 'landscape';
   const N = LAYOUT_GRIDS.includes(Number(value.grid)) ? Number(value.grid) : 24;
@@ -31,6 +31,10 @@ export function ZoneDesigner({ value, playlists, onChange }) {
   const setBoxes = (list) => set({ boxes: list });
   const colorOf = (id) => ZONE_COLORS[Math.max(0, boxes.findIndex((b) => b.id === id)) % ZONE_COLORS.length];
   const plName = (id) => playlists.find((p) => p.id === id)?.name;
+  // O que a zona mostra, em palavras (programação, playlist, app ou mídia).
+  const whatOf = (b) => (b.content === 'main' ? 'Programação da tela'
+    : b.content === 'media' ? (media.find((m) => m.id === b.mediaId)?.name || 'Mídia apagada')
+      : plName(b.playlistId) || '');
   const selected = boxes.find((b) => b.id === sel) || null;
 
   // Ponto do mouse em células da grade (0…N), encaixado.
@@ -154,7 +158,7 @@ export function ZoneDesigner({ value, playlists, onChange }) {
               <div key={b.id} data-zone={b.id} className={`vx-zd-zone ${sel === b.id ? 'is-sel' : ''} ${drag?.id === b.id && !drag.ok ? 'is-bad' : ''}`}
                 style={{ left: `${show.x}%`, top: `${show.y}%`, width: `${show.w}%`, height: `${show.h}%`, '--c': c }}>
                 <span className="vx-zd-tag"><b>{b.name || 'Zona'}</b><small>{p.w} × {p.h} px</small></span>
-                <span className="vx-zd-what">{b.content === 'main' ? 'Programação da tela' : plName(b.playlistId) || 'Escolha a playlist'}{b.rotate ? ` · ${b.rotate}°` : ''}</span>
+                <span className="vx-zd-what">{whatOf(b) || 'Escolha o conteúdo'}{b.rotate ? ` · ${b.rotate}°` : ''}</span>
                 <button type="button" data-del className="vx-zd-del" onClick={() => removeBox(b.id)} aria-label={`Excluir ${b.name}`}><Icon name="x" /></button>
                 <span data-handle className="vx-zd-handle" aria-hidden />
               </div>
@@ -191,7 +195,7 @@ export function ZoneDesigner({ value, playlists, onChange }) {
               return (
                 <button key={b.id} type="button" className={`vx-zd-chip ${sel === b.id ? 'is-on' : ''}`} style={{ '--c': colorOf(b.id) }} onClick={() => setSel(b.id)}>
                   <i aria-hidden />
-                  <span><b>{b.name || 'Zona'}</b><small>{b.content === 'main' ? 'Programação da tela' : plName(b.playlistId) || 'Sem playlist'}</small></span>
+                  <span><b>{b.name || 'Zona'}</b><small>{whatOf(b) || 'Sem conteúdo'}</small></span>
                   <em>{p.w} × {p.h} px</em>
                 </button>
               );
@@ -208,9 +212,9 @@ export function ZoneDesigner({ value, playlists, onChange }) {
           </div>
           <div className="vx-zd-grid4">
             <Input label="Nome" value={selected.name} maxLength={30} onChange={(e) => editBox(selected.id, { name: e.target.value })} />
-            <Select label="O que aparece nesta zona" value={selected.content === 'main' ? '__main' : selected.playlistId}
-              onChange={(e) => editBox(selected.id, e.target.value === '__main' ? { content: 'main' } : { content: 'playlist', playlistId: e.target.value })}
-              options={[{ value: '__main', label: 'Programação da tela (com som)' }, ...(selected.content !== 'main' && !selected.playlistId ? [{ value: '', label: 'Escolha a playlist' }] : []), ...playlists.map((p) => ({ value: p.id, label: `Playlist: ${p.name}` }))]} />
+            <Select label="O que aparece nesta zona" value={zoneValue(selected)}
+              onChange={(e) => editBox(selected.id, zonePatch(e.target.value))}
+              options={zoneOptions(playlists, media, !zoneValue(selected))} />
             <Select label="Giro do conteúdo" value={String(selected.rotate || 0)} onChange={(e) => editBox(selected.id, { rotate: Number(e.target.value) })}
               options={Object.entries(ZONE_ROTATIONS).map(([v, label]) => ({ value: v, label }))} />
           </div>
@@ -220,9 +224,32 @@ export function ZoneDesigner({ value, playlists, onChange }) {
             <Input label="Posição X (px)" type="number" value={px.x} onChange={(e) => setPx('x', e.target.value)} />
             <Input label="Posição Y (px)" type="number" value={px.y} onChange={(e) => setPx('y', e.target.value)} />
           </div>
-          <span className="vx-help">{selected.content === 'main' ? 'Mostra a grade de programação de cada tela, com som. Só uma zona pode ter a programação da tela.' : 'Toca a playlist em repetição, sem som.'}{selected.rotate ? ' Giro: útil quando a TV está instalada virada ou para escrever de lado.' : ''}</span>
+          <span className="vx-help">{selected.content === 'main' ? 'Mostra a grade de programação de cada tela, com som. Só uma zona pode ter a programação da tela.' : selected.content === 'media' ? 'Fica sempre nesta zona, sem som. Aplicativos se ajustam sozinhos ao formato da zona (faixa, coluna ou quadro).' : 'Toca a playlist em repetição, sem som.'}{selected.rotate ? ' Giro: útil quando a TV está instalada virada ou para escrever de lado.' : ''}</span>
         </div>
       )}
     </div>
   );
+}
+
+/* ---------------- O que vai numa zona ---------------- */
+
+/** Valor do seletor: "__main", "pl:<playlist>" ou "m:<mídia>". */
+export const zoneValue = (b) => (b.content === 'main' ? '__main' : b.content === 'media' ? (b.mediaId ? `m:${b.mediaId}` : '') : (b.playlistId ? `pl:${b.playlistId}` : ''));
+export function zonePatch(v) {
+  if (v === '__main') return { content: 'main' };
+  if (v.startsWith('m:')) return { content: 'media', mediaId: v.slice(2), playlistId: '' };
+  if (v.startsWith('pl:')) return { content: 'playlist', playlistId: v.slice(3), mediaId: '' };
+  return { content: 'playlist', playlistId: '', mediaId: '' };
+}
+/** Opções: programação, aplicativos criados, playlists e mídias (imagem e vídeo). */
+export function zoneOptions(playlists, media, empty, { main = true } = {}) {
+  const apps = media.filter((m) => m.type === 'app').sort((a, b) => a.name.localeCompare(b.name));
+  const files = media.filter((m) => m.type === 'image' || m.type === 'video').sort((a, b) => a.name.localeCompare(b.name));
+  return [
+    ...(main ? [{ value: '__main', label: 'Programação da tela (com som)' }] : []),
+    ...(empty ? [{ value: '', label: 'Escolha o que aparece' }] : []),
+    ...apps.map((m) => ({ value: `m:${m.id}`, label: `App: ${m.name}` })),
+    ...playlists.map((p) => ({ value: `pl:${p.id}`, label: `Playlist: ${p.name}` })),
+    ...files.map((m) => ({ value: `m:${m.id}`, label: `${m.type === 'video' ? 'Vídeo' : 'Imagem'}: ${m.name}` })),
+  ];
 }

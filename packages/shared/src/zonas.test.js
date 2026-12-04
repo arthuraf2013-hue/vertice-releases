@@ -58,3 +58,21 @@ describe('layout escolhido na própria tela', () => {
     expect(buildManifest({ ...base, screen: { id: 't', groupIds: ['g1'], layoutOff: true } }).layout).toBeNull();
   });
 });
+
+describe('zona com um aplicativo', () => {
+  it('a zona mostra só o app escolhido e a caixa guarda a mídia', () => {
+    const layouts = [{ id: 'l', template: 'custom', screenIds: ['t'], active: true, boxes: [
+      { id: 'a', x: 0, y: 0, w: 100, h: 80, content: 'main' },
+      { id: 'b', x: 0, y: 80, w: 100, h: 20, content: 'media', mediaId: 'app1' },
+    ] }];
+    const media = [{ id: 'app1', type: 'app', name: 'Loterias', app: { kind: 'lottery', config: {} } }, { id: 'm', type: 'image', url: 'u' }];
+    const m = buildManifest({ screen: { id: 't' }, schedules: [], playlists: [], media, layouts });
+    expect(normalizeLayout(layouts[0]).boxes[1]).toMatchObject({ content: 'media', mediaId: 'app1' });
+    expect(m.layout.zones.b.map((x) => x.mediaId)).toEqual(['app1']);
+    expect(m.layout.zones.b[0].app.kind).toBe('lottery');
+  });
+  it('modelo pronto também aceita um app na zona', () => {
+    const n = normalizeLayout({ template: 'side', zones: { side: { mediaId: 'app1' } } });
+    expect(n.zones.side).toEqual({ mediaId: 'app1' });
+  });
+});
