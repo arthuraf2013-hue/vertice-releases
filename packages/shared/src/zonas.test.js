@@ -47,3 +47,14 @@ describe('zonas livres', () => {
     expect(m.assets.map((a) => a.mediaId)).toEqual(['m']);
   });
 });
+
+describe('layout escolhido na própria tela', () => {
+  const layouts = [{ id: 'g', name: 'Do grupo', template: 'side', zones: { side: { playlistId: 'p' } }, groupIds: ['g1'], screenIds: [], active: true }];
+  const base = { schedules: [], playlists: [{ id: 'p', items: [{ mediaId: 'm' }] }], media: [{ id: 'm', type: 'image', url: 'u' }], layouts };
+  it('a tela do grupo recebe o layout do grupo', () => {
+    expect(buildManifest({ ...base, screen: { id: 't', groupIds: ['g1'] } }).layout?.template).toBe('side');
+  });
+  it('"Tela inteira" na tela ignora o layout do grupo', () => {
+    expect(buildManifest({ ...base, screen: { id: 't', groupIds: ['g1'], layoutOff: true } }).layout).toBeNull();
+  });
+});

@@ -14,6 +14,9 @@ import {
   PowerBiView, HtmlView, RadioView, SafetyView, HighlightView, SpotifyView, NowPlayingView,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
+import { compactOf, CompactView } from './Compact.jsx';
+import { artMask } from './Illustrations.jsx';
+export { Illustration } from './Illustrations.jsx';
 import { youtubeSourceUrl, clockDate, sheetSeries } from '../more.js';
 export { useAudio } from './MoreApps.jsx';
 export { LayoutGrid, BottomBar, ClosedScreen, AlertScreen, MediaQr } from './Signage.jsx';
@@ -47,10 +50,17 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
   }
   const themeKey = app.kind === 'price' ? app.data?.theme : c.theme;
   const t = app.kind === 'studio' ? studioColors(appTheme(themeKey), c.colors) : appTheme(themeKey);
+  const vars = { '--vxa-bg': t.bg, '--vxa-fg': t.fg, '--vxa-accent': t.accent, '--vxa-deco': artMask(app.kind) };
+  // Zona estreita (faixa ou coluna): o app se redesenha em itens grandes, se souber.
+  const compact = compactOf(app, { data, weather, feed, comments, now });
   return (
-    <Stage bg={t.bg}>
-      {({ portrait }) => (
-        <div className={`vxa vxa-k-${app.kind} ${portrait ? 'is-portrait' : ''}`} style={{ '--vxa-bg': t.bg, '--vxa-fg': t.fg, '--vxa-accent': t.accent }}>
+    <Stage bg={t.bg} compact={!!compact}>
+      {({ portrait, shape, W, H }) => (shape === 'strip' || shape === 'column') && compact ? (
+        <div className={`vxa vxa-k-${app.kind} is-${shape}`} style={vars}>
+          <CompactView kind={app.kind} info={compact} shape={shape} W={W} H={H} />
+        </div>
+      ) : (
+        <div className={`vxa vxa-k-${app.kind} ${portrait ? 'is-portrait' : ''} is-${shape} ${(portrait ? H / W > 1.95 : H / W > 0.66) ? 'is-tall' : ''}`} style={vars}>
           {app.kind === 'clock' && <Clock c={c} now={now} />}
           {app.kind === 'ticker' && <Ticker c={c} />}
           {app.kind === 'weather' && <Weather c={c} w={weather} status={status} portrait={portrait} />}
@@ -103,8 +113,35 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
   );
 }
 
-/** Quadro fixo escalado para caber no espaço disponível. */
-function Stage({ bg, children }) {
+/**
+ * Formato da zona pela proporção (largura ÷ altura): faixa larga, coluna fina, em pé ou deitado.
+ * Faixa e coluna usam o desenho compacto (quando o app tem um); os outros, o desenho normal.
+ */
+export function zoneShape(ratio) {
+  if (ratio >= 2.4) return 'strip';
+  if (ratio <= 0.5) return 'column';
+  if (ratio <= 0.75) return 'portrait';
+  return 'landscape';
+}
+
+/**
+ * Tamanho do quadro de desenho para a zona: sempre na proporção dela (sem faixas sobrando) e
+ * nunca menor que 1920×1080 (ou 1080×1920 em pé), para o desenho do app caber. Faixa e coluna
+ * compactas usam um quadro baixo (ou estreito), o que deixa as letras grandes.
+ */
+export function stageSize(w, h, compact = false) {
+  const ratio = Math.max(0.05, w / Math.max(1, h));
+  const shape = zoneShape(ratio);
+  if (compact && shape === 'strip') return { shape, W: Math.round(300 * ratio), H: 300 };
+  if (compact && shape === 'column') return { shape, W: 500, H: Math.round(500 / ratio) };
+  if (shape === 'portrait' || shape === 'column') {
+    return ratio >= 1080 / 1920 ? { shape, W: Math.round(1920 * ratio), H: 1920 } : { shape, W: 1080, H: Math.round(1080 / ratio) };
+  }
+  return ratio >= 16 / 9 ? { shape, W: Math.round(1080 * ratio), H: 1080 } : { shape, W: 1920, H: Math.round(1920 / ratio) };
+}
+
+/** Quadro escalado para caber no espaço disponível. */
+function Stage({ bg, compact = false, children }) {
   const ref = useRef(null);
   const [box, setBox] = useState({ w: 1920, h: 1080 });
   useLayoutEffect(() => {
@@ -120,17 +157,13 @@ function Stage({ bg, children }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const portrait = box.h > box.w;
-  // Telas comuns: 1920×1080 (ou 1080×1920). Mais largas ou mais altas que isso (video wall),
-  // o quadro estica na proporção do espaço, para o conteúdo ocupar o wall inteiro.
-  const ratio = box.w / Math.max(1, box.h);
-  const W = portrait ? 1080 : Math.max(1920, Math.round(1080 * ratio));
-  const H = portrait ? Math.max(1920, Math.round(1080 / ratio)) : 1080;
+  const { shape, W, H } = stageSize(box.w, box.h, compact);
+  const portrait = shape === 'portrait' || shape === 'column';
   const s = Math.min(box.w / W, box.h / H);
   return (
     <div ref={ref} className="vxa-stage" style={{ background: bg }}>
       <div className="vxa-canvas" style={{ width: W, height: H, transform: `translate(-50%, -50%) scale(${s})` }}>
-        {children({ portrait })}
+        {children({ portrait, shape, W, H })}
       </div>
     </div>
   );

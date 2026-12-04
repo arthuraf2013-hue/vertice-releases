@@ -472,9 +472,9 @@ export const NAV_BY_PROFILE = {
   shopping: ['/anunciantes', '/audiencia', '/midia-indoor', '/mapa'],
   posto: ['/price', '/anunciantes', '/audiencia'],
   escola: ['/aplicativos', '/comentarios', '/tarefas'],
-  escritorio: ['/aplicativos', '/layouts', '/tarefas'],
+  escritorio: ['/aplicativos', '/tarefas'],
   igreja: ['/aplicativos', '/comentarios'],
-  hotel: ['/aplicativos', '/layouts'],
+  hotel: ['/aplicativos'],
   outro: ['/aplicativos', '/leituras-qr'],
 };
 

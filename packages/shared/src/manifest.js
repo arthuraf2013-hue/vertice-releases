@@ -387,7 +387,8 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
 
   // Layout em zonas e barra inferior (o video wall ocupa a tela inteira: sem layout).
   let layout = null;
-  const lay = wall ? null : layoutForScreen(layouts || [], screen);
+  // "Tela inteira" escolhido na própria tela ignora o layout que viria do grupo.
+  const lay = wall || screen.layoutOff ? null : layoutForScreen(layouts || [], screen);
   if (lay) {
     const nl = normalizeLayout(lay);
     const zones = {};
