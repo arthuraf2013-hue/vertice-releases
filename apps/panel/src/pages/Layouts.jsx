@@ -9,7 +9,7 @@ import {
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { TvPreview } from '../ui/TvPreview.jsx';
-import { ZoneDesigner } from './ZoneDesigner.jsx';
+import { ZoneDesigner, zoneOptions } from './ZoneDesigner.jsx';
 
 /**
  * Layouts: a tela dividida em zonas (a programação na principal e playlists fixas nas outras)
@@ -115,7 +115,10 @@ export function LayoutEditor({ value, playlists, media, groups, screens, onClose
   const images = media.filter((m) => m.type === 'image');
   const setBar = (p) => setF({ ...f, bar: { ...f.bar, ...p } });
   const setBorder = (p) => setF({ ...f, border: { ...n.border, ...p } });
-  const setZone = (z, playlistId) => setF({ ...f, zones: { ...(f.zones || {}), [z]: { playlistId } } });
+  // Zona do modelo: uma playlist ("pl:id") ou uma mídia só, como um aplicativo ("m:id").
+  const setZone = (z, v) => setF({ ...f, zones: { ...(f.zones || {}), [z]: v.startsWith('m:') ? { mediaId: v.slice(2) } : { playlistId: v.replace(/^pl:/, '') } } });
+  const zoneVal = (z) => (n.zones[z]?.mediaId ? `m:${n.zones[z].mediaId}` : n.zones[z]?.playlistId ? `pl:${n.zones[z].playlistId}` : '');
+  const hasZone = (cfg) => !!(cfg?.playlistId || cfg?.mediaId);
   const custom = n.template === 'custom';
   // Escolher "Livre": as zonas do modelo atual viram o ponto de partida (com as playlists).
   const pickTemplate = (k) => {
@@ -126,7 +129,10 @@ export function LayoutEditor({ value, playlists, media, groups, screens, onClose
 
   const preview = useMemo(() => {
     const zones = {};
-    for (const z of Object.keys(n.zones)) zones[z] = expandPlaylist(plById.get(n.zones[z]?.playlistId), mediaById);
+    for (const z of Object.keys(n.zones)) {
+      const cfg = n.zones[z];
+      zones[z] = expandPlaylist(cfg?.mediaId ? { id: `zona-${z}`, items: [{ mediaId: cfg.mediaId, durationSec: 3600 }] } : plById.get(cfg?.playlistId), mediaById);
+    }
     const logo = mediaById.get(n.bar.logoMediaId);
     const boxes = n.boxes ? n.boxes.map(({ id, x, y, w, h, content, rotate }) => ({ id, x, y, w, h, main: content === 'main', rotate })) : undefined;
     return { screen: { id: 'preview' }, layout: { template: n.template, sideWidth: n.sideWidth, zones, boxes, border: n.border, bar: n.bar.enabled ? { ...n.bar, logo: logo?.url ? { url: logo.url } : null } : null } };
@@ -135,13 +141,13 @@ export function LayoutEditor({ value, playlists, media, groups, screens, onClose
   const save = async () => {
     if (!f.name?.trim()) return setError('Dê um nome para o layout.');
     if (!forScreen && !f.groupIds.length && !f.screenIds.length) return setError('Escolha pelo menos um grupo ou uma tela.');
-    const missing = LAYOUT_TEMPLATES[n.template].zones.find((z) => !n.zones[z]?.playlistId);
-    if (missing) return setError(`Escolha a playlist da zona "${ZONE_LABEL[missing]}".`);
+    const missing = LAYOUT_TEMPLATES[n.template].zones.find((z) => !hasZone(n.zones[z]));
+    if (missing) return setError(`Escolha o que aparece na zona "${ZONE_LABEL[missing]}".`);
     if (custom) {
       if (!n.boxes.length) return setError('Desenhe pelo menos uma zona.');
       if (n.boxes.length < (f.boxes || []).length) return setError('Alguma zona ficou pequena demais ou em cima de outra. Ajuste antes de salvar.');
-      const noPl = n.boxes.find((b) => b.content !== 'main' && !b.playlistId);
-      if (noPl) return setError(`Escolha a playlist da "${noPl.name || 'zona'}".`);
+      const noPl = n.boxes.find((b) => b.content !== 'main' && !b.playlistId && !b.mediaId);
+      if (noPl) return setError(`Escolha o que aparece na "${noPl.name || 'zona'}".`);
     }
     if (n.bar.enabled && !n.bar.lines.length && !n.bar.clock && !n.bar.logoMediaId && !n.bar.title) return setError('A barra está vazia: escreva um aviso, ligue o relógio ou escolha o logo.');
     setBusy(true);
@@ -182,7 +188,7 @@ export function LayoutEditor({ value, playlists, media, groups, screens, onClose
           </Field>
       </div>
       {custom && (
-        <ZoneDesigner value={{ boxes: f.boxes || [], frame: n.frame, grid: n.grid }} playlists={playlists}
+        <ZoneDesigner value={{ boxes: f.boxes || [], frame: n.frame, grid: n.grid }} playlists={playlists} media={media}
           onChange={(v) => setF((x) => ({ ...x, boxes: v.boxes, frame: v.frame, grid: v.grid }))} />
       )}
       <div className="vx-app-editor">
@@ -193,9 +199,9 @@ export function LayoutEditor({ value, playlists, media, groups, screens, onClose
             </Field>
           )}
           {LAYOUT_TEMPLATES[n.template].zones.map((z) => (
-            <Select key={z} label={ZONE_LABEL[z]} value={n.zones[z]?.playlistId || ''} onChange={(e) => setZone(z, e.target.value)}
-              options={[{ value: '', label: 'Escolha a playlist' }, ...playlists.map((p) => ({ value: p.id, label: p.name }))]}
-              help={z === 'side' ? 'Boa para QR do Wi-Fi, clima, cardápio ou senhas.' : z === 'foot' ? 'Faixa baixa: relógio, avisos ou cotações.' : undefined} />
+            <Select key={z} label={ZONE_LABEL[z]} value={zoneVal(z)} onChange={(e) => setZone(z, e.target.value)}
+              options={zoneOptions(playlists, media, !zoneVal(z), { main: false })}
+              help={z === 'side' ? 'Boa para um app (clima, classificação, Wi-Fi, senhas) ou uma playlist.' : z === 'foot' ? 'Faixa baixa: um app (loterias, cotações, relógio) se ajusta sozinho à faixa.' : undefined} />
           ))}
           {n.template !== 'full' && (
             <>
