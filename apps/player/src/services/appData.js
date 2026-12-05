@@ -48,7 +48,7 @@ export function loadWeather(cfg) {
 export function loadFeed(cfg) {
   const url = safeHttpUrl(cfg.url);
   if (!url) return Promise.reject(new Error('endereço inválido'));
-  return cached(`app:rss:${url}`, FEED_TTL, async () => parseFeed(await host.fetchText(url), 10));
+  return cached(`app:rss:${url}`, FEED_TTL, async () => parseFeed(await host.fetchText(url), 30));
 }
 
 export function loadSheet(cfg) {

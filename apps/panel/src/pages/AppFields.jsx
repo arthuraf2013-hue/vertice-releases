@@ -1,5 +1,6 @@
 // Campos de configuração dos aplicativos de dados (tempo, esportes, economia, calendário, mural)
 // e a prévia com dados reais quando o navegador consegue ler a fonte (senão, dados de exemplo).
+import { NewsFields } from './NewsFields.jsx';
 import { useEffect, useState } from 'react';
 import {
   geocodeUrl, safeHttpUrl, LEAGUES, NEWS_FEEDS, NEWS_PUBLISHERS, CURRENCIES, INDICATORS, WORLD_ZONES, APP_SOURCES,
@@ -130,6 +131,7 @@ export function NewAppFields({ kind, c, set }) {
         <>
           <FeedsField c={c} set={set} />
           <Select label="Trocar de manchete a cada" value={String(c.everySec)} onChange={(e) => set({ everySec: Number(e.target.value) })} options={[6, 8, 10, 15].map((n) => ({ value: String(n), label: `${n} segundos` }))} />
+          <NewsFields c={c} set={set} rotating />
         </>
       );
     case 'currency':

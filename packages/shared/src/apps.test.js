@@ -32,7 +32,7 @@ describe('aplicativos', () => {
     expect(f.source).toBe('Portal & Cia');
     expect(f.items.map((i) => i.title)).toEqual(['Prefeitura anuncia obras', 'Chuva em Recife – alerta']);
     const atom = '<feed><title>Blog</title><entry><title>Post 1</title><updated>2026-11-07</updated></entry></feed>';
-    expect(parseFeed(atom).items[0]).toEqual({ title: 'Post 1', date: '2026-11-07' });
+    expect(parseFeed(atom).items[0]).toMatchObject({ title: 'Post 1', date: '2026-11-07' });
   });
 
   it('resume a previsão do Open-Meteo', () => {
@@ -286,5 +286,25 @@ describe('atualização com redundância', () => {
     // Já com o conteúdo novo: só o APK opcional (instala quando alguém pede "Atualizar agora").
     expect(planUpdate(m, { shell: 'android', version: '0.3.9', nativeVersion: '0.3.0' })).toEqual({ apkOptional: m.android });
     expect(planUpdate(m, { shell: 'android', version: '0.3.9', nativeVersion: '0.3.9' })).toEqual({});
+  });
+});
+
+describe('notícias com foto e filtros', () => {
+  it('pega a foto da descrição e filtra assuntos', async () => {
+    const { parseFeed, filterNews, newsAge } = await import('./apps.js');
+    const x = '<rss><channel><title>g1</title>'
+      + '<item><title>PM é preso depois de atirar</title><description><![CDATA[<img src="https://a.b/1.jpg" /> Texto.]]></description></item>'
+      + '<item><title>Feira de artesanato abre no Recife</title><enclosure url="https://a.b/2.jpg" type="image/jpeg"/></item>'
+      + '<item><title>Chuva forte amanhã</title></item></channel></rss>';
+    const f = parseFeed(x, 10);
+    expect(f.items[0].image).toBe('https://a.b/1.jpg');
+    expect(f.items[0].summary).toBe('Texto.');
+    expect(f.items[1].image).toBe('https://a.b/2.jpg');
+    expect(filterNews(f.items, { hideTopics: ['crime'] }).map((i) => i.title)).not.toContain('PM é preso depois de atirar');
+    expect(filterNews(f.items, { withImage: true, hideTopics: [] }).length).toBe(2);
+    expect(filterNews(f.items, { include: 'recife, chuva', hideTopics: [] }).length).toBe(2);
+    expect(filterNews(f.items, { exclude: 'chuva', hideTopics: [] }).length).toBe(2);
+    expect(filterNews(f.items, {}).map((i) => i.title)).not.toContain('PM é preso depois de atirar');
+    expect(newsAge(new Date(Date.now() - 5 * 60000).toISOString(), Date.now())).toMatch(/5 min/);
   });
 });

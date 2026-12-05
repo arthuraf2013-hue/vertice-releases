@@ -40,6 +40,7 @@
         <activity-alias
             android:name=".HomeLauncher"
             android:targetActivity=".MainActivity"
+            android:label="@string/app_name"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
@@ -48,6 +49,24 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Segunda entrada de tela inicial, desligada: o player a liga/desliga para o Android esquecer
+             a tela inicial antiga e perguntar de novo, com "Sempre" (LauncherPadrao.escolher). -->
+        <activity-alias
+            android:name=".HomeEscolha"
+            android:targetActivity=".MainActivity"
+            android:label="@string/app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Traz o player de volta para a frente (manter na frente e as tentativas depois de ligar). -->
+        <receiver android:name=".Frente" android:exported="false" />
 
         <!-- Abre o player quando a TV/TV Box liga (ou depois de uma queda de energia). -->
         <receiver

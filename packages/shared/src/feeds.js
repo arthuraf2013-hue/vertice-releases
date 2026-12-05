@@ -391,21 +391,23 @@ export const headlinesSource = {
   parse(texts, c) {
     const feeds = feedList(c).map((f, i) => {
       if (texts[i] == null) return null;
-      try { return { label: f.label || '', ...parseFeed(texts[i], 10) }; } catch { return null; }
+      try { return { label: f.label || '', ...parseFeed(texts[i], 20) }; } catch { return null; }
     });
-    const items = mergeFeeds(feeds.map((f) => f && { ...f, label: f.label || f.source }), 12);
+    const items = mergeFeeds(feeds.map((f) => f && { ...f, label: f.label || f.source }), 30);
     if (!items.length) throw new Error('nenhuma manchete');
     return { items };
   },
   sample: (c) => {
     const names = feedList(c).map((f) => f.label).filter(Boolean);
     const src = (i) => names[i % (names.length || 1)] || 'Agência Brasil';
+    const u = (id) => `https://images.unsplash.com/photo-${id}?w=1200&q=70`;
+    const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
     return { items: [
-      'As manchetes dos feeds escolhidos aparecem aqui, uma de cada vez',
-      'A tela alterna entre as fontes, sem repetir a mesma notícia',
-      'Sem internet, a TV mostra as últimas manchetes que conseguiu ler',
-      'A fonte de cada manchete aparece em cima do título',
-    ].map((title, i) => ({ title, source: src(i) })) };
+      ['Feira de artesanato reúne 200 expositores no fim de semana', u('1533900298318-6b8da08a523e'), 20],
+      ['Previsão indica sol e mar calmo nas praias do litoral', u('1507525428034-b723cf961d3e'), 55],
+      ['Nova ciclofaixa liga bairros da zona norte ao centro', u('1507035895480-2b3156c31fc8'), 120],
+      ['Festival gastronômico tem pratos a partir de R$ 25', u('1504674900247-0877df9cc836'), 240],
+    ].map(([title, image, m], i) => ({ title, image, date: ago(m), source: src(i) })) };
   },
 };
 

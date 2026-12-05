@@ -54,7 +54,16 @@ const KIND_ART = {
   horoscope: 'moon', cinema: 'film', notices: 'bell', quote: 'chat', ticker: 'news',
 };
 
-export const artOf = (kind) => ART[KIND_ART[kind]] || ART.sparkle;
+export const artOf = (kind) => ART[kind] || ART[KIND_ART[kind]] || ART.sparkle;
+
+/** Desenhos que dá para escolher na Aparência (o nome do desenho também serve de "kind"). */
+export const ART_NAMES = {
+  clock: 'Relógio', weather: 'Sol e nuvem', rain: 'Chuva', news: 'Jornal', sports: 'Bola', trophy: 'Troféu', money: 'Moedas', chart: 'Gráfico',
+  calendar: 'Calendário', music: 'Música', chat: 'Conversa', poll: 'Barras', clover: 'Trevo', question: 'Pergunta', qr: 'QR Code', tag: 'Etiqueta',
+  cup: 'Xícara', heart: 'Coração', shield: 'Escudo', star: 'Estrela', dumbbell: 'Halter', ticket: 'Senha', hourglass: 'Ampulheta', camera: 'Câmera',
+  folder: 'Pasta', leaf: 'Folha', moon: 'Lua', film: 'Filme', door: 'Porta', radio: 'Rádio', table: 'Tabela', globe: 'Globo', sparkle: 'Brilho',
+  wifi: 'Wi-Fi', bell: 'Sino',
+};
 
 const svg = (inner, width = 6) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none" stroke="#000" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 

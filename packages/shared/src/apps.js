@@ -3,6 +3,7 @@
  * YouTube e tabela de preços). Cada aplicativo é guardado como uma mídia do tipo "app"
  * (`media/{id}` com `app: { kind, config }`), então entra nas playlists como qualquer imagem.
  */
+import { APP_PALETTES } from './appstyle.js';
 
 export const APP_KINDS = {
   clock: {
@@ -33,9 +34,12 @@ export const APP_KINDS = {
     label: 'Notícias',
     icon: 'news',
     group: 'Notícias',
-    desc: 'Manchetes de um feed RSS (portal de notícias, blog, prefeitura).',
+    desc: 'Manchetes com foto de um portal (g1, UOL, prefeitura…), com filtros de assunto e palavras.',
     defaultSec: 20,
-    defaults: { url: '', source: '', count: 5, theme: 'night' },
+    defaults: {
+      url: '', source: '', count: 5, theme: 'night', layout: 'lead', showImages: true, showSummary: true, showTime: true, showQr: false, everySec: 10,
+      hideTopics: ['crime', 'tragedias'], include: '', exclude: '', maxAgeH: 0, withImage: false,
+    },
   },
   rain: {
     label: 'Chuva nas próximas horas',
@@ -81,9 +85,9 @@ export const APP_KINDS = {
     label: 'Manchetes em rotação',
     icon: 'news',
     group: 'Notícias',
-    desc: 'Uma manchete por vez, em letras grandes, alternando entre até 4 portais.',
+    desc: 'Uma manchete por vez, com foto e letras grandes, alternando entre até 4 portais, com filtros de assunto.',
     defaultSec: 24,
-    defaults: { feeds: [{ label: 'Agência Brasil', url: 'https://agenciabrasil.ebc.com.br/feed/ultimasnoticias/feed.xml' }], everySec: 8, theme: 'night' },
+    defaults: { feeds: [{ label: 'Agência Brasil', url: 'https://agenciabrasil.ebc.com.br/feed/ultimasnoticias/feed.xml' }], everySec: 8, theme: 'night', showImages: true, showSummary: false, hideTopics: ['crime', 'tragedias'], include: '', exclude: '', maxAgeH: 0, withImage: false },
   },
   currency: {
     label: 'Cotações',
@@ -443,13 +447,8 @@ export const APP_KINDS = {
   },
 };
 
-export const APP_THEMES = {
-  night: { label: 'Noite', bg: '#0E1A2B', fg: '#F4F1EA', accent: '#E3A72F' },
-  brand: { label: 'Vértice', bg: '#13294B', fg: '#FFFFFF', accent: '#E3A72F' },
-  light: { label: 'Claro', bg: '#F4F1EA', fg: '#0E1A2B', accent: '#B8401F' },
-  wine: { label: 'Vinho', bg: '#3B1020', fg: '#FBEFE6', accent: '#F2B544' },
-  green: { label: 'Verde', bg: '#0F3B2E', fg: '#F1F7EF', accent: '#F2C14E' },
-};
+/** Paletas dos apps (30): ver appstyle.js. */
+export const APP_THEMES = APP_PALETTES;
 
 export const TICKER_SPEEDS = { slow: 70, normal: 110, fast: 160 }; // pixels por segundo
 
@@ -546,18 +545,105 @@ export function parseFeed(xml = '', max = 10) {
   const text = String(xml);
   const blocks = text.match(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi) || [];
   const head = text.split(/<(?:item|entry)[\s>]/i)[0];
-  const tag = (src, name) => {
+  const raw = (src, name) => {
     const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i').exec(src);
-    return m ? decode(m[1]) : '';
+    return m ? m[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1') : '';
   };
+  const tag = (src, name) => decode(raw(src, name));
   const items = [];
   for (const b of blocks) {
     const title = tag(b, 'title');
     if (!title) continue;
-    items.push({ title, date: tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || null });
+    const html = raw(b, 'content:encoded') || raw(b, 'description') || raw(b, 'summary') || raw(b, 'content');
+    items.push({
+      title,
+      date: tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || tag(b, 'dc:date') || null,
+      summary: feedSummary(html),
+      image: feedImage(b, html),
+      link: feedLink(b),
+      categories: (b.match(/<category[^>]*>([\s\S]*?)<\/category>/gi) || []).map((x) => decode(x.replace(/<\/?category[^>]*>/gi, ''))).filter(Boolean).slice(0, 6),
+    });
     if (items.length >= max) break;
   }
   return { source: tag(head, 'title'), items };
+}
+
+/** Foto da notícia: media:content/thumbnail, enclosure de imagem ou a primeira <img> do texto. */
+function feedImage(block, html) {
+  const attr = (re) => { const m = re.exec(block); return m ? m[1] : null; };
+  const url = attr(/<media:content[^>]*url="([^"]+)"[^>]*(?:medium="image"|type="image)/i)
+    || attr(/<media:content[^>]*(?:medium="image"|type="image[^"]*")[^>]*url="([^"]+)"/i)
+    || attr(/<media:thumbnail[^>]*url="([^"]+)"/i)
+    || attr(/<enclosure[^>]*type="image[^"]*"[^>]*url="([^"]+)"/i)
+    || attr(/<enclosure[^>]*url="([^"]+\.(?:jpe?g|png|webp)[^"]*)"/i)
+    || attr(/<media:content[^>]*url="([^"]+\.(?:jpe?g|png|webp)[^"]*)"/i)
+    || (/<img[^>]+src=["']([^"']+)["']/i.exec(String(html || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")) || [])[1]
+    || null;
+  const u = url ? decode(url).replace(/&amp;/g, '&') : null;
+  return u && /^https:\/\//i.test(u) ? u : null;
+}
+function feedLink(block) {
+  const m = /<link[^>]*href="([^"]+)"/i.exec(block) || /<link>([\s\S]*?)<\/link>/i.exec(block);
+  const u = m ? decode(m[1]).trim() : '';
+  return /^https?:\/\//i.test(u) ? u : null;
+}
+function feedSummary(html) {
+  const t = decode(String(html || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, ' ')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length > 220 ? `${t.slice(0, 217).replace(/\s+\S*$/, '')}…` : t;
+}
+
+/**
+ * Assuntos que a loja pode esconder da TV. Por padrão, crime/violência e tragédias ficam de fora:
+ * ninguém quer uma manchete de assassinato ao lado da promoção do pão.
+ */
+export const NEWS_TOPICS = {
+  crime: { label: 'Crime e violência', words: ['preso', 'presa', 'prisão', 'polícia', 'policial', 'pm ', 'assassin', 'homicíd', 'morto', 'morta', 'mata ', 'matou', 'morre', 'tiro', 'baleado', 'atira', 'atirar', 'esfaque', 'facada', 'assalt', 'roubo', 'furto', 'estupro', 'abuso', 'tráfico', 'traficante', 'facção', 'crime', 'criminos', 'sequestr', 'feminicíd', 'agress', 'violência', 'corpo encontrado', 'suspeito'] },
+  tragedias: { label: 'Acidentes e tragédias', words: ['acidente', 'tragédia', 'incêndio', 'explosão', 'desab', 'naufrág', 'queda de avião', 'vítima', 'ferido', 'mortes', 'atropel', 'capot', 'colisão', 'enchente', 'soterr', 'afog'] },
+  politica: { label: 'Política', words: ['lula', 'bolsonaro', 'eleição', 'eleições', 'deputad', 'senador', 'senado', 'câmara', 'stf', 'ministro', 'ministra', 'governador', 'prefeit', 'vereador', 'partido', 'pt ', 'pl ', 'congresso', 'impeachment', 'candidat'] },
+  saude: { label: 'Doenças e mortes', words: ['câncer', 'doença', 'surto', 'epidemia', 'pandemia', 'internad', 'uti', 'óbito', 'morreu', 'falece', 'velório', 'luto'] },
+  esporte: { label: 'Esportes', words: ['futebol', 'gol', 'campeonato', 'brasileirão', 'copa', 'técnico', 'jogador', 'partida'] },
+};
+export const NEWS_LAYOUTS = {
+  lead: 'Manchete com foto e lista',
+  carousel: 'Uma por vez, foto grande',
+  cards: 'Cartões com foto',
+  list: 'Só os títulos',
+};
+
+const newsNorm = (s) => ` ${String(s || '').toLowerCase()} `;
+const newsWords = (text) => String(text || '').split(/[,;\n]/).map((w) => w.trim().toLowerCase()).filter(Boolean);
+
+/**
+ * Notícias que vão para a tela: tira assuntos escondidos e palavras proibidas, deixa só as que têm
+ * as palavras pedidas (se houver), as recentes (maxAgeH) e as com foto (withImage).
+ */
+export function filterNews(items = [], c = {}, now = Date.now()) {
+  // Apps antigos (sem a opção salva) também escondem crime e tragédias, como os novos.
+  const hide = (Array.isArray(c.hideTopics) ? c.hideTopics : ['crime', 'tragedias']).flatMap((k) => NEWS_TOPICS[k]?.words || []);
+  const exclude = [...hide, ...newsWords(c.exclude)];
+  const include = newsWords(c.include);
+  const maxAge = Number(c.maxAgeH) || 0;
+  return items.filter((it) => {
+    const t = newsNorm(`${it.title} ${it.summary || ''} ${(it.categories || []).join(' ')}`);
+    if (exclude.some((w) => t.includes(w))) return false;
+    if (include.length && !include.some((w) => t.includes(w))) return false;
+    if (c.withImage && !it.image) return false;
+    if (maxAge && it.date) {
+      const d = Date.parse(it.date);
+      if (Number.isFinite(d) && now - d > maxAge * 3600_000) return false;
+    }
+    return true;
+  });
+}
+
+/** "há 25 min", "há 3 h", "ontem". */
+export function newsAge(date, now = Date.now()) {
+  const d = Date.parse(date || '');
+  if (!Number.isFinite(d)) return '';
+  const min = Math.max(0, Math.round((now - d) / 60000));
+  if (min < 60) return `há ${Math.max(1, min)} min`;
+  if (min < 24 * 60) return `há ${Math.round(min / 60)} h`;
+  return min < 48 * 60 ? 'ontem' : `há ${Math.round(min / 1440)} dias`;
 }
 
 /* ---------------- Clima (Open-Meteo, sem chave) ---------------- */

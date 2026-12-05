@@ -152,6 +152,7 @@ function MenuPanel({ state, updater, remote, onClose }) {
   const [confirmarLimpar, setConfirmarLimpar] = useState(false);
   // Tela inicial padrão (Android) ou abrir junto com o Windows.
   const [inicial, setInicial] = useState(null);
+  const [tentou, setTentou] = useState(false);
   const lerInicial = useCallback(() => (can.launcher ? host.launcherState().then(setInicial).catch(() => setInicial(null)) : Promise.resolve()), []);
   useEffect(() => {
     lerInicial();
@@ -265,14 +266,32 @@ function MenuPanel({ state, updater, remote, onClose }) {
                     ? (shell === 'android' ? '✓ O Vértice é a tela inicial: o botão início e o ligar da TV caem no player.' : '✓ O player abre sozinho quando o Windows liga.')
                     : (shell === 'android' ? `Tela inicial agora: ${inicial.currentName || 'nenhuma escolhida'}.` : 'O player NÃO abre sozinho quando o Windows liga.')}</p>
                 {inicial && !inicial.isDefault && (
-                  <button type="button" className="vx-op-btn" onClick={() => executar(async () => { await host.makeDefaultLauncher(); await lerInicial(); },
+                  <button type="button" className="vx-op-btn" onClick={() => executar(async () => { await host.makeDefaultLauncher(); setTentou(true); await lerInicial(); },
                     shell === 'android' ? 'Escolha "Vértice Player" e, se perguntar, "Sempre".' : 'Ligando…')}>
                     {shell === 'android' ? 'Usar o Vértice como tela inicial' : 'Abrir junto com o Windows'}
                   </button>
                 )}
               </div>
-              {shell === 'android' && inicial && inicial.canOverlay === false && (
-                <p className="vx-op-help">Falta liberar "Sobrepor a outros apps" (em Configurações do aparelho): sem isso o Android não deixa o player voltar sozinho para a frente.</p>
+              {shell === 'android' && inicial && (
+                <div className="vx-op-row">
+                  <p className="vx-op-status">{inicial.deviceOwner
+                    ? '✓ Dono do dispositivo: tela inicial fixa, abre ao ligar e volta sozinho para a frente.'
+                    : inicial.canAutoOpen
+                      ? '✓ O Android deixa o player abrir sozinho ao ligar e voltar para a frente.'
+                      : 'Falta liberar "Sobrepor a outros apps": sem isso o Android não deixa o player voltar sozinho para a frente nem abrir ao ligar (a não ser como tela inicial).'}</p>
+                  {!inicial.canAutoOpen && (
+                    <button type="button" className="vx-op-btn" onClick={() => executar(async () => { await host.openSettings('sobrepor'); setTentou(true); },
+                      'Ative "Permitir sobrepor a outros apps" para o Vértice Player e volte.')}>Liberar sobrepor</button>
+                  )}
+                </div>
+              )}
+              {shell === 'android' && inicial && tentou && !inicial.deviceOwner && (!inicial.isDefault || !inicial.canAutoOpen) && (
+                <p className="vx-op-help">Não mudou? Algumas TV Box (principalmente Google TV) não deixam trocar pela tela. Faça uma vez pelo cabo USB/rede, com o ADB:
+                  <code className="vx-op-code">adb shell dpm set-device-owner br.com.vettasistemas.vertice.player/.AdminReceiver</code>
+                  Isso fixa o player como tela inicial, abre ao ligar, volta sozinho e atualiza sem perguntar. Se o aparelho já tiver uma conta Google, use só:
+                  <code className="vx-op-code">adb shell cmd package set-home-activity br.com.vettasistemas.vertice.player/.HomeLauncher</code>
+                  <code className="vx-op-code">adb shell appops set br.com.vettasistemas.vertice.player SYSTEM_ALERT_WINDOW allow</code>
+                </p>
               )}
               <p className="vx-op-help">{fixo
                 ? 'Esta tela está com "manter o player na frente" ligado pelo painel: se alguém sair, ele volta sozinho. Só o painel desliga.'

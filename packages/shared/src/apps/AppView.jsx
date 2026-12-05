@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  appTheme, weatherLabel, formatMoney, youtubeEmbedUrl, safeHttpUrl, TICKER_SPEEDS, APP_KINDS, parsePrice,
+  appTheme, weatherLabel, formatMoney, youtubeEmbedUrl, safeHttpUrl, TICKER_SPEEDS, APP_KINDS, parsePrice, filterNews, newsAge, NEWS_LAYOUTS,
 } from '../apps.js';
 import { qrMatrix, qrPath, qrContent } from '../qr.js';
 import { studioFields, studioLines, studioColors } from '../studio.js';
@@ -16,7 +16,8 @@ import {
 import { NoticesView } from './Mural.jsx';
 import { compactOf, CompactView } from './Compact.jsx';
 import { artMask } from './Illustrations.jsx';
-export { Illustration } from './Illustrations.jsx';
+import { normalizeStyle, styleColors, APP_FONTS } from '../appstyle.js';
+export { Illustration, ART_NAMES } from './Illustrations.jsx';
 import { youtubeSourceUrl, clockDate, sheetSeries } from '../more.js';
 export { useAudio } from './MoreApps.jsx';
 export { LayoutGrid, BottomBar, ClosedScreen, AlertScreen, MediaQr } from './Signage.jsx';
@@ -30,7 +31,7 @@ export { LayoutGrid, BottomBar, ClosedScreen, AlertScreen, MediaQr } from './Sig
  *           data?: object|null, comments?: object[]|null, now?: number, status?: 'loading'|'error'|null }} props
  *   data: o que a fonte do app devolveu (feeds.js); comments: aprovados do mural.
  */
-export function AppView({ app, weather = null, feed = null, table = null, data = null, comments = null, imageSrc = null, now, status = null, preview = false }) {
+export function AppView({ app, weather = null, feed = null, table = null, data = null, comments = null, imageSrc = null, styleSrc = null, now, status = null, preview = false }) {
   if (!app || !APP_KINDS[app.kind]) return <div className="vxa vxa-empty" />;
   const c = app.config || {};
   if (app.kind === 'youtube') {
@@ -49,22 +50,38 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
     return src ? <WebFrame src={src} reloadMin={Number(c.reloadMin) || 0} /> : <Missing text="Endereço do site inválido" />;
   }
   const themeKey = app.kind === 'price' ? app.data?.theme : c.theme;
-  const t = app.kind === 'studio' ? studioColors(appTheme(themeKey), c.colors) : appTheme(themeKey);
-  const vars = { '--vxa-bg': t.bg, '--vxa-fg': t.fg, '--vxa-accent': t.accent, '--vxa-deco': artMask(app.kind) };
+  // Aparência (Aparência no painel): paleta, cores, fundo, ilustração, fonte, cartões, moldura…
+  const st = normalizeStyle(c.style);
+  const t = styleColors(app.kind === 'studio' ? studioColors(appTheme(themeKey), c.colors) : appTheme(themeKey), c.style);
+  const font = APP_FONTS[st.font];
+  const vars = {
+    '--vxa-bg': t.bg, '--vxa-fg': t.fg, '--vxa-accent': t.accent, '--vxa-deco': artMask(st.decoArt || app.kind),
+    '--vxa-radius': `${st.radius}px`, '--vxa-zoom': st.scale / 100, '--vxa-deco-size': `${st.decoSize}%`, '--vxa-deco-op': st.decoOpacity / 100,
+    '--vxa-pat-op': st.patternOpacity / 100, '--vxa-frame-c': st.frameColor || t.accent, '--vxa-logo': `${st.logoSize}%`,
+    ...(st.font !== 'padrao' ? { '--font-body': font.body, '--vxa-font-display': font.display } : {}),
+  };
+  const cls = [
+    `st-card-${st.card}`, `st-shadow-${st.shadow}`, `st-pad-${st.pad}`, `st-anim-${st.anim}`, `st-deco-${st.decoPos}`,
+    st.deco ? '' : 'st-nodeco', st.glow ? '' : 'st-noglow', st.scale !== 100 ? 'st-zoom' : '', st.weight === 'bold' ? 'st-bold' : '',
+    st.titleCase === 'upper' ? 'st-upper' : '', st.align !== 'auto' ? `st-align-${st.align}` : '', st.font !== 'padrao' ? 'st-font' : '',
+  ].filter(Boolean).join(' ');
+  const layers = <StyleLayers st={st} t={t} bgSrc={styleSrc?.bg || app.styleImages?.bg?.url || null} logoSrc={styleSrc?.logo || app.styleImages?.logo?.url || null} />;
   // Zona estreita (faixa ou coluna): o app se redesenha em itens grandes, se souber.
-  const compact = compactOf(app, { data, weather, feed, comments, now });
+  const compact = st.compact === 'never' ? null : compactOf(app, { data, weather, feed, comments, now });
   return (
     <Stage bg={t.bg} compact={!!compact}>
       {({ portrait, shape, W, H }) => (shape === 'strip' || shape === 'column') && compact ? (
-        <div className={`vxa vxa-k-${app.kind} is-${shape}`} style={vars}>
-          <CompactView kind={app.kind} info={compact} shape={shape} W={W} H={H} />
+        <div className={`vxa vxa-k-${app.kind} is-${shape} ${cls}`} style={vars}>
+          {layers}
+          <CompactView kind={st.decoArt || app.kind} info={compact} shape={shape} W={W} H={H} />
         </div>
       ) : (
-        <div className={`vxa vxa-k-${app.kind} ${portrait ? 'is-portrait' : ''} is-${shape} ${(portrait ? H / W > 1.95 : H / W > 0.66) ? 'is-tall' : ''}`} style={vars}>
+        <div className={`vxa vxa-k-${app.kind} ${portrait ? 'is-portrait' : ''} is-${shape} ${(portrait ? H / W > 1.95 : H / W > 0.66) ? 'is-tall' : ''} ${cls}`} style={vars}>
+          {layers}
           {app.kind === 'clock' && <Clock c={c} now={now} />}
           {app.kind === 'ticker' && <Ticker c={c} />}
           {app.kind === 'weather' && <Weather c={c} w={weather} status={status} portrait={portrait} />}
-          {app.kind === 'rss' && <News c={c} feed={feed} status={status} />}
+          {app.kind === 'rss' && <News c={c} feed={feed} status={status} portrait={portrait} now={now} />}
           {app.kind === 'price' && <Price data={app.data} portrait={portrait} />}
           {app.kind === 'qr' && <Qr c={c} portrait={portrait} />}
           {app.kind === 'sheet' && <Sheet c={c} table={table} status={status} portrait={portrait} />}
@@ -110,6 +127,24 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
         </div>
       )}
     </Stage>
+  );
+}
+
+/** Camadas de fundo e de cima da aparência: imagem, degradê, textura, moldura e logo. */
+function StyleLayers({ st, t, bgSrc, logoSrc }) {
+  return (
+    <>
+      {st.bgMode === 'gradient' && <div className="vxa-layer vxa-l-grad" style={{ background: `linear-gradient(${st.gradAngle}deg, ${t.bg}, ${st.bg2 || `color-mix(in srgb, ${t.accent} 55%, ${t.bg})`})` }} />}
+      {st.bgMode === 'image' && bgSrc && (
+        <div className="vxa-layer vxa-l-img">
+          <img src={bgSrc} alt="" style={st.bgBlur ? { filter: `blur(${st.bgBlur}px)`, transform: 'scale(1.06)' } : undefined} />
+          <i style={{ background: t.bg, opacity: st.bgDim / 100 }} />
+        </div>
+      )}
+      {st.pattern !== 'none' && <div className={`vxa-layer vxa-l-pat pat-${st.pattern}`} />}
+      {st.frame !== 'none' && <div className={`vxa-layer vxa-l-frame fr-${st.frame}`} />}
+      {logoSrc && <img className={`vxa-layer vxa-l-logo lg-${st.logoPos}`} src={logoSrc} alt="" />}
+    </>
   );
 }
 
@@ -328,24 +363,114 @@ function WeatherIcon({ name, size = 120 }) {
 
 /* ---------------- Notícias ---------------- */
 
-function News({ c, feed, status }) {
-  const items = (feed?.items || []).slice(0, Math.max(1, Math.min(8, Number(c.count) || 5)));
+/**
+ * Notícias com foto: manchete grande, uma por vez, cartões ou só títulos. Os filtros (assuntos
+ * escondidos, palavras, só recentes, só com foto) valem antes de escolher o que aparece.
+ */
+function News({ c, feed, status, portrait, now }) {
+  const all = filterNews(feed?.items || [], c, now || Date.now());
+  const count = Math.max(1, Math.min(8, Number(c.count) || 5));
+  const items = all.slice(0, count);
   const source = c.source || feed?.source || 'Notícias';
+  const layout = NEWS_LAYOUTS[c.layout] ? c.layout : 'lead';
+  const imgs = c.showImages !== false;
+  const t = useNowTick(1000, now);
+  if (!items.length) {
+    return (
+      <div className="vxa-news">
+        <div className="vxa-over">{source}</div>
+        <div className="vxa-muted vxa-news-lead">{status === 'error' ? 'Não consegui ler as notícias agora.' : feed?.items?.length ? 'Nenhuma notícia passou pelos filtros.' : 'Carregando as manchetes…'}</div>
+      </div>
+    );
+  }
+  const meta = (it) => [c.source || feed?.source, c.showTime !== false ? newsAge(it.date, t) : ''].filter(Boolean).join(' · ');
+  if (layout === 'carousel') {
+    const every = Math.max(5, Number(c.everySec) || 10) * 1000;
+    const i = Math.floor(t / every) % items.length;
+    const it = items[i];
+    return (
+      <div className={`vxa-nw vxa-nw-car ${portrait ? 'col' : ''} ${imgs && it.image ? 'has-img' : ''}`} key={i}>
+        {imgs && it.image && <NewsImg src={it.image} className="vxa-nw-car-img" />}
+        <div className="vxa-nw-car-text">
+          <span className="vxa-nw-chip">{meta(it) || source}</span>
+          <div className="vxa-nw-car-title">{it.title}</div>
+          {c.showSummary !== false && it.summary && <p className="vxa-nw-sum">{it.summary}</p>}
+          <div className="vxa-nw-dots">{items.map((_, k) => <i key={k} className={k === i ? 'is-on' : ''} />)}</div>
+        </div>
+        {c.showQr && it.link && <div className="vxa-nw-qr"><QrSvg text={it.link} size={210} /><span>Leia no celular</span></div>}
+      </div>
+    );
+  }
+  if (layout === 'cards') {
+    const n = portrait ? Math.min(items.length, 4) : Math.min(items.length, 6);
+    return (
+      <div className={`vxa-nw vxa-nw-cards ${portrait ? 'col' : ''}`}>
+        <div className="vxa-over">{source}</div>
+        <div className="vxa-nw-grid" style={{ gridTemplateColumns: `repeat(${portrait ? (n > 2 ? 2 : 1) : Math.min(3, n)}, 1fr)` }}>
+          {items.slice(0, n).map((it, k) => (
+            <div key={k} className="vxa-nw-card">
+              {imgs && it.image ? <NewsImg src={it.image} className="vxa-nw-card-img" /> : <div className="vxa-nw-card-img is-empty" />}
+              <div className="vxa-nw-card-title">{it.title}</div>
+              {c.showTime !== false && it.date && <span className="vxa-muted">{newsAge(it.date, t)}</span>}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (layout === 'list' || !imgs || !items[0].image) {
+    return (
+      <div className="vxa-news">
+        <div className="vxa-over">{source}</div>
+        <div className="vxa-news-lead">{items[0].title}</div>
+        {c.showSummary !== false && items[0].summary && layout !== 'list' && <p className="vxa-nw-sum">{items[0].summary}</p>}
+        <ul className="vxa-news-list">
+          {items.slice(1).map((it, i) => <li key={i}>{it.title}{c.showTime !== false && it.date ? <small> · {newsAge(it.date, t)}</small> : null}</li>)}
+        </ul>
+      </div>
+    );
+  }
+  const [lead, ...rest] = items;
   return (
-    <div className="vxa-news">
-      <div className="vxa-over">{source}</div>
-      {items.length ? (
-        <>
-          <div className="vxa-news-lead">{items[0].title}</div>
-          <ul className="vxa-news-list">
-            {items.slice(1).map((it, i) => <li key={i}>{it.title}</li>)}
-          </ul>
-        </>
-      ) : (
-        <div className="vxa-muted vxa-news-lead">{status === 'error' ? 'Não consegui ler as notícias agora.' : 'Carregando as manchetes…'}</div>
-      )}
+    <div className={`vxa-nw vxa-nw-lead ${portrait ? 'col' : ''}`}>
+      <div className="vxa-nw-lead-media">
+        <NewsImg src={lead.image} className="vxa-nw-lead-img" />
+        <span className="vxa-nw-chip">{meta(lead) || source}</span>
+      </div>
+      <div className="vxa-nw-lead-text">
+        <div className="vxa-over">{source}</div>
+        <div className="vxa-nw-lead-title">{lead.title}</div>
+        {c.showSummary !== false && lead.summary && <p className="vxa-nw-sum">{lead.summary}</p>}
+        <ul className="vxa-nw-more">
+          {rest.slice(0, portrait ? 3 : 3).map((it, k) => (
+            <li key={k}>
+              {it.image ? <NewsImg src={it.image} className="vxa-nw-thumb" /> : <span className="vxa-nw-thumb is-empty" />}
+              <span>{it.title}</span>
+            </li>
+          ))}
+        </ul>
+        {c.showQr && lead.link && <div className="vxa-nw-qr"><QrSvg text={lead.link} size={170} /><span>Leia no celular</span></div>}
+      </div>
     </div>
   );
+}
+
+/** Foto da notícia: some sem deixar buraco se não carregar (site fora do ar ou sem internet). */
+function NewsImg({ src, className }) {
+  const [bad, setBad] = useState(false);
+  if (!src || bad) return <div className={`${className} is-empty`} />;
+  return <img className={className} src={src} alt="" referrerPolicy="no-referrer" onError={() => setBad(true)} />;
+}
+
+/** Relógio para trocar a notícia e mostrar "há 5 min". */
+function useNowTick(ms, fixed) {
+  const [t, setT] = useState(() => fixed ?? Date.now());
+  useEffect(() => {
+    if (fixed != null) return undefined;
+    const id = setInterval(() => setT(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms, fixed]);
+  return fixed ?? t;
 }
 
 /* ---------------- Tabela de preços ---------------- */

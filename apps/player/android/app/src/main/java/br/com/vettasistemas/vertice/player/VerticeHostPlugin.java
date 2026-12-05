@@ -291,7 +291,9 @@ public class VerticeHostPlugin extends Plugin {
     public void makeDefaultLauncher(PluginCall call) {
         StayFront.pause(getContext());
         JSObject r = new JSObject();
-        r.put("opened", LauncherPadrao.request(getActivity() != null ? getActivity() : getContext()));
+        String como = LauncherPadrao.request(getActivity() != null ? getActivity() : getContext());
+        r.put("opened", como != null);
+        r.put("how", como);
         call.resolve(r);
     }
 
