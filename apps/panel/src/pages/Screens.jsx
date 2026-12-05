@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import {
   networkSummary, screenStatus, ORIENTATIONS, ORDER_BOARD_MODES, ORDER_NAME_FORMATS, ORDER_BOARD_DEFAULTS,
   normalizePairingCode, isValidPairingCode, PAIRING_KIND, formatDateTime, timeAgo,
   screenDisplay, orientationOf, CALIBRATION_MS,
   HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneManyPlan, cloneSummary, CLONE_LISTS, linkModelOf, linkedFollowers,
-  normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN,
+  normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN, normalizeTracking, TRACKING_INTERVALS, positionState,
   GROUP_ASPECTS, normalizeGroupTemplate, groupTemplatePatch, groupSaveOps,
 } from '@vertice/shared';
 import { useSession, useUnitFilter } from '../session.jsx';
-import { useCol, useNow, useById } from '../data/hooks.js';
+import { useCol, useNow, useById, useDoc } from '../data/hooks.js';
 import { api } from '../data/api.js';
 import { rebuildManifests } from '../data/manifests.js';
 import {
   PageHeader, Button, Tabs, MetricCard, DeviceCard, Table, Modal, Input, Select, PillGroup, Segmented,
-  Toggle, ScreenStatus, EmptyState, Card, Loading, useToast, useConfirm, IconButton, Chip, Field,
+  Toggle, ScreenStatus, EmptyState, Card, Loading, useToast, useConfirm, IconButton, Chip, Field, StatusBadge,
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { ScreenDisplay } from './ScreenDisplay.jsx';
@@ -271,6 +271,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
     hours: { ...HOURS_DEFAULTS, ...(screen.hours || {}), enabled: true },
     placement: screen.audienceSetup?.placement || 'interna',
     stayFront: normalizeStayFront(screen.stayFront),
+    tracking: normalizeTracking(screen.tracking),
   }));
   const radios = [...(mediaById?.values?.() || [])].filter((m) => m.app?.kind === 'radio');
   const [calibUntil, setCalibUntil] = useState(() => Number(screen.calibrateUntil) || 0);
@@ -297,6 +298,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
         hoursMode: f.hoursMode, hours: f.hoursMode === 'own' ? { ...f.hours } : (screen.hours || null),
         audienceSetup: { ...(screen.audienceSetup || {}), placement: f.placement },
         stayFront: normalizeStayFront(f.stayFront),
+        tracking: normalizeTracking(f.tracking),
         // Entrou num grupo que replica a configuração: recebe a do modelo do grupo.
         ...joinedPatch,
       });
@@ -438,6 +440,21 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
           )}
           <p className="vx-help">{stayFrontSummary(f.stayFront)}</p>
           <LauncherInfo screen={screen} />
+        </div>
+
+        <div className="vx-subsection">
+          <h3 className="vx-subtitle"><Icon name="pin" />Localização em tempo real</h3>
+          <Toggle label="Tela em veículo (carro de aplicativo, ônibus, food truck)" checked={f.tracking.on} disabled={readOnly}
+            onChange={(on) => setF({ ...f, tracking: { ...f.tracking, on } })}
+            help="O aparelho manda onde está pelo GPS e o painel mostra no Mapa de telas, com o trajeto do dia. Na primeira vez, a TV pede a permissão de localização." />
+          {f.tracking.on && (
+            <div className="vx-form-row">
+              <Select label="Atualizar a posição a cada" value={String(f.tracking.sec)} disabled={readOnly}
+                onChange={(e) => setF({ ...f, tracking: { ...f.tracking, sec: Number(e.target.value) } })}
+                options={TRACKING_INTERVALS.map((v) => ({ value: String(v), label: v < 60 ? `${v} segundos` : '1 minuto' }))} />
+              <Field label="Agora"><LivePosition screen={screen} sec={f.tracking.sec} /></Field>
+            </div>
+          )}
         </div>
 
         <div className="vx-subsection">
@@ -912,6 +929,22 @@ function LinkInfo({ screen, screens, onManage }) {
       <p className="vx-help">{followers.length ? `${followers.length} ${followers.length === 1 ? 'tela segue' : 'telas seguem'} esta: o que você muda aqui vale para ${followers.length === 1 ? 'ela' : 'elas'} também.` : 'Marque outras telas para ficarem iguais a esta e mudarem junto. Bom quando são muitas telas com a mesma função.'}</p>
       {followers.length > 0 && <div className="vx-row vx-row-tight">{followers.map((f) => <Chip key={f.id}>{f.name}</Chip>)}</div>}
       <div><Button icon="link" onClick={onManage}>{followers.length ? 'Escolher as telas iguais' : 'Vincular telas'}</Button></div>
+    </div>
+  );
+}
+
+/** Posição ao vivo da tela em veículo (screens/{id}/live/position). */
+function LivePosition({ screen, sec }) {
+  const { base } = useSession();
+  const pos = useDoc(`${base}/screens/${screen.id}/live/position`);
+  const now = useNow();
+  const st = positionState(pos, now, sec);
+  const tone = { moving: 'online', stopped: 'online', stale: 'warn', error: 'offline', none: 'idle' }[st.key];
+  return (
+    <div className="vx-livepos">
+      <StatusBadge status={tone}>{st.label}</StatusBadge>
+      {st.at ? <span className="vx-faint">atualizada {timeAgo(st.at, now)}{pos?.acc ? ` · precisão ${pos.acc} m` : ''}</span> : <span className="vx-faint">{st.key === 'error' ? 'Libere na TV (a tela de permissões mostra o que falta).' : 'Aparece aqui assim que a TV mandar a primeira posição.'}</span>}
+      {pos?.lat != null && <Link className="vx-link" to={`/mapa?tela=${screen.id}`}>Ver no mapa</Link>}
     </div>
   );
 }

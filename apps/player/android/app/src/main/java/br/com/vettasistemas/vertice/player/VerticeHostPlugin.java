@@ -204,6 +204,7 @@ public class VerticeHostPlugin extends Plugin {
             case "data": i = new Intent(Settings.ACTION_DATE_SETTINGS); break;
             case "armazenamento": i = new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS); break;
             case "app": i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pacote); break;
+            case "gps": i = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS); break;
             case "sobrepor": i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pacote); break;
             case "instalar":
                 i = Build.VERSION.SDK_INT >= 26 ? new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pacote) : new Intent(Settings.ACTION_SECURITY_SETTINGS);

@@ -189,6 +189,26 @@ export function seedDemo({ set: put }) {
     });
   });
 
+  // Tablet num carro de aplicativo: localização em tempo real (posição e trajeto de hoje no Recife).
+  set(`${c}/screens/s12`, {
+    code: 'VTX-0012', name: 'Tablet do carro · Carlos', unitId: 'u1', groupIds: [], orientation: 'landscape', platform: 'android',
+    appVersion: '0.3.9', resolution: '1280×800', deviceUid: 'dev-s12', pairedAt: now - 6 * 1440 * MIN, lastSeen: now - 1 * MIN, simulate: 'live',
+    orderBoard: { ...ORDER_BOARD_DEFAULTS, mode: 'off' }, tracking: { on: true, sec: 15 },
+    files: { ready: media.map((x) => x[0]), pending: [], status: 'synced', at: now - 5 * MIN },
+    nowPlaying: { mediaId: 'm1', name: 'Pão francês.png' },
+  });
+  {
+    // Boa Viagem → Pina → Marco Zero → Boa Vista, pontos a cada ~2 min.
+    const rota = [[-8.1325, -34.9035], [-8.1250, -34.9005], [-8.1170, -34.8975], [-8.1090, -34.8945], [-8.1010, -34.8910], [-8.0945, -34.8885],
+      [-8.0880, -34.8905], [-8.0820, -34.8935], [-8.0770, -34.8915], [-8.0720, -34.8880], [-8.0670, -34.8830], [-8.0630, -34.8840],
+      [-8.0600, -34.8870], [-8.0575, -34.8900], [-8.0560, -34.8915]];
+    const t0 = now - rota.length * 2 * MIN;
+    const d = new Date(now);
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    set(`${c}/tracks/s12_${date}`, { screenId: 's12', date, points: rota.map(([a, o], i) => ({ t: t0 + i * 2 * MIN, a, o, v: [32, 41, 38, 45, 52, 47, 30, 26, 35, 22, 18, 25, 31, 28, 34][i] })), updatedAt: now - MIN });
+    set(`${c}/screens/s12/live/position`, { lat: -8.0560, lng: -34.8915, acc: 6, speed: 9.4, heading: 285, at: now - 12 * 1000 });
+  }
+
   // Sobreposições e tarefas agendadas.
   set(`${c}/overlays/ov1`, { name: 'Promoção da semana', active: true, kind: 'ticker', text: 'Pão francês R$ 12,90 o quilo até domingo  •  Encomende o bolo de rolo pelo WhatsApp (81) 99999-0000  •  Wi-Fi: BoaMassa-Clientes', position: 'bottom', size: 'm', speed: 'normal', bg: '#7A1E2B', fg: '#FFFFFF', opacity: 95, days: [0, 1, 2, 3, 4, 5, 6], start: '06:00', end: '20:00', allScreens: false, unitIds: [], groupIds: ['g1', 'g2'], screenIds: [], otherApps: true, updatedAt: now - 2 * 60 * MIN });
   set(`${c}/overlays/ov2`, { name: 'Relógio no canto', active: true, kind: 'clock', position: 'tr', size: 's', bg: '#0B1730', fg: '#FFFFFF', opacity: 85, days: [0, 1, 2, 3, 4, 5, 6], start: '00:00', end: '24:00', allScreens: true, otherApps: true, updatedAt: now - 3 * 1440 * MIN });

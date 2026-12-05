@@ -1000,3 +1000,24 @@ test('Vera: cada pessoa grava o próprio progresso do acompanhamento; observaç�
   await assertSucceeds(updateDoc(doc(as('editor'), `companies/${CID}/media/mx`), { notes: 'Só no caixa' }));
   await assertFails(updateDoc(doc(as('viewer'), `companies/${CID}/media/mx`), { notes: 'x' }));
 });
+
+test('localização em tempo real: a TV manda a posição e o trajeto do dia dela; a equipe lê', async () => {
+  await seedCompany();
+  await assertSucceeds(setDoc(doc(as('tv-1'), 'pairings/AB2CD3'), pairingDoc('tv-1', 'AB2CD3')));
+  await assertSucceeds(claim(as('owner'), 'AB2CD3', 'screen'));
+  const tv = as('tv-1');
+  await assertSucceeds(updateDoc(doc(as('owner'), `companies/${CID}/screens/scr1`), { tracking: { on: true, sec: 15 } }));
+  const pos = doc(tv, `companies/${CID}/screens/scr1/live/position`);
+  await assertSucceeds(setDoc(pos, { lat: -8.06, lng: -34.87, acc: 8, speed: 11.2, heading: 90, at: serverTimestamp() }));
+  await assertSucceeds(setDoc(pos, { error: 'gps', at: serverTimestamp() }));
+  await assertFails(setDoc(pos, { lat: 120, lng: 0, at: serverTimestamp() })); // fora do mundo
+  await assertFails(setDoc(pos, { lat: -8, lng: -34, at: serverTimestamp(), extra: 1 }));
+  await assertSucceeds(getDoc(doc(as('viewer'), `companies/${CID}/screens/scr1/live/position`)));
+  const tr = (id) => doc(tv, `companies/${CID}/tracks/${id}`);
+  const t = { screenId: 'scr1', date: '2026-12-05', points: [{ t: 1, a: -8.06, o: -34.87, v: 30 }], updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(tr('scr1_2026-12-05'), t));
+  await assertFails(setDoc(tr('scr2_2026-12-05'), { ...t, screenId: 'scr2' })); // trajeto de outra tela
+  await assertFails(setDoc(tr('scr1_2026-12-06'), t)); // id não bate com a data
+  await assertSucceeds(getDoc(doc(as('viewer'), `companies/${CID}/tracks/scr1_2026-12-05`)));
+  await assertFails(setDoc(doc(as('viewer'), `companies/${CID}/tracks/scr1_2026-12-05`), t));
+});

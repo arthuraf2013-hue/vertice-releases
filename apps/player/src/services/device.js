@@ -291,6 +291,15 @@ export function createDevice(onChange) {
     await setDoc(doc(db, 'companies', state.companyId, 'screens', state.screenId, 'live', name), { ...data, at: serverTimestamp() }, { merge: true });
   }
 
+  /** Trajeto do dia (tela em veículo). */
+  async function writeTrack(date, points) {
+    if (!state.companyId || !state.screenId) return;
+    const { db } = fb();
+    await setDoc(doc(db, 'companies', state.companyId, 'tracks', `${state.screenId}_${date}`), {
+      screenId: state.screenId, date, points, updatedAt: serverTimestamp(),
+    });
+  }
+
   function onUnpaired() {
     offManifest?.();
     offOrders?.();
@@ -467,6 +476,7 @@ export function createDevice(onChange) {
       return () => commandSubs.delete(fn);
     },
     writeLive,
+    writeTrack,
     addCapture,
     writeStats,
   };

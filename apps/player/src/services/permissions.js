@@ -28,16 +28,28 @@ export const PERMISSIONS = [
     hint: 'Confirme "Permitir" na pergunta do Android.',
     ok: (s) => s.noBatteryLimit !== false,
   },
+  {
+    key: 'localizacao', title: 'Localização', open: 'geo', only: 'location',
+    why: 'Esta tela está num veículo: o painel acompanha onde ela está, em tempo real.',
+    hint: 'Escolha "Permitir" (o tempo todo ou enquanto usa o app).',
+    ok: (s) => s.location !== false,
+  },
+  {
+    key: 'gps', title: 'GPS ligado', open: 'gps', only: 'location',
+    why: 'Sem o GPS ligado o aparelho não sabe onde está.',
+    hint: 'Ligue "Usar localização" e volte.',
+    ok: (s) => s.gps !== false,
+  },
 ];
 
 /** Situação de cada permissão: 'ok', 'skipped' (pulada) ou 'missing'. Itens que a TV não tem nem aparecem. */
-export function permissionList(state, skipped = []) {
+export function permissionList(state, skipped = [], opts = {}) {
   if (!state || state.kind !== 'android') return [];
-  return PERMISSIONS.filter((p) => !p.hidden?.(state)).map((p) => ({
+  return PERMISSIONS.filter((p) => !p.hidden?.(state) && (!p.only || opts[p.only])).map((p) => ({
     ...p,
     status: p.ok(state) ? 'ok' : skipped.includes(p.key) ? 'skipped' : 'missing',
   }));
 }
 
 /** Falta alguma? (enquanto faltar, o player mostra a tela de permissões no lugar da programação) */
-export const permissionsPending = (state, skipped = []) => permissionList(state, skipped).some((p) => p.status === 'missing');
+export const permissionsPending = (state, skipped = [], opts = {}) => permissionList(state, skipped, opts).some((p) => p.status === 'missing');

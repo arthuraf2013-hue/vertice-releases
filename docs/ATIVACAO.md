@@ -97,3 +97,12 @@ adapta sozinho, sem comando nenhum: a tela de permissões nem pede "Tela inicial
 **Sobrepor a outros apps** liberado o player abre quando a TV liga **e** quando sai do modo de espera
 (serviço "Player ativo"). Com "Manter o player na frente" ligado no painel, volta também quando
 alguém aperta o botão início.
+
+## Tela em veículo: localização em tempo real
+
+Telas › (tela) › **Localização em tempo real**: ligue "Tela em veículo" e escolha de quanto em quanto
+tempo a posição atualiza (10, 15, 30 s ou 1 min). Na TV/tablet, a tela de permissões pede
+**Localização** e **GPS ligado**. O painel mostra a situação (em rota com a velocidade, parado,
+sem posição recente, GPS desligado) e o **Mapa de telas** mostra os veículos ao vivo, com o trajeto
+do dia e os quilômetros rodados. Posição em `screens/{id}/live/position`; trajeto em
+`tracks/{tela}_{data}` (até 3.000 pontos, um a cada 40 m ou 2 min).
