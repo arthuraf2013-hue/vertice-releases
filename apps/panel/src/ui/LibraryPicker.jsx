@@ -14,7 +14,7 @@ const FILTROS = [
  * Biblioteca para montar a playlist: mídias e aplicativos juntos (uma playlist pode misturar os dois),
  * com busca e filtro. Clique adiciona.
  */
-export function LibraryPicker({ media = [], onPick, added = [] }) {
+export function LibraryPicker({ media = [], onPick, added = [], onEditApp = null }) {
   const [q, setQ] = useState('');
   const [tipo, setTipo] = useState('all');
   const conta = useMemo(() => ({
@@ -43,6 +43,13 @@ export function LibraryPicker({ media = [], onPick, added = [] }) {
             <span>{m.name}</span>
             <span className="vx-pl-pick-add"><Icon name="plus" /></span>
             {added.includes(m.id) && <span className="vx-pl-pick-in"><Icon name="check" /></span>}
+            {onEditApp && m.type === 'app' && (
+              <span role="button" tabIndex={0} className="vx-pl-pick-edit" title={`Personalizar ${m.name}`}
+                onClick={(e) => { e.stopPropagation(); onEditApp(m); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onEditApp(m); } }}>
+                <Icon name="edit" />Personalizar
+              </span>
+            )}
           </button>
         ))}
         {!lista.length && <p className="vx-help">{media.length ? 'Nada encontrado.' : 'Envie mídias em Mídias ou crie um aplicativo em Aplicativos.'}</p>}

@@ -2146,3 +2146,9 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-lib .vx-pl-picker-grid { flex: none; }
 .vx-modal-body > .vx-lib .vx-pl-picker-grid, .vx-lib-wide .vx-pl-picker-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); max-height: 58vh; }
 .vx-pl-pick .vx-thumb-tag { max-width: calc(100% - 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vx-pl-pick-edit { position: absolute; right: 6px; top: 6px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px; border-radius: 99px; background: var(--bg-card); color: var(--ink); border: 1px solid var(--line-soft); font-size: 11px; font-weight: 700; box-shadow: var(--shadow-card); }
+.vx-pl-pick-edit .vx-ico { width: 13px; height: 13px; }
+.vx-pl-pick-edit:hover { border-color: var(--accent); color: var(--accent-ink, var(--ink)); }
+.vx-pl-pick:has(.vx-pl-pick-edit) .vx-pl-pick-add { right: auto; left: 6px; }
+.vx-pl-picker .vx-pl-pick-edit { font-size: 0; gap: 0; padding: 0 7px; height: 24px; }
+.vx-pl-picker .vx-pl-pick-edit .vx-ico { width: 14px; height: 14px; }

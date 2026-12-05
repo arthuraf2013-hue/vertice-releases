@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   APP_KINDS, TICKER_SPEEDS, normalizeApp, appDefaultSeconds, geocodeUrl, weatherUrl, summarizeWeather,
   youtubeId, safeHttpUrl, formatDateTime, sheetCsvUrl, sheetTable, qrContent, parsePrice,
@@ -69,7 +69,7 @@ const FEEDS = [
  * Aplicativos. Com `interaction`, mostra só os de interação com o público (mural, fotos, pedidos
  * de música, enquete, quiz, pesquisa, Spotify), dentro da página Interação; sem, mostra os outros.
  */
-export function Apps({ interaction = false } = {}) {
+export function Apps({ interaction = false, editId = null, onDone = null } = {}) {
   const { base, companyId, can, member, company } = useSession();
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
@@ -80,6 +80,16 @@ export function Apps({ interaction = false } = {}) {
   const RAMO = 'Para o seu ramo';
   const [group, setGroup] = useState(segment ? RAMO : 'Todos');
   const [edit, setEdit] = useState(null);
+  // Só a janela de configurar um app já criado (aberta da biblioteca da playlist ou da tela).
+  const aberto = useRef(false);
+  useEffect(() => {
+    if (!editId || aberto.current || !media) return;
+    const m = media.find((x) => x.id === editId);
+    if (!m || !APP_KINDS[m.app?.kind]) { onDone?.(); return; }
+    aberto.current = true;
+    setEdit({ id: m.id, kind: m.app.kind, name: m.name, seconds: m.defaultDurationSec || '', config: normalizeApp(m.app).config });
+  }, [editId, media]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (editId && aberto.current && !edit) onDone?.(); }, [edit]); // eslint-disable-line react-hooks/exhaustive-deps
   const [host, setHost] = useState(null);
   const [iptv, setIptv] = useState(false);
   const [q, setQ] = useState('');
@@ -409,6 +419,8 @@ export function Apps({ interaction = false } = {}) {
           </div>
         </Card>
   );
+
+  if (editId) return <>{edit && <AppEditor value={edit} onChange={setEdit} onClose={() => setEdit(null)} onSave={save} />}{confirmDialog}</>;
 
   if (interaction) {
     return (
