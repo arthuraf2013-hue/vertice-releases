@@ -20,8 +20,8 @@ import { Notifications } from './Notifications.jsx';
 const NAV = [
   ['PAINEL', [['/', 'dashboard', 'Dashboard']]],
   ['OPERAÇÃO', [['/telas', 'screen', 'Telas'], ['/monitoramento', 'pulse', 'Monitoramento'], ['/mapa', 'map', 'Mapa de telas'], ['/capturas', 'camera', 'Capturas'], ['/tarefas', 'calendar', 'Tarefas agendadas'], ['/alerta', 'siren', 'Emergência'], ['/senhas', 'bell', 'Chamar senha', 'queue'], ['/cronometro', 'hourglass', 'Cronômetro', 'timer']]],
-  ['CONTEÚDO', [['/midias', 'image', 'Mídias'], ['/biblioteca', 'library', 'Biblioteca'], ['/playlists', 'playlist', 'Playlists'], ['/programacao', 'calendar', 'Programação'], ['/sobreposicao', 'layers', 'Sobreposição'], ['/aplicativos', 'apps', 'Aplicativos'], ['/comentarios', 'message', 'Interação'], ['/price', 'tag', 'Price'], ['/estudio', 'palette', 'Estúdio'], ['/videowall', 'wall', 'Video wall']]],
-  ['COMERCIAL', [['/crm', 'funnel', 'CRM'], ['/anunciantes', 'megaphone', 'Anunciantes'], ['/midia-indoor', 'building', 'Mídia indoor'], ['/audiencia', 'users', 'Audiência'], ['/calculadora', 'calculator', 'Calculadora'], ['/relatorios', 'chart', 'Relatórios'], ['/leituras-qr', 'qr', 'Leituras de QR']]],
+  ['CONTEÚDO', [['/midias', 'image', 'Mídias'], ['/aplicativos', 'apps', 'Aplicativos'], ['/estudio', 'palette', 'Estúdio'], ['/biblioteca', 'library', 'Biblioteca'], ['/playlists', 'playlist', 'Playlists'], ['/programacao', 'calendar', 'Programação'], ['/sobreposicao', 'layers', 'Sobreposição'], ['/comentarios', 'message', 'Interação'], ['/price', 'tag', 'Price'], ['/videowall', 'wall', 'Video wall']]],
+  ['COMERCIAL', [['/anunciantes', 'megaphone', 'Anunciantes'], ['/crm', 'funnel', 'CRM'], ['/calculadora', 'calculator', 'Calculadora'], ['/midia-indoor', 'building', 'Mídia indoor'], ['/audiencia', 'users', 'Audiência'], ['/relatorios', 'chart', 'Relatórios'], ['/leituras-qr', 'qr', 'Leituras de QR']]],
   ['GESTÃO', [['/empresa', 'building', 'Empresa'], ['/energia', 'bolt', 'Energia das telas'], ['/loja', 'cart', 'Loja'], ['/indique', 'gift', 'Indique e ganhe'], ['/downloads', 'download', 'Downloads']]],
   ['AJUDA', [['/academia', 'school', 'Academia']]],
 ];
@@ -59,7 +59,15 @@ export function Shell() {
   // Atalhos de operação (senha, cronômetro) só para quem tem o aplicativo.
   const liveApps = useCol(base ? `${base}/media` : null, { where: [['app.kind', 'in', ['queue', 'timer']]] });
   const kinds = new Set((liveApps || []).map((m) => m.app?.kind));
-  const NAV_ON = NAV.map(([g, items]) => [g, items.filter((it) => !it[3] || kinds.has(it[3]))]);
+  // Ordem das páginas dentro de cada grupo: alfabética (padrão) ou a ordem de configuração
+  // (a sequência de uso: telas → mídias → playlists → programação…). Fica salva por pessoa.
+  const ordemKey = `vx-menu-ordem:${user?.uid || ''}`;
+  const [ordem, setOrdemState] = useState(() => { try { return localStorage.getItem(ordemKey) || 'alfabetica'; } catch { return 'alfabetica'; } });
+  const setOrdem = (o) => { setOrdemState(o); try { localStorage.setItem(ordemKey, o); } catch { /* sem armazenamento */ } };
+  const NAV_ON = NAV.map(([g, items]) => {
+    const list = items.filter((it) => !it[3] || kinds.has(it[3]));
+    return [g, ordem === 'alfabetica' ? [...list].sort((a, b) => a[2].localeCompare(b[2], 'pt-BR')) : list];
+  });
   // Conta só da Vetta (sem empresa): só o console.
   // Menu essencial pelo ramo: com o perfil do negócio escolhido, começa só com o que o ramo usa
   // (o resto em "Mostrar todos os módulos"). Sem perfil, o menu completo, como sempre foi.
@@ -128,6 +136,11 @@ export function Shell() {
             ))}
           </div>
         ))}
+        <div className="vx-nav-order" role="radiogroup" aria-label="Ordem do menu">
+          <span>Ordem</span>
+          <button type="button" role="radio" aria-checked={ordem === 'alfabetica'} className={ordem === 'alfabetica' ? 'is-on' : ''} onClick={() => setOrdem('alfabetica')} title="Páginas de cada grupo em ordem alfabética">A–Z</button>
+          <button type="button" role="radio" aria-checked={ordem === 'configuracao'} className={ordem === 'configuracao' ? 'is-on' : ''} onClick={() => setOrdem('configuracao')} title="Na sequência em que se configura: telas, mídias, playlists, programação…">Configuração</button>
+        </div>
         {segment && (
           <button type="button" className="vx-nav-more" onClick={() => setMode(essential ? 'completo' : 'essencial')}>
             <Icon name={essential ? 'apps' : 'minimize'} />
