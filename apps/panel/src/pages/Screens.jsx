@@ -201,7 +201,9 @@ function LauncherInfo({ screen }) {
   return (
     <p className="vx-help">
       {h.isDefault ? '✓ O Vértice é a tela inicial deste aparelho: o botão início cai direto no player.' : `Tela inicial do aparelho: ${h.name || 'nenhuma escolhida'}. No menu do operador da TV: "Usar o Vértice como tela inicial".`}
-      {h.overlay === false && ' Falta liberar "Sobrepor a outros apps" no aparelho: sem isso o Android não deixa o player voltar sozinho.'}
+      {h.owner
+        ? ' ✓ Dono do dispositivo: tela inicial fixa, abre ao ligar, volta sozinho e atualiza sem perguntar.'
+        : h.overlay === false && ' Falta liberar "Sobrepor a outros apps" (menu do operador › Tela inicial): sem isso o Android não deixa o player voltar sozinho para a frente. Se o aparelho não tiver essa opção, faça uma vez pelo cabo: adb shell dpm set-device-owner br.com.vettasistemas.vertice.player/.AdminReceiver'}
     </p>
   );
 }

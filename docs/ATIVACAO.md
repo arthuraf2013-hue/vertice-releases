@@ -61,3 +61,29 @@ O APK (a parte nativa) depende do Android:
 Em Telas › abrir a TV › Controle remoto › diagnóstico, a linha "Atualiza sozinho" mostra se aquela
 TV já instala sem perguntar. O botão "Atualizar agora" do painel não abre mais a tela "Atualizar?"
 na TV; o do menu do operador, na própria TV, ainda abre (para quando alguém está lá para tocar).
+
+## Player como tela inicial, abrindo ao ligar e voltando para a frente (Android)
+
+No menu do operador da TV › **Tela inicial (launcher)**:
+
+1. **Usar o Vértice como tela inicial**: o Android pergunta a tela inicial; escolha *Vértice Player* e **Sempre**.
+   Assim o ligar da TV Box e o botão início caem direto no player.
+2. **Liberar sobrepor**: ative *Permitir sobrepor a outros apps*. Sem isso, desde o Android 10, o
+   player não consegue voltar sozinho para a frente ("Manter o player na frente") nem abrir ao ligar
+   quando não é a tela inicial.
+
+Algumas TV Box (principalmente Google TV) não deixam fazer isso pela tela. Aí, uma vez pelo ADB:
+
+```
+adb shell dpm set-device-owner br.com.vettasistemas.vertice.player/.AdminReceiver
+```
+
+Como dono do dispositivo o player fica fixo como tela inicial, abre ao ligar, volta sozinho e se
+atualiza sem confirmação. Só funciona em aparelho sem conta Google adicionada; com conta, use:
+
+```
+adb shell cmd package set-home-activity br.com.vettasistemas.vertice.player/.HomeLauncher
+adb shell appops set br.com.vettasistemas.vertice.player SYSTEM_ALERT_WINDOW allow
+```
+
+O painel mostra em Telas › (tela) se o aparelho já está com tela inicial, sobrepor ou dono do dispositivo.

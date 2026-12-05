@@ -445,7 +445,7 @@ export function createDevice(onChange) {
     },
     setHome(h) {
       if (homeKey === 'off') return;
-      const v = h ? { isDefault: !!h.isDefault, kind: h.kind || null, name: h.currentName ? String(h.currentName).slice(0, 60) : null, overlay: h.canOverlay ?? null, at: Date.now() } : null;
+      const v = h ? { isDefault: !!h.isDefault, kind: h.kind || null, name: h.currentName ? String(h.currentName).slice(0, 60) : null, overlay: h.canOverlay ?? null, owner: h.deviceOwner ?? null, at: Date.now() } : null;
       const key = JSON.stringify(v && { ...v, at: 0 });
       if (key === homeKey) return;
       home = v;

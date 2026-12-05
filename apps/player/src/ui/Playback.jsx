@@ -125,9 +125,12 @@ export function AppItem({ item, cache }) {
   useTimerBeeps(item.app, data.data);
   // Foto da peça do Estúdio: a cópia baixada no aparelho, se já tiver.
   const imageSrc = item.app.image ? cache.src(item.app.image) : null;
+  // Fundo e logo da Aparência: as cópias baixadas.
+  const si = item.app.styleImages;
+  const styleSrc = si ? { bg: si.bg ? cache.src(si.bg) : null, logo: si.logo ? cache.src(si.logo) : null } : null;
   return (
     <div className="tv-media-wrap tv-app">
-      <AppView app={item.app} weather={data.weather} feed={data.feed} table={data.table} data={data.data} comments={data.comments} imageSrc={imageSrc} status={data.status} />
+      <AppView app={item.app} weather={data.weather} feed={data.feed} table={data.table} data={data.data} comments={data.comments} imageSrc={imageSrc} styleSrc={styleSrc} status={data.status} />
     </div>
   );
 }

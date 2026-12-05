@@ -190,6 +190,7 @@ body.vx-cursor button { cursor: pointer !important; }
 .vx-op-danger.is-armed { background: #4a1714; color: #fff; border-color: #e8564b; }
 .vx-op-status { margin: 0; font-size: calc(32 * var(--u)); font-weight: 600; }
 .vx-op-help { margin: calc(14 * var(--u)) 0 0; font-size: calc(24 * var(--u)); line-height: 1.4; color: var(--tv-faint); }
+.vx-op-code { display: block; margin: calc(8 * var(--u)) 0; padding: calc(10 * var(--u)) calc(16 * var(--u)); border-radius: calc(10 * var(--u)); background: #050a1f; color: #9fe3ff; font: calc(22 * var(--u))/1.35 ui-monospace, monospace; word-break: break-all; }
 .vx-op-diag { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(440 * var(--u)), 1fr)); gap: calc(12 * var(--u)) calc(32 * var(--u)); margin: 0 0 calc(20 * var(--u)); }
 .vx-op-diag div { display: flex; justify-content: space-between; gap: calc(16 * var(--u)); padding: calc(12 * var(--u)) 0; border-bottom: 1px solid #0c1433; font-size: calc(28 * var(--u)); }
 .vx-op-diag dt { color: var(--tv-muted); }

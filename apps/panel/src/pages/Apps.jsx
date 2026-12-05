@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  APP_KINDS, APP_THEMES, TICKER_SPEEDS, normalizeApp, appDefaultSeconds, geocodeUrl, weatherUrl, summarizeWeather,
+  APP_KINDS, TICKER_SPEEDS, normalizeApp, appDefaultSeconds, geocodeUrl, weatherUrl, summarizeWeather,
   youtubeId, safeHttpUrl, formatDateTime, sheetCsvUrl, sheetTable, qrContent, parsePrice,
   APP_SOURCES, sampleComments, sampleSongs, commentLink, blockPattern, blockedWordList,
   voteLink, pollOptions, normalizeQueueConfig, sampleQueue, sampleTally, samplePhotos,
@@ -19,6 +19,8 @@ import {
 import { Icon } from '../ui/Icon.jsx';
 import { siteBase } from '../data/site.js';
 import { LiveQuizHost } from './LiveQuizHost.jsx';
+import { AppStyleFields } from './AppStyle.jsx';
+import { NewsFields } from './NewsFields.jsx';
 import { NewAppFields, validateNewApp, useSourcePreview, CityField, OPEN_METEO_KEY } from './AppFields.jsx';
 import { MoreAppFields, validateMoreApp, ClockExtra, YoutubeFields, SheetMode, usePhotoUrl } from './MoreFields.jsx';
 
@@ -524,8 +526,9 @@ function AppEditor({ value, onChange, onClose, onSave }) {
               <div className="vx-chips">{FEEDS.map(([n, u]) => <button key={u} type="button" className="vx-chip-btn" onClick={() => set({ url: u, source: c.source || n })}>{n}</button>)}</div>
               <div className="vx-form-row">
                 <Input label="Nome da fonte na tela" value={c.source} maxLength={40} onChange={(e) => set({ source: e.target.value })} placeholder="Ex.: g1 Pernambuco" />
-                <Select label="Manchetes" value={String(c.count)} onChange={(e) => set({ count: Number(e.target.value) })} options={[3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }))} />
+                <Select label="Notícias na tela" value={String(c.count)} onChange={(e) => set({ count: Number(e.target.value) })} options={[3, 4, 5, 6, 8].map((n) => ({ value: String(n), label: String(n) }))} />
               </div>
+              <NewsFields c={c} set={set} />
             </>
           )}
           {value.kind === 'web' && (
@@ -551,9 +554,7 @@ function AppEditor({ value, onChange, onClose, onSave }) {
           )}
           <NewAppFields kind={value.kind} c={c} set={set} />
           <MoreAppFields kind={value.kind} c={c} set={set} />
-          {'theme' in def.defaults && (
-            <Select label="Cores" value={c.theme} onChange={(e) => set({ theme: e.target.value })} options={Object.entries(APP_THEMES).map(([k, t]) => ({ value: k, label: t.label }))} />
-          )}
+          {!['youtube', 'web', 'html', 'powerbi', 'stream', 'cinema'].includes(value.kind) && <AppStyleFields kind={value.kind} c={c} set={set} />}
           {problem && <p className="vx-help vx-help-warn"><Icon name="alert" />{problem}</p>}
         </div>
         <AppPreview app={{ kind: value.kind, config: c }} imageSrc={photo} />
@@ -640,6 +641,10 @@ function WeatherFields({ c, set }) {
 /** Prévia ao vivo, igual à TV (mesmo componente do player). */
 export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
   const [portrait, setPortrait] = useState(portraitDefault);
+  // Fundo e logo da Aparência (imagens da biblioteca).
+  const sty = app.config?.style || {};
+  const bgUrl = usePhotoUrl(sty.bgMode === 'image' ? sty.bgImageMediaId : null);
+  const logoUrl = usePhotoUrl(sty.logoMediaId || null);
   const [weather, setWeather] = useState(null);
   const [status, setStatus] = useState(null);
   const c = app.config || {};
@@ -700,12 +705,12 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
         <Segmented value={portrait ? 'p' : 'l'} onChange={(v) => setPortrait(v === 'p')} options={[{ value: 'l', label: 'Deitada' }, { value: 'p', label: 'Em pé' }]} />
       </div>
       <div className={`vx-app-screen ${portrait ? 'is-portrait' : ''}`}>
-        <AppView app={shown} weather={weather} feed={feed} table={table} data={live || src.data} comments={app.kind === 'comments' ? sampleComments() : app.kind === 'photowall' ? samplePhotos() : app.kind === 'songs' ? sampleSongs() : null} imageSrc={imageSrc} status={src.status || status} preview />
+        <AppView app={shown} weather={weather} feed={feed} table={table} data={live || src.data} comments={app.kind === 'comments' ? sampleComments() : app.kind === 'photowall' ? samplePhotos() : app.kind === 'songs' ? sampleSongs() : null} imageSrc={imageSrc} styleSrc={{ bg: bgUrl, logo: logoUrl }} status={src.status || status} preview />
       </div>
       {app.kind === 'livequiz' && (
         <Segmented value={lqPhase} onChange={setLqPhase} options={[{ value: 'lobby', label: 'Sala de espera' }, { value: 'question', label: 'Pergunta' }, { value: 'reveal', label: 'Resposta' }, { value: 'podium', label: 'Pódio' }]} />
       )}
-      {app.kind === 'rss' && <p className="vx-help">Na prévia aparecem manchetes de exemplo. A TV mostra as do feed.</p>}
+      {app.kind === 'rss' && <p className="vx-help">Na prévia aparecem notícias de exemplo (já com os filtros). A TV mostra as do feed.</p>}
       {app.kind === 'sheet' && table && !table.real && <p className="vx-help">O navegador não deixou ler a planilha daqui; a prévia mostra uma tabela de exemplo. A TV lê a planilha direto.</p>}
       {APP_SOURCES[app.kind] && src.data && !src.real && <p className="vx-help">Prévia com dados de exemplo: o navegador do painel não lê essa fonte direto. A TV lê.</p>}
       {app.kind === 'comments' && <p className="vx-help">Na prévia aparecem comentários de exemplo. A TV mostra os que você aprovar.</p>}
@@ -722,10 +727,12 @@ export function AppPreview({ app, portraitDefault = false, imageSrc = null }) {
 const SAMPLE_SHEET = 'Dia,Turno,Responsável\nSegunda,Manhã,Ana\nSegunda,Tarde,Bruno\nTerça,Manhã,Carla\nTerça,Tarde,Diego\nQuarta,Manhã,Edu\nQuarta,Tarde,Fernanda';
 
 const SAMPLE_NEWS = [
-  { title: 'As manchetes do feed aparecem aqui, atualizadas a cada 15 minutos' },
-  { title: 'A primeira notícia fica em destaque, em letras grandes' },
-  { title: 'As outras aparecem logo abaixo, em lista' },
-  { title: 'Sem internet, a TV mostra as últimas que conseguiu ler' },
+  { title: 'Feira de artesanato reúne 200 expositores no Marco Zero neste fim de semana', summary: 'Evento gratuito vai até domingo, com música ao vivo e praça de alimentação.', image: 'https://images.unsplash.com/photo-1533900298318-6b8da08a523e?w=900&q=70', date: new Date(Date.now() - 25 * 60000).toISOString(), link: 'https://exemplo.com.br/feira' },
+  { title: 'Previsão indica sol e mar calmo nas praias do litoral sul', image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=70', date: new Date(Date.now() - 70 * 60000).toISOString() },
+  { title: 'Nova ciclofaixa liga bairros da zona norte ao centro', image: 'https://images.unsplash.com/photo-1507035895480-2b3156c31fc8?w=600&q=70', date: new Date(Date.now() - 3 * 3600000).toISOString() },
+  { title: 'Festival gastronômico tem pratos a partir de R$ 25', image: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&q=70', date: new Date(Date.now() - 5 * 3600000).toISOString() },
+  { title: 'PM é preso depois de atirar em bar (escondida pelo filtro de crime)', date: new Date(Date.now() - 40 * 60000).toISOString() },
+  { title: 'Biblioteca pública amplia horário e abre aos sábados', image: 'https://images.unsplash.com/photo-1521587760476-6c12a4b040da?w=600&q=70', date: new Date(Date.now() - 8 * 3600000).toISOString() },
 ];
 
 /** Importar lista M3U do fornecedor de IPTV: escolhe os canais e cria um app "TV ao vivo" para cada. */

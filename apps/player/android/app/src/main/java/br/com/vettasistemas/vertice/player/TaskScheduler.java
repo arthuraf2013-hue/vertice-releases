@@ -130,14 +130,8 @@ public class TaskScheduler extends BroadcastReceiver {
     }
 
     static boolean openPlayer(Context ctx) {
-        try {
-            Intent i = new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            ctx.startActivity(i);
-            return true;
-        } catch (Exception e) {
-            Log.w(TAG, "não abriu o player", e);
-            return false;
-        }
+        handedOff = false;
+        return Frente.trazer(ctx, "tarefa agendada");
     }
 
     static String takePending(Context ctx) {

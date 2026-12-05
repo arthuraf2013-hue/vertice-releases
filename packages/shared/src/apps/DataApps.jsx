@@ -3,6 +3,7 @@ import {
   LEAGUES, CURRENCIES, WORLD_ZONES, formatQuote, countdownParts, zoneTime, parseBirthdays, birthdaysOf, quoteOfDay,
 } from '../feeds.js';
 import { commentPage } from '../comments.js';
+import { filterNews, newsAge } from '../apps.js';
 import { timeAgo } from '../format.js';
 import { qrMatrix, qrPath } from '../qr.js';
 
@@ -218,14 +219,19 @@ export function Standings({ c, d, status }) {
 export function Headlines({ c, d, status, now }) {
   const t = useNow(1000, now);
   if (!d) return <Waiting title="Manchetes" status={status} hint="Não consegui ler os portais agora." />;
+  const items = filterNews(d.items, c, t).slice(0, 12);
+  if (!items.length) return <Waiting title="Manchetes" status="error" hint="Nenhuma manchete passou pelos filtros agora." />;
   const every = Math.max(5, Number(c.everySec) || 8) * 1000;
-  const i = Math.floor(t / every) % d.items.length;
-  const it = d.items[i];
+  const i = Math.floor(t / every) % items.length;
+  const it = items[i];
+  const img = c.showImages !== false && it.image;
   return (
-    <div className="vxa-dx vxa-headline">
-      <div className="vxa-over">{it.source || 'Notícias'}</div>
-      <div key={i} className="vxa-headline-title">{it.title}</div>
-      <div className="vxa-headline-dots">{d.items.slice(0, 12).map((_, k) => <i key={k} className={k === i ? 'is-on' : ''} />)}</div>
+    <div className={`vxa-dx vxa-headline ${img ? 'has-img' : ''}`} key={i}>
+      {img && <img className="vxa-headline-img" src={it.image} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+      <div className="vxa-over">{[it.source || 'Notícias', newsAge(it.date, t)].filter(Boolean).join(' · ')}</div>
+      <div className="vxa-headline-title">{it.title}</div>
+      {c.showSummary && it.summary && <p className="vxa-nw-sum">{it.summary}</p>}
+      <div className="vxa-headline-dots">{items.map((_, k) => <i key={k} className={k === i ? 'is-on' : ''} />)}</div>
     </div>
   );
 }

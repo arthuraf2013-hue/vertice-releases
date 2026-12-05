@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { weatherLabel, formatMoney } from '../apps.js';
 import { prizeText } from '../more.js';
 import { pollResults } from '../interact.js';
+import { filterNews, newsAge } from '../apps.js';
 import { countdownParts, zoneTime, WORLD_ZONES, parseBirthdays, birthdaysOf, quoteOfDay } from '../feeds.js';
 import { qrContent, qrMatrix, qrPath } from '../qr.js';
 import { APP_KINDS } from '../apps.js';
@@ -43,8 +44,14 @@ export function compactOf(app, { data, weather, feed, comments, now = Date.now()
         ],
       };
     }
-    case 'rss': return feed?.items?.length ? { title: feed.source || c.source || 'Notícias', kicker: 'Notícias', items: feed.items.slice(0, 8).map((x) => ({ big: x.title, wide: true })) } : null;
-    case 'headlines': return data?.items?.length ? { title: 'Manchetes', items: data.items.slice(0, 8).map((x) => ({ big: x.title, small: x.source, wide: true })) } : null;
+    case 'rss': case 'headlines': {
+      const list = filterNews(app.kind === 'rss' ? feed?.items || [] : data?.items || [], c, now);
+      if (!list.length) return null;
+      return {
+        title: app.kind === 'rss' ? c.source || feed?.source || 'Notícias' : 'Manchetes', kicker: 'Notícias', news: true,
+        items: list.slice(0, 8).map((x) => ({ big: x.title, small: [x.source, newsAge(x.date, now)].filter(Boolean).join(' · '), img: c.showImages !== false ? x.image : null, wide: true })),
+      };
+    }
     case 'lottery': return data?.games?.length ? {
       title: 'Loterias', kicker: 'Resultado CAIXA',
       items: data.games.map((g) => ({ big: g.label, balls: g.numbers, small: `Concurso ${g.number}${g.nextPrize ? ` · próximo ${prizeText(g.nextPrize)}` : ''}${g.accumulated ? ' · acumulou' : ''}`, color: g.color, wide: true })),
@@ -146,7 +153,7 @@ export function CompactView({ kind, info, shape, W, H }) {
   const balls = info.items.some((x) => x.balls);
   const per = strip
     ? Math.max(1, Math.floor((W - 560) / (wide ? 1600 : 520)))
-    : balls ? 1 : Math.max(1, Math.floor((H - 380) / (wide ? 420 : 230)));
+    : balls ? 1 : info.news ? Math.max(1, Math.min(3, Math.floor((H - 300) / 620))) : Math.max(1, Math.floor((H - 380) / (wide ? 420 : 230)));
   const pages = Math.ceil(info.items.length / per);
   const page = usePage(pages);
   const items = info.items.slice(page * per, page * per + per);
@@ -168,7 +175,8 @@ export function CompactView({ kind, info, shape, W, H }) {
       </div>
       <div className="vxc-items" key={page}>
         {items.map((it, k) => (
-          <div key={k} className={`vxc-item ${it.tone ? `is-${it.tone}` : ''} ${it.wide ? 'is-wide' : ''}`} style={it.color ? { '--vxc-c': it.color } : undefined}>
+          <div key={k} className={`vxc-item ${it.tone ? `is-${it.tone}` : ''} ${it.wide ? 'is-wide' : ''} ${it.img ? 'has-img' : ''}`} style={it.color ? { '--vxc-c': it.color } : undefined}>
+            {it.img && <img className="vxc-img" src={it.img} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
             <b className="vxc-big" style={fit(it)}>{it.big}</b>
             {it.balls && <span className="vxc-balls">{it.balls.map((n) => <i key={n}>{n}</i>)}</span>}
             {it.small && <span className="vxc-small">{it.small}</span>}

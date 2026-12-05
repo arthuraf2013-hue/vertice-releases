@@ -137,6 +137,15 @@ function expandApp(playlist, it, idx, m, priceById, mediaById) {
       extraAssets = [{ mediaId: img.id, url: img.url, ext: img.ext || guessExt(img), sizeBytes: img.sizeBytes || 0 }];
     }
   }
+  // Aparência: imagem de fundo e logo também vão para o aparelho (funcionam offline).
+  const st = app.config.style || {};
+  for (const [key, id] of [['bg', st.bgMode === 'image' ? st.bgImageMediaId : ''], ['logo', st.logoMediaId]]) {
+    const img = id ? mediaById?.get(id) : null;
+    if (img?.url && img.type === 'image') {
+      app.styleImages = { ...(app.styleImages || {}), [key]: { mediaId: img.id, url: img.url } };
+      extraAssets = [...(extraAssets || []), { mediaId: img.id, url: img.url, ext: img.ext || guessExt(img), sizeBytes: img.sizeBytes || 0 }];
+    }
+  }
   if (app.kind === 'price') {
     // Sem o mapa de tabelas (ex.: só calculando a duração), o item vale; no manifesto, só com a tabela.
     if (priceById) {

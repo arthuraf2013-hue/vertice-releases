@@ -32,6 +32,8 @@ public class MainActivity extends BridgeActivity {
         settings.setMediaPlaybackRequiresUserGesture(false);
         hideSystemBars();
         installRecovery();
+        // Dono do dispositivo: fixa o player como tela inicial (ligar e botão início caem nele).
+        Frente.fixarInicial(this);
     }
 
     /**
@@ -61,16 +63,23 @@ public class MainActivity extends BridgeActivity {
     /** Agenda a abertura do player daqui a alguns milissegundos (sobrevive ao fim do processo). */
     static void scheduleRelaunch(Context ctx, long delayMs) {
         Intent i = new Intent(ctx, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        int flags = PendingIntent.FLAG_CANCEL_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent pi = PendingIntent.getActivity(ctx, 4242, i, flags);
+        PendingIntent pi = Frente.pendente(ctx, 4242, i, PendingIntent.FLAG_CANCEL_CURRENT);
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am != null) am.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delayMs, pi);
+    }
+
+    /** Pedido de "app de início" (Android 10+): recusado ou sem resposta, tenta o jeito antigo. */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == LauncherPadrao.PEDIDO && !LauncherPadrao.ehPadrao(this)) LauncherPadrao.escolher(this);
     }
 
     /** De volta à frente: tira a sobreposição que estava por cima do outro app. */
     @Override
     public void onStart() {
         super.onStart();
+        Frente.visivel = true;
         TaskScheduler.handedOff = false;
         OverlayWindow.hide();
         StayFront.cancel(this);
@@ -80,6 +89,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStop() {
         super.onStop();
+        Frente.visivel = false;
         if (!isFinishing() && !isChangingConfigurations()) {
             OverlayWindow.showIfHandedOff(this);
             // Saiu da frente sem ser por tarefa agendada: volta sozinho, se a tela estiver configurada.
