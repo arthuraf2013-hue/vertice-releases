@@ -87,3 +87,11 @@ adb shell appops set br.com.vettasistemas.vertice.player SYSTEM_ALERT_WINDOW all
 ```
 
 O painel mostra em Telas › (tela) se o aparelho já está com tela inicial, sobrepor ou dono do dispositivo.
+
+### Sem computador: botão "Liberar tudo de uma vez"
+
+Na tela de permissões do player (e no menu do operador › Tela inicial) o botão **Liberar tudo de uma vez**
+faz pelo depurador da própria TV o mesmo que o ADB: fixa o player como tela inicial e libera sobrepor,
+instalar, alarmes e bateria. Antes, uma vez: Configurações › Sistema › Sobre › clique 7 vezes em
+"Build" e, em Opções do desenvolvedor, ligue **Depuração USB** (e "Depuração pela rede"/"ADB pela rede",
+se existir). Na primeira vez a TV pergunta "Permitir depuração?": marque **Sempre permitir** e OK.

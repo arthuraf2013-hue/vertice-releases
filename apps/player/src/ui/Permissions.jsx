@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { can, host, shell } from '../services/host.js';
 import { local } from '../services/platform.js';
 import { permissionList, permissionsPending } from '../services/permissions.js';
+import { ADB_ASK, adbMessage } from '../services/adbsetup.js';
 
 const SKIP_KEY = 'perm:skipped';
 const PKG = 'br.com.vettasistemas.vertice.player';
@@ -74,14 +75,31 @@ export function PermissionsScreen({ list, refresh, skip }) {
     setTimeout(refresh, 800);
   };
 
+  const [adb, setAdb] = useState(null); // null | 'rodando' | resposta
+  const tudo = async () => {
+    setAdb('rodando');
+    setAviso(ADB_ASK);
+    const r = await host.adbSetup();
+    setAdb(r);
+    setAviso(adbMessage(r));
+    refresh();
+  };
+
   const done = list.length - missing.length; // 'na' e pulada contam como resolvidas
   return (
     <div className="tv tv-system vx-perm" ref={ref}>
       <div className="vx-perm-box">
         <div className="tv-over">ANTES DE COMEÇAR · {done} DE {list.length}</div>
         <h1 className="tv-title">Libere as permissões do player</h1>
-        <p className="tv-help">Sem elas o player não abre ao ligar a TV, não volta para a frente e não se atualiza sozinho. Leva 1 minuto, com o controle.</p>
+        <p className="tv-help">Sem elas o player não abre ao ligar a TV, não volta para a frente e não se atualiza sozinho.</p>
         <div className="vx-perm-bar"><i style={{ width: `${(done / Math.max(1, list.length)) * 100}%` }} /></div>
+        <div className="vx-perm-auto">
+          <button type="button" className="vx-op-btn" disabled={adb === 'rodando'} onClick={tudo}>{adb === 'rodando' ? 'Aguardando a TV…' : 'Liberar tudo de uma vez'}</button>
+          <span>Pela depuração da própria TV (como o ADB): fixa o player como tela inicial e libera tudo. Precisa da "Depuração USB" ligada. Ou pelo computador: <code>adb shell cmd package set-home-activity {PKG}/.HomeLauncher</code></span>
+          {adb?.code === 'depuracao-desligada' && (
+            <button type="button" className="vx-op-btn vx-op-soft" onClick={() => host.openSettings('dev', { backInSec: 300 })}>Abrir opções do desenvolvedor</button>
+          )}
+        </div>
         <ol className="vx-perm-list">
           {list.map((p, i) => (
             <li key={p.key} className={`vx-perm-row is-${p.status}`}>
@@ -101,7 +119,7 @@ export function PermissionsScreen({ list, refresh, skip }) {
           ))}
         </ol>
         {aviso && <p className="vx-perm-aviso">{aviso}</p>}
-        <p className="vx-perm-adb">TV Box que não deixa liberar pela tela? Pelo ADB, uma vez, resolve tela inicial, sobrepor e atualização:<code>adb shell dpm set-device-owner {PKG}/.AdminReceiver</code></p>
+
       </div>
     </div>
   );

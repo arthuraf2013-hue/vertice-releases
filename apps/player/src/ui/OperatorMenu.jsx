@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../services/platform.js';
+import { ADB_ASK, adbMessage } from '../services/adbsetup.js';
 import { host, can, shell, SYSTEM_SETTINGS } from '../services/host.js';
 import { collectDiagnostics, formatBytes } from '../services/diagnostics.js';
 import { updateLabel } from '../services/updater.js';
@@ -283,6 +284,18 @@ function MenuPanel({ state, updater, remote, onClose }) {
                     <button type="button" className="vx-op-btn" onClick={() => executar(async () => { await host.openSettings('sobrepor'); setTentou(true); },
                       'Ative "Permitir sobrepor a outros apps" para o Vértice Player e volte.')}>Liberar sobrepor</button>
                   )}
+                </div>
+              )}
+              {shell === 'android' && inicial && !inicial.deviceOwner && (!inicial.isDefault || !inicial.canAutoOpen) && (
+                <div className="vx-op-row">
+                  <p className="vx-op-status">Liberar tudo de uma vez pela depuração da própria TV (precisa da "Depuração USB" ligada nas Opções do desenvolvedor). Se a TV perguntar "Permitir depuração?", marque "Sempre permitir".</p>
+                  <button type="button" className="vx-op-btn" onClick={() => executar(async () => {
+                    const r = await host.adbSetup();
+                    setTentou(true);
+                    await lerInicial();
+                    setAviso(adbMessage(r));
+                  }, ADB_ASK)}>Liberar tudo</button>
+                  <button type="button" className="vx-op-btn" onClick={() => executar(() => host.openSettings('dev'), 'Ligue "Depuração USB" e volte.')}>Opções do desenvolvedor</button>
                 </div>
               )}
               {shell === 'android' && inicial && tentou && !inicial.deviceOwner && (!inicial.isDefault || !inicial.canAutoOpen) && (
