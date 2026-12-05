@@ -18,7 +18,7 @@
 // Opções: --sem-testes, --sem-segredos, --sem-firebase, --sem-esperar, --conferir.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -113,12 +113,17 @@ must('git', ['fetch', 'origin', 'main'], 'Não consegui buscar a main no GitHub 
 if (git('merge-base', '--is-ancestor', 'origin/main', 'HEAD').code !== 0) parar(`A main do GitHub tem commits que o ramo ${ramo} não tem. Rode "git merge origin/main" antes.`);
 const antes = (await conferir())?.player?.version || null;
 ok(`Ramo ${ramo}, ${git('rev-list', '--count', 'origin/main..HEAD').out} commits novos.`);
-// Dependência nova (o package-lock mudou depois do último "npm install"): instala antes de testar e
-// compilar. Foi o que quebrou a 0.3.44 (fontes novas do painel sem estar em node_modules).
-const mtime = (f) => { try { return statSync(path.join(RAIZ, f)).mtimeMs; } catch { return 0; } };
-if (mtime('package-lock.json') > mtime('node_modules/.package-lock.json')) {
+// Dependência nova (o package-lock mudou desde o último "npm install" daqui): instala antes de testar
+// e compilar. Foi o que quebrou a 0.3.44 (fontes novas do painel sem estar em node_modules).
+// O npm do Windows reescreve o package-lock (CRLF, "peer"): volta ao do git para não travar a ida à main.
+const MARCA = path.join(RAIZ, 'node_modules/.vertice-lock');
+const lockHash = () => createHash('sha256').update(readFileSync(path.join(RAIZ, 'package-lock.json'), 'utf8').replace(/\r/g, '')).digest('hex');
+if (!existsSync(MARCA) || readFileSync(MARCA, 'utf8').trim() !== lockHash()) {
   passo('Instalando as dependências novas (npm install)');
   must('npm', ['install', '--no-audit', '--no-fund'], 'O "npm install" falhou (internet?). Rode de novo.');
+  git('checkout', '--', 'package-lock.json');
+  writeFileSync(MARCA, lockHash());
+  ok('Dependências em dia.');
 }
 if (!flag('--sem-testes')) {
   passo('Testes');
