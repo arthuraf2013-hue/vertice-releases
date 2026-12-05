@@ -3,7 +3,7 @@ import {
   LEAGUES, CURRENCIES, WORLD_ZONES, formatQuote, countdownParts, zoneTime, parseBirthdays, birthdaysOf, quoteOfDay,
 } from '../feeds.js';
 import { commentPage } from '../comments.js';
-import { filterNews, newsAge } from '../apps.js';
+import { filterNews, newsAge, staleFeed } from '../apps.js';
 import { timeAgo } from '../format.js';
 import { qrMatrix, qrPath } from '../qr.js';
 
@@ -220,7 +220,7 @@ export function Headlines({ c, d, status, now }) {
   const t = useNow(1000, now);
   if (!d) return <Waiting title="Manchetes" status={status} hint="Não consegui ler os portais agora." />;
   const items = filterNews(d.items, c, t).slice(0, 12);
-  if (!items.length) return <Waiting title="Manchetes" status="error" hint="Nenhuma manchete passou pelos filtros agora." />;
+  if (!items.length) return <Waiting title="Manchetes" status="error" hint={staleFeed(d.items, t) ? 'Os portais escolhidos pararam de atualizar. Troque no painel.' : 'Nenhuma manchete passou pelos filtros agora.'} />;
   const every = Math.max(5, Number(c.everySec) || 8) * 1000;
   const i = Math.floor(t / every) % items.length;
   const it = items[i];

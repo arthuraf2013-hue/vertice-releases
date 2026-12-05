@@ -2,7 +2,7 @@
 // sem internet, a TV mostra a última previsão/manchetes que conseguiu.
 import { useEffect, useState } from 'react';
 import {
-  weatherUrl, summarizeWeather, parseFeed, safeHttpUrl, sheetCsvUrl, sheetTable, APP_SOURCES, sourceCacheKey,
+  weatherUrl, summarizeWeather, parseFeed, fixFeedUrl, safeHttpUrl, sheetCsvUrl, sheetTable, APP_SOURCES, sourceCacheKey,
 } from '@vertice/shared';
 import { local } from './platform.js';
 import { host } from './host.js';
@@ -46,7 +46,8 @@ export function loadWeather(cfg) {
 }
 
 export function loadFeed(cfg) {
-  const url = safeHttpUrl(cfg.url);
+  // Feed antigo que parou (ex.: g1 ".../pernambuco/" de 2018) vai para o endereço que atualiza.
+  const url = safeHttpUrl(fixFeedUrl(cfg.url));
   if (!url) return Promise.reject(new Error('endereço inválido'));
   return cached(`app:rss:${url}`, FEED_TTL, async () => parseFeed(await host.fetchText(url), 30));
 }
@@ -70,7 +71,7 @@ export function loadSource(kind, cfg) {
   const urls = src.urls(cfg, { apikey: OPEN_METEO_KEY, driveKey: DRIVE_KEY, now: new Date() });
   if (!urls.length) return Promise.reject(new Error('configuração incompleta'));
   return cached(sourceCacheKey(kind, urls), src.ttl, async () => {
-    const res = await Promise.allSettled(urls.map((u) => host.fetchText(u)));
+    const res = await Promise.allSettled(urls.map((u) => host.fetchText(fixFeedUrl(u))));
     if (res.every((r) => r.status === 'rejected')) throw res[0].reason;
     return src.parse(res.map((r) => (r.status === 'fulfilled' ? r.value : null)), cfg, Date.now());
   });
