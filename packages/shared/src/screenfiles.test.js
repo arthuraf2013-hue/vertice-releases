@@ -64,3 +64,19 @@ describe('ordem e rótulos', () => {
     expect(slotUseLabel({ kind: 'fallback' })).toMatch(/padrão/);
   });
 });
+
+describe('zonas do layout em "Mídias desta tela"', () => {
+  it('mostra os apps e playlists das zonas junto, com o nome da zona', async () => {
+    const { screenPlaylists, slotUseLabel } = await import('./screenfiles.js');
+    const manifest = {
+      slots: [], fallback: [{ key: 'p1:0', mediaId: 'm1', type: 'image', durationSec: 10 }],
+      layout: { zones: { side: [{ key: 'zona-side:0', mediaId: 'app1', type: 'app', name: 'Notícias g1', durationSec: 3600 }], foot: [{ key: 'p2:0', mediaId: 'app2', type: 'app', durationSec: 10 }, { key: 'p2:1', mediaId: 'm3', type: 'image', durationSec: 10 }] } },
+    };
+    const g = screenPlaylists(manifest, [{ id: 'p1', name: 'Principal', items: [{ mediaId: 'm1' }] }, { id: 'p2', name: 'Rodapé', items: [{ mediaId: 'app2' }, { mediaId: 'm3' }] }]);
+    expect(g.map((x) => x.name)).toEqual(['Principal', 'Notícias g1', 'Rodapé']);
+    expect(g[1].editable).toBe(false);
+    expect(g[2].editable).toBe(true);
+    expect(g[2].rows.map((r) => r.status)).toEqual(['app', 'unknown']);
+    expect(slotUseLabel(g[1].uses[0])).toBe('Zona: Coluna lateral');
+  });
+});

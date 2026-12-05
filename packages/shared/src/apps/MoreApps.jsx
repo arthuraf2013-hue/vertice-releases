@@ -149,6 +149,30 @@ export function QuizView({ c, now, portrait, demoElapsed }) {
   );
 }
 
+/* ---------------- YouTube sem legendas ---------------- */
+
+/**
+ * Vídeo do YouTube sem legenda: além do cc_load_policy=0 no endereço (que o YouTube às vezes
+ * ignora quando o vídeo tem legenda automática), manda pela API do player "desligar o módulo de
+ * legendas" logo que ele carrega e de tempos em tempos (cada vídeo novo da playlist liga de novo).
+ */
+export function YouTubeFrame({ src, title = 'YouTube' }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const send = () => {
+      const w = ref.current?.contentWindow;
+      if (!w) return;
+      for (const m of ['captions', 'cc']) w.postMessage(JSON.stringify({ event: 'command', func: 'unloadModule', args: [m] }), '*');
+      w.postMessage(JSON.stringify({ event: 'command', func: 'setOption', args: ['captions', 'track', {}] }), '*');
+    };
+    const quick = [1500, 3000, 5000, 8000].map((ms) => setTimeout(send, ms));
+    const t = setInterval(send, 10_000);
+    return () => { quick.forEach(clearTimeout); clearInterval(t); };
+  }, [src]);
+  return <iframe ref={ref} className="vxa-frame" src={src} title={title} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin"
+    onLoad={() => setTimeout(() => ref.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'vx' }), '*'), 300)} />;
+}
+
 /* ---------------- Cinema ---------------- */
 
 export function CinemaView({ c, now, preview }) {
@@ -159,7 +183,7 @@ export function CinemaView({ c, now, preview }) {
   const src = youtubeEmbedUrl(m.url, { muted: c.muted !== false });
   return (
     <div className="vxa-cine">
-      {preview ? <div className="vxa-cine-poster" /> : <iframe key={m.url} className="vxa-frame" src={src} title={m.title} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" />}
+      {preview ? <div className="vxa-cine-poster" /> : <YouTubeFrame key={m.url} src={src} title={m.title} />}
       <div className="vxa-cine-info">
         <span className="vxa-over">{c.title || 'Em cartaz'}</span>
         <div className="vxa-cine-title">{m.title}</div>

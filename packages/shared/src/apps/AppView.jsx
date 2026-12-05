@@ -12,6 +12,7 @@ import { QueueView, TimerView, PollView, PhotoWallView, StreamView, DriveView, L
 import {
   LotteryView, HoroscopeView, QuizView, CinemaView, AgroView, TributeView, ClassesView, FitnessView, RoomView, SurveyView,
   PowerBiView, HtmlView, RadioView, SafetyView, HighlightView, SpotifyView, NowPlayingView,
+  YouTubeFrame,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
 import { compactOf, CompactView, fitText } from './Compact.jsx';
@@ -37,7 +38,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
   if (app.kind === 'youtube') {
     const src = c.source === 'playlist' || c.source === 'live' ? youtubeSourceUrl({ ...c, muted: c.muted !== false }) : youtubeEmbedUrl(c.url, { muted: c.muted !== false });
     return src
-      ? <iframe className="vxa-frame" src={src} title="YouTube" allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" />
+      ? <YouTubeFrame src={src} />
       : <Missing text="Link do YouTube inválido" />;
   }
   if (app.kind === 'stream') return <StreamView c={c} preview={preview} />;

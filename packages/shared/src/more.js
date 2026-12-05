@@ -469,7 +469,7 @@ export function youtubeChannelId(input = '') {
 
 /** Endereço do player do YouTube para playlist ou transmissão ao vivo do canal. */
 export function youtubeSourceUrl({ source = 'video', url = '', channel = '', muted = true, shuffle = false } = {}) {
-  const base = { autoplay: '1', mute: muted ? '1' : '0', controls: '0', modestbranding: '1', rel: '0', playsinline: '1' };
+  const base = { autoplay: '1', mute: muted ? '1' : '0', controls: '0', modestbranding: '1', rel: '0', playsinline: '1', cc_load_policy: '0', iv_load_policy: '3', enablejsapi: '1' };
   if (source === 'playlist') {
     const id = youtubePlaylistId(url);
     if (!id) return null;
