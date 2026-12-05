@@ -48,7 +48,7 @@ export function compactOf(app, { data, weather, feed, comments, now = Date.now()
       const list = filterNews(app.kind === 'rss' ? feed?.items || [] : data?.items || [], c, now);
       if (!list.length) return null;
       return {
-        title: app.kind === 'rss' ? c.source || feed?.source || 'Notícias' : 'Manchetes', kicker: 'Notícias', news: true,
+        title: app.kind === 'rss' ? c.source || feed?.source || '' : '', kicker: app.kind === 'rss' ? 'Notícias' : 'Manchetes', news: true,
         items: list.slice(0, 8).map((x) => ({ big: x.title, small: [x.source, newsAge(x.date, now)].filter(Boolean).join(' · '), img: c.showImages !== false ? x.image : null, wide: true })),
       };
     }
@@ -146,14 +146,97 @@ function usePage(pages, sec = 7) {
 /**
  * @param {{ kind: string, info: ReturnType<typeof compactOf>, shape: 'strip'|'column', W: number, H: number }} p
  */
+/**
+ * Maior letra em que o texto cabe INTEIRO na caixa (w × h), sem cortar com "…".
+ * Estimativa por caracteres por linha (Sora/Manrope ≈ 0,53 da altura por letra) com folga para a quebra de palavras.
+ */
+export function fitText(text, w, h, max = 72, min = 26, line = 1.16) {
+  const len = Math.max(1, String(text || '').length);
+  // A palavra mais comprida também tem de caber numa linha (sem hifenizar "Se-nhora").
+  const longa = Math.max(1, ...String(text || '').split(/\s+/).map((p) => p.length));
+  for (let fs = max; fs >= min; fs -= 2) {
+    if (longa * fs * 0.6 > w) continue;
+    const cpl = Math.max(1, Math.floor(w / (fs * 0.56)));
+    const lines = Math.ceil((len * 1.12) / cpl);
+    if (lines * fs * line <= h) return fs;
+  }
+  return min;
+}
+
+/**
+ * Notícias em zona estreita (coluna ou faixa): barrinha "NOTÍCIAS · fonte" em cima, foto grande
+ * ocupando boa parte da zona e a manchete inteira, com a letra no maior tamanho que cabe.
+ */
+function CompactNews({ info, shape, W, H }) {
+  const strip = shape === 'strip' || W > H * 1.6;
+  const pad = strip ? 22 : 26;
+  const bar = strip ? 46 : 64;
+  const gap = 20;
+  const avail = { w: W - pad * 2, h: H - pad * 2 - bar - 14 };
+  const per = strip ? Math.max(1, Math.floor(avail.w / 1250)) : avail.h > 1750 ? 2 : 1;
+  const pages = Math.ceil(info.items.length / per);
+  const page = usePage(pages, 9);
+  const items = info.items.slice(page * per, page * per + per);
+  const itemW = strip ? (avail.w - gap * (per - 1)) / per : avail.w;
+  const itemH = strip ? avail.h : (avail.h - gap * (per - 1)) / per;
+  return (
+    <div className={`vxn ${strip ? 'vxn-strip' : 'vxn-col'}`} style={{ padding: pad }}>
+      <div className="vxn-bar" style={{ height: bar }}>
+        <i />
+        <span className="vxn-kicker">{info.kicker || 'Notícias'}</span>
+        {info.title && <span className="vxn-src">{info.title}</span>}
+        {pages > 1 && <span className="vxn-dots">{Array.from({ length: Math.min(pages, 6) }, (_, k) => <b key={k} className={k === page % 6 ? 'is-on' : ''} />)}</span>}
+      </div>
+      <div className="vxn-items" key={page} style={{ gap }}>
+        {items.map((it, k) => {
+          const temImg = !!it.img;
+          if (strip) {
+            const imgW = temImg ? Math.min(itemW * 0.45, itemH * 1.6) : 0;
+            const tw = itemW - imgW - (temImg ? 26 : 0) - 8;
+            const fs = fitText(it.big, tw, itemH - 40, 64, 24);
+            return (
+              <div key={k} className="vxn-item" style={{ width: itemW, height: itemH }}>
+                {temImg && <NewsPhoto src={it.img} style={{ width: imgW, height: itemH }} />}
+                <div className="vxn-text" style={{ width: tw }}>
+                  <b className="vxn-title" style={{ fontSize: fs }}>{it.big}</b>
+                  {it.small && <span className="vxn-meta">{it.small}</span>}
+                </div>
+              </div>
+            );
+          }
+          const imgH = temImg ? Math.round(itemH * 0.52) : 0;
+          const th = itemH - imgH - (temImg ? 24 : 0) - 70;
+          const fs = fitText(it.big, itemW - 8, th, 76, 28);
+          return (
+            <div key={k} className="vxn-item" style={{ height: itemH }}>
+              {temImg && <NewsPhoto src={it.img} style={{ width: '100%', height: imgH }} />}
+              <div className="vxn-text">
+                <b className="vxn-title" style={{ fontSize: fs }}>{it.big}</b>
+                {it.small && <span className="vxn-meta">{it.small}</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function NewsPhoto({ src, style }) {
+  const [bad, setBad] = useState(false);
+  if (bad) return null;
+  return <img className="vxn-img" src={src} alt="" style={style} referrerPolicy="no-referrer" onError={() => setBad(true)} />;
+}
+
 export function CompactView({ kind, info, shape, W, H }) {
+  if (info.news) return <CompactNews info={info} shape={shape} W={W} H={H} />;
   const strip = shape === 'strip';
   const wide = info.items.some((x) => x.wide);
   // Quantos cabem: na faixa, pela largura; na coluna, pela altura.
   const balls = info.items.some((x) => x.balls);
   const per = strip
     ? Math.max(1, Math.floor((W - 560) / (wide ? 1600 : 520)))
-    : balls ? 1 : info.news ? Math.max(1, Math.min(3, Math.floor((H - 300) / 620))) : Math.max(1, Math.floor((H - 380) / (wide ? 420 : 230)));
+    : balls ? 1 : Math.max(1, Math.floor((H - 380) / (wide ? 420 : 230)));
   const pages = Math.ceil(info.items.length / per);
   const page = usePage(pages);
   const items = info.items.slice(page * per, page * per + per);
