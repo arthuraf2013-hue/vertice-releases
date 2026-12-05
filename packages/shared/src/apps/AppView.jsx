@@ -14,7 +14,7 @@ import {
   PowerBiView, HtmlView, RadioView, SafetyView, HighlightView, SpotifyView, NowPlayingView,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
-import { compactOf, CompactView } from './Compact.jsx';
+import { compactOf, CompactView, fitText } from './Compact.jsx';
 import { artMask } from './Illustrations.jsx';
 import { normalizeStyle, styleColors, APP_FONTS } from '../appstyle.js';
 export { Illustration, ART_NAMES } from './Illustrations.jsx';
@@ -71,7 +71,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
   return (
     <Stage bg={t.bg} compact={!!compact}>
       {({ portrait, shape, W, H }) => (shape === 'strip' || shape === 'column') && compact ? (
-        <div className={`vxa vxa-k-${app.kind} is-${shape} ${cls}`} style={vars}>
+        <div className={`vxa vxa-k-${app.kind} is-${shape} ${compact.news ? 'is-cnews' : ''} ${cls}`} style={vars}>
           {layers}
           <CompactView kind={st.decoArt || app.kind} info={compact} shape={shape} W={W} H={H} />
         </div>
@@ -393,7 +393,7 @@ function News({ c, feed, status, portrait, now }) {
         {imgs && it.image && <NewsImg src={it.image} className="vxa-nw-car-img" />}
         <div className="vxa-nw-car-text">
           <span className="vxa-nw-chip">{meta(it) || source}</span>
-          <div className="vxa-nw-car-title">{it.title}</div>
+          <div className="vxa-nw-car-title" style={{ fontSize: fitText(it.title, portrait ? 920 : 1450, portrait ? 760 : 420, portrait ? 96 : 104, 48, 1.08) }}>{it.title}</div>
           {c.showSummary !== false && it.summary && <p className="vxa-nw-sum">{it.summary}</p>}
           <div className="vxa-nw-dots">{items.map((_, k) => <i key={k} className={k === i ? 'is-on' : ''} />)}</div>
         </div>
@@ -439,7 +439,7 @@ function News({ c, feed, status, portrait, now }) {
       </div>
       <div className="vxa-nw-lead-text">
         <div className="vxa-over">{source}</div>
-        <div className="vxa-nw-lead-title">{lead.title}</div>
+        <div className="vxa-nw-lead-title" style={{ fontSize: fitText(lead.title, portrait ? 950 : 740, portrait ? 300 : 270, 68, 38, 1.12) }}>{lead.title}</div>
         {c.showSummary !== false && lead.summary && <p className="vxa-nw-sum">{lead.summary}</p>}
         <ul className="vxa-nw-more">
           {rest.slice(0, portrait ? 3 : 3).map((it, k) => (
