@@ -2133,3 +2133,16 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
   .vx-modal-backdrop { padding: 0; place-items: stretch; }
   .vx-modal { width: 100% !important; max-width: 100% !important; max-height: 100dvh; height: 100dvh; border-radius: 0; border: 0; }
 }
+
+/* Biblioteca da playlist: mídias e apps juntos, com filtro */
+.vx-lib { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.vx-lib-filter { align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.vx-lib-filter .vx-seg-item { white-space: nowrap; }
+.vx-lib-filter small { font-weight: 600; }
+.vx-pl-pick.is-added { border-color: color-mix(in srgb, var(--status-online) 55%, var(--line-soft)); }
+.vx-pl-pick-in { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--status-online); color: #fff; display: grid; place-items: center; }
+.vx-pl-pick-in .vx-ico { width: 13px; height: 13px; stroke-width: 2.6; }
+.vx-lib .vx-search, .vx-lib-filter { flex: none; }
+.vx-lib .vx-pl-picker-grid { flex: none; }
+.vx-modal-body > .vx-lib .vx-pl-picker-grid, .vx-lib-wide .vx-pl-picker-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); max-height: 58vh; }
+.vx-pl-pick .vx-thumb-tag { max-width: calc(100% - 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -6,6 +6,7 @@ import { api } from '../data/api.js';
 import { rebuildManifests, screensUsingPlaylist } from '../data/manifests.js';
 import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Modal, Input, Chip } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
+import { LibraryPicker } from '../ui/LibraryPicker.jsx';
 
 export function Playlists() {
   const { base, companyId, can } = useSession();
@@ -92,7 +93,6 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
   const [name, setName] = useState(playlist.name || '');
   const [items, setItems] = useState(() => (playlist.items || []).map((it) => ({ ...it, _k: Math.random() })));
   const [picker, setPicker] = useState(!(playlist.items || []).length);
-  const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
 
   const expanded = useMemo(() => expandPlaylist({ id: 'x', items }, mediaById), [items, mediaById]);
@@ -124,7 +124,7 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
 
   return (
     <Modal open onClose={onClose} width={980} icon="playlist" title={playlist.id ? 'Editar playlist' : 'Nova playlist'}
-      subtitle={`${items.length} ${items.length === 1 ? 'mídia' : 'mídias'} · ${formatDuration(totalDuration(expanded))} por volta`}
+      subtitle={`${items.length} ${items.length === 1 ? 'item' : 'itens'} · ${formatDuration(totalDuration(expanded))} por volta`}
       footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" data-guide="playlist-save" onClick={save} loading={busy} disabled={!items.length}>Salvar playlist</Button></>}>
       <div className="vx-form">
         <Input label="Nome" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Café da manhã" />
@@ -133,7 +133,7 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
           <div>
             <div className="vx-section-head">
               <span className="vx-label">Sequência</span>
-              <Button size="sm" icon={picker ? 'x' : 'plus'} data-guide={picker ? undefined : 'playlist-add'} onClick={() => setPicker(!picker)}>{picker ? 'Fechar biblioteca' : 'Adicionar mídias'}</Button>
+              <Button size="sm" icon={picker ? 'x' : 'plus'} data-guide={picker ? undefined : 'playlist-add'} onClick={() => setPicker(!picker)}>{picker ? 'Fechar biblioteca' : 'Adicionar mídias e apps'}</Button>
             </div>
             {items.length ? (
               <ol className="vx-pl-items">
@@ -166,22 +166,12 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
                 })}
               </ol>
             ) : (
-              <EmptyState icon="playlist" title="Sequência vazia">Clique nas mídias da biblioteca para adicionar.</EmptyState>
+              <EmptyState icon="playlist" title="Sequência vazia">Clique nas mídias e nos aplicativos da biblioteca para adicionar. Eles podem ficar misturados na mesma playlist.</EmptyState>
             )}
           </div>
           {picker && (
             <aside className="vx-pl-picker">
-              <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar na biblioteca" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-              <div className="vx-pl-picker-grid" data-guide="playlist-pick">
-                {media.filter((m) => m.name.toLowerCase().includes(q.toLowerCase())).map((m) => (
-                  <button key={m.id} type="button" className="vx-pl-pick" onClick={() => add(m)} title={`Adicionar ${m.name}`}>
-                    <MediaThumb media={m} />
-                    <span>{m.name}</span>
-                    <span className="vx-pl-pick-add"><Icon name="plus" /></span>
-                  </button>
-                ))}
-                {!media.length && <p className="vx-help">Envie mídias na página Mídias.</p>}
-              </div>
+              <LibraryPicker media={media} onPick={add} added={items.map((x) => x.mediaId)} />
             </aside>
           )}
         </div>
