@@ -1,0 +1,44 @@
+{
+  "version": "0.3.48",
+  "nativeHash": "ed044c232329a52989906ea58023cc0c748d5d13f78ea4af9b3827e44e66f860",
+  "publishedAt": "2026-12-05T11:46:32.765Z",
+  "notes": "Noticias sempre atualizadas (g1 PE corrigido, mais novas primeiro, nada com mais de 7 dias); tela inicial opcional fora da tela de permissoes",
+  "windows": {
+    "version": "0.3.48",
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.48/Vertice-Player-Setup-0.3.48.exe",
+    "sha512": "jmZH+481xn6uSNj2dKxraBQGJhG1J7c/uMo7mCK/BTZsBWgoALlL0PBfJ8k4OYMGWPLpyft65dglm1wB3vHqhw==",
+    "size": 122316276
+  },
+  "android": {
+    "version": "0.3.48",
+    "versionCode": 348,
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.48/Vertice-Player-0.3.48.apk",
+    "sha256": "400f6617e6840ea3f42de384579315fe453a7dacf7a821e505a341fef459ec7b",
+    "size": 5755801,
+    "mirrors": [
+      "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/Vertice-Player-0.3.48.apk",
+      "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/Vertice-Player-0.3.48.apk"
+    ]
+  },
+  "web": {
+    "version": "0.3.48",
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.48/vertice-player-web-0.3.48.zip",
+    "sha256": "6989f74cc89bc656d0353ae3b3fe083554185aff3539c98da35f11026f4a7fda",
+    "size": 1162362,
+    "mirrors": [
+      "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/vertice-player-web-0.3.48.zip",
+      "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/vertice-player-web-0.3.48.zip"
+    ],
+    "minNativeCode": 300
+  },
+  "painel": {
+    "version": "0.3.48",
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.48/Vertice-Painel-Setup-0.3.48.exe",
+    "sha512": "nbONZD+sIibOg7wdivNMP9yPuBUi99Ge1VThwpoMDQ4evJErg+zrfj1/7hU4meBjeLGWHyuXDq6pcOoFqRhHWg==",
+    "size": 122627383
+  },
+  "mirrors": [
+    "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/player-update.json",
+    "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/player-update.json"
+  ]
+}

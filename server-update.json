@@ -1,0 +1,13 @@
+{
+  "version": "0.3.48",
+  "file": "vertice-servidor-0.3.48.tgz",
+  "size": 267125,
+  "sha256": "2e860640375f65b6c2a689d3fbad1e16571a3c12ec2b96bfaa184006b8b43506",
+  "date": "2026-12-05T11:41:29.001Z",
+  "notes": "release: Noticias sempre atualizadas (g1 PE corrigido, mais novas primeiro, nada com mais de 7 dias); tela inicial opcional fora da tela de permissoes",
+  "urls": [
+    "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.48/vertice-servidor-0.3.48.tgz",
+    "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/vertice-servidor-0.3.48.tgz",
+    "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/vertice-servidor-0.3.48.tgz"
+  ]
+}
