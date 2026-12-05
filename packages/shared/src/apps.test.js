@@ -32,7 +32,7 @@ describe('aplicativos', () => {
     expect(f.source).toBe('Portal & Cia');
     expect(f.items.map((i) => i.title)).toEqual(['Prefeitura anuncia obras', 'Chuva em Recife – alerta']);
     const atom = '<feed><title>Blog</title><entry><title>Post 1</title><updated>2026-11-07</updated></entry></feed>';
-    expect(parseFeed(atom).items[0]).toMatchObject({ title: 'Post 1', date: '2026-11-07' });
+    expect(parseFeed(atom).items[0]).toMatchObject({ title: 'Post 1', date: '2026-11-07T00:00:00.000Z' });
   });
 
   it('resume a previsão do Open-Meteo', () => {
@@ -306,5 +306,25 @@ describe('notícias com foto e filtros', () => {
     expect(filterNews(f.items, { exclude: 'chuva', hideTopics: [] }).length).toBe(2);
     expect(filterNews(f.items, {}).map((i) => i.title)).not.toContain('PM é preso depois de atirar');
     expect(newsAge(new Date(Date.now() - 5 * 60000).toISOString(), Date.now())).toMatch(/5 min/);
+  });
+});
+
+describe('notícias atualizadas', () => {
+  it('troca feed parado do g1 pelo novo e lê data em português', async () => {
+    const { fixFeedUrl, feedDate, parseFeed, filterNews, staleFeed, newsAge } = await import('./apps.js');
+    expect(fixFeedUrl('https://g1.globo.com/rss/g1/pernambuco/')).toBe('https://g1.globo.com/rss/g1/pe/');
+    expect(fixFeedUrl('https://g1.globo.com/rss/g1/sao-paulo')).toBe('https://g1.globo.com/rss/g1/sp/');
+    expect(fixFeedUrl('https://g1.globo.com/rss/g1/economia/')).toBe('https://g1.globo.com/rss/g1/economia/');
+    expect(feedDate('Sáb, 05 Dez 2026 08:20:54 -0300')).toBe('2026-12-05T11:20:54.000Z');
+    const x = '<rss><channel><title>t</title>'
+      + '<item><title>Velha</title><pubDate>Mon, 23 Jul 2018 13:49:36 -0000</pubDate></item>'
+      + '<item><title>Nova</title><pubDate>Sat, 05 Dec 2026 11:00:00 -0000</pubDate></item></channel></rss>';
+    const f = parseFeed(x, 10);
+    expect(f.items[0].title).toBe('Nova');
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    expect(filterNews(f.items, {}, now).map((i) => i.title)).toEqual(['Nova']);
+    expect(staleFeed(f.items, now)).toBeNull();
+    expect(staleFeed([f.items[1]], now)).toMatch(/^2018/);
+    expect(newsAge('2018-07-23T13:49:36Z', now)).toBe('em 23/07/2018');
   });
 });

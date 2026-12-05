@@ -557,15 +557,18 @@ export function parseFeed(xml = '', max = 10) {
     const html = raw(b, 'content:encoded') || raw(b, 'description') || raw(b, 'summary') || raw(b, 'content');
     items.push({
       title,
-      date: tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || tag(b, 'dc:date') || null,
+      date: feedDate(tag(b, 'pubDate') || tag(b, 'updated') || tag(b, 'published') || tag(b, 'dc:date')),
       summary: feedSummary(html),
       image: feedImage(b, html),
       link: feedLink(b),
       categories: (b.match(/<category[^>]*>([\s\S]*?)<\/category>/gi) || []).map((x) => decode(x.replace(/<\/?category[^>]*>/gi, ''))).filter(Boolean).slice(0, 6),
     });
-    if (items.length >= max) break;
+    if (items.length >= 200) break;
   }
-  return { source: tag(head, 'title'), items };
+  // Mais novas primeiro (há feed em ordem antiga → nova, e feed com item fixo velho no topo).
+  const ordem = items.map((it, i) => ({ it, i, t: Date.parse(it.date || '') }))
+    .sort((a, b) => (Number.isFinite(b.t) ? b.t : -Infinity) - (Number.isFinite(a.t) ? a.t : -Infinity) || a.i - b.i);
+  return { source: tag(head, 'title'), items: ordem.slice(0, max).map((x) => x.it) };
 }
 
 /** Foto da notícia: media:content/thumbnail, enclosure de imagem ou a primeira <img> do texto. */
@@ -617,12 +620,61 @@ const newsWords = (text) => String(text || '').split(/[,;\n]/).map((w) => w.trim
  * Notícias que vão para a tela: tira assuntos escondidos e palavras proibidas, deixa só as que têm
  * as palavras pedidas (se houver), as recentes (maxAgeH) e as com foto (withImage).
  */
+const MESES_PT = { jan: 'Jan', fev: 'Feb', mar: 'Mar', abr: 'Apr', mai: 'May', jun: 'Jun', jul: 'Jul', ago: 'Aug', set: 'Sep', out: 'Oct', nov: 'Nov', dez: 'Dec' };
+
+/** Data do feed em ISO. Aceita RFC 822, ISO e o formato em português do UOL ("Sáb, 05 Dez 2026 08:20:54 -0300"). */
+export function feedDate(s) {
+  const t = String(s || '').trim();
+  if (!t) return null;
+  let d = Date.parse(t);
+  if (!Number.isFinite(d)) {
+    const en = t.replace(/^[^,\d]*,\s*/, '').replace(/\b([A-Za-zçÇ]{3})[a-zç]*\b/g, (m, a) => MESES_PT[a.toLowerCase()] || m);
+    d = Date.parse(en);
+  }
+  return Number.isFinite(d) ? new Date(d).toISOString() : null;
+}
+
+/**
+ * Endereços de feed que pararam de atualizar e o substituto: o g1 trocou os feeds dos estados
+ * (".../rss/g1/pernambuco/" ficou parado em 2018) pela sigla (".../rss/g1/pe/").
+ */
+const G1_UF = {
+  acre: 'ac', alagoas: 'al', amapa: 'ap', amazonas: 'am', bahia: 'ba', ceara: 'ce', 'distrito-federal': 'df', 'espirito-santo': 'es',
+  goias: 'go', maranhao: 'ma', 'mato-grosso': 'mt', 'mato-grosso-do-sul': 'ms', 'minas-gerais': 'mg', para: 'pa', paraiba: 'pb',
+  parana: 'pr', pernambuco: 'pe', piaui: 'pi', 'rio-de-janeiro': 'rj', 'rio-grande-do-norte': 'rn', 'rio-grande-do-sul': 'rs',
+  rondonia: 'ro', roraima: 'rr', 'santa-catarina': 'sc', 'sao-paulo': 'sp', sergipe: 'se', tocantins: 'to',
+};
+const FEED_FIXES = {
+  'g1.globo.com/rss/g1/ciencia-e-saude': 'https://g1.globo.com/rss/g1/saude/',
+  'g1.globo.com/dynamo/pernambuco/rss2.xml': 'https://g1.globo.com/rss/g1/pe/',
+  'ge.globo.com/rss/ge/futebol': 'https://ge.globo.com/rss/ge/futebol/brasileirao-serie-a/',
+};
+export function fixFeedUrl(url = '') {
+  const u = String(url || '').trim();
+  const chave = u.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').toLowerCase();
+  if (FEED_FIXES[chave]) return FEED_FIXES[chave];
+  const m = /^g1\.globo\.com\/rss\/g1\/([a-z-]+)$/.exec(chave);
+  if (m && G1_UF[m[1]]) return `https://g1.globo.com/rss/g1/${G1_UF[m[1]]}/`;
+  return u;
+}
+
+/** Notícia velha não é notícia: sem limite escolhido, nada com mais de 7 dias. */
+export const NEWS_MAX_AGE_DEFAULT_H = 24 * 7;
+
+/** O feed parou? Devolve a data da notícia mais nova quando até ela passou do limite (senão null). */
+export function staleFeed(items = [], now = Date.now()) {
+  const ts = items.map((it) => Date.parse(it.date || '')).filter(Number.isFinite);
+  if (!ts.length) return null;
+  const novo = Math.max(...ts);
+  return now - novo > NEWS_MAX_AGE_DEFAULT_H * 3600_000 ? new Date(novo).toISOString() : null;
+}
+
 export function filterNews(items = [], c = {}, now = Date.now()) {
   // Apps antigos (sem a opção salva) também escondem crime e tragédias, como os novos.
   const hide = (Array.isArray(c.hideTopics) ? c.hideTopics : ['crime', 'tragedias']).flatMap((k) => NEWS_TOPICS[k]?.words || []);
   const exclude = [...hide, ...newsWords(c.exclude)];
   const include = newsWords(c.include);
-  const maxAge = Number(c.maxAgeH) || 0;
+  const maxAge = Number(c.maxAgeH) || NEWS_MAX_AGE_DEFAULT_H;
   return items.filter((it) => {
     const t = newsNorm(`${it.title} ${it.summary || ''} ${(it.categories || []).join(' ')}`);
     if (exclude.some((w) => t.includes(w))) return false;
@@ -643,7 +695,10 @@ export function newsAge(date, now = Date.now()) {
   const min = Math.max(0, Math.round((now - d) / 60000));
   if (min < 60) return `há ${Math.max(1, min)} min`;
   if (min < 24 * 60) return `há ${Math.round(min / 60)} h`;
-  return min < 48 * 60 ? 'ontem' : `há ${Math.round(min / 1440)} dias`;
+  if (min < 48 * 60) return 'ontem';
+  if (min < 7 * 1440) return `há ${Math.round(min / 1440)} dias`;
+  const x = new Date(d);
+  return `em ${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
 }
 
 /* ---------------- Clima (Open-Meteo, sem chave) ---------------- */

@@ -7,6 +7,7 @@ import {
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
   liveQuestions, publicQuestions, quizLink, sampleLiveQuiz, liveImages,
   musicTracks, musicVoteLink, nextDuel,
+  fixFeedUrl,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -56,7 +57,7 @@ const GROUP_LOOK = {
 const look = (g) => GROUP_LOOK[g] || { icon: 'apps', tone: '#e3a33b' };
 const FEEDS = [
   ['g1 Brasil', 'https://g1.globo.com/rss/g1/'],
-  ['g1 Pernambuco', 'https://g1.globo.com/rss/g1/pernambuco/'],
+  ['g1 Pernambuco', 'https://g1.globo.com/rss/g1/pe/'],
   ['g1 Economia', 'https://g1.globo.com/rss/g1/economia/'],
 ];
 
@@ -523,6 +524,10 @@ function AppEditor({ value, onChange, onClose, onSave }) {
           {value.kind === 'rss' && (
             <>
               <Input label="Endereço do feed (RSS)" value={c.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://g1.globo.com/rss/g1/" />
+              {c.url && fixFeedUrl(c.url) !== c.url.trim() && (
+                <p className="vx-help">Esse endereço parou de atualizar; a TV já usa o novo: {fixFeedUrl(c.url)}{' '}
+                  <button type="button" className="vx-link" onClick={() => set({ url: fixFeedUrl(c.url) })}>Trocar aqui</button></p>
+              )}
               <div className="vx-chips">{FEEDS.map(([n, u]) => <button key={u} type="button" className="vx-chip-btn" onClick={() => set({ url: u, source: c.source || n })}>{n}</button>)}</div>
               <div className="vx-form-row">
                 <Input label="Nome da fonte na tela" value={c.source} maxLength={40} onChange={(e) => set({ source: e.target.value })} placeholder="Ex.: g1 Pernambuco" />

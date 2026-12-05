@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  appTheme, weatherLabel, formatMoney, youtubeEmbedUrl, safeHttpUrl, TICKER_SPEEDS, APP_KINDS, parsePrice, filterNews, newsAge, NEWS_LAYOUTS,
+  appTheme, weatherLabel, formatMoney, youtubeEmbedUrl, safeHttpUrl, TICKER_SPEEDS, APP_KINDS, parsePrice, filterNews, newsAge, staleFeed, NEWS_LAYOUTS,
 } from '../apps.js';
 import { qrMatrix, qrPath, qrContent } from '../qr.js';
 import { studioFields, studioLines, studioColors } from '../studio.js';
@@ -379,7 +379,7 @@ function News({ c, feed, status, portrait, now }) {
     return (
       <div className="vxa-news">
         <div className="vxa-over">{source}</div>
-        <div className="vxa-muted vxa-news-lead">{status === 'error' ? 'Não consegui ler as notícias agora.' : feed?.items?.length ? 'Nenhuma notícia passou pelos filtros.' : 'Carregando as manchetes…'}</div>
+        <div className="vxa-muted vxa-news-lead">{status === 'error' ? 'Não consegui ler as notícias agora.' : staleFeed(feed?.items, now || Date.now()) ? `Este feed parou de atualizar (última notícia ${newsAge(staleFeed(feed.items), now || Date.now())}). Troque o endereço no painel.` : feed?.items?.length ? 'Nenhuma notícia passou pelos filtros.' : 'Carregando as manchetes…'}</div>
       </div>
     );
   }

@@ -324,7 +324,7 @@ export const standingsSource = {
 export const NEWS_FEEDS = [
   { label: 'Agência Brasil', url: 'https://agenciabrasil.ebc.com.br/feed/ultimasnoticias/feed.xml' },
   { label: 'g1 Brasil', url: 'https://g1.globo.com/rss/g1/' },
-  { label: 'g1 Pernambuco', url: 'https://g1.globo.com/rss/g1/pernambuco/' },
+  { label: 'g1 Pernambuco', url: 'https://g1.globo.com/rss/g1/pe/' },
   { label: 'g1 Economia', url: 'https://g1.globo.com/rss/g1/economia/' },
 ];
 
@@ -337,13 +337,13 @@ export const NEWS_PUBLISHERS = {
   g1: { label: 'g1', color: '#C4170C', feeds: {
     'Últimas': 'https://g1.globo.com/rss/g1/', Política: 'https://g1.globo.com/rss/g1/politica/', Economia: 'https://g1.globo.com/rss/g1/economia/',
     Educação: 'https://g1.globo.com/rss/g1/educacao/', Tecnologia: 'https://g1.globo.com/rss/g1/tecnologia/', Mundo: 'https://g1.globo.com/rss/g1/mundo/',
-    Saúde: 'https://g1.globo.com/rss/g1/ciencia-e-saude/', Pernambuco: 'https://g1.globo.com/rss/g1/pernambuco/',
+    Saúde: 'https://g1.globo.com/rss/g1/saude/', Pernambuco: 'https://g1.globo.com/rss/g1/pe/',
   } },
   uol: { label: 'UOL', color: '#1A1A1A', feeds: {
     Notícias: 'https://rss.uol.com.br/feed/noticias.xml', Economia: 'https://rss.uol.com.br/feed/economia.xml',
     Tecnologia: 'https://rss.uol.com.br/feed/tecnologia.xml', Esporte: 'https://rss.uol.com.br/feed/esporte.xml',
   } },
-  ge: { label: 'ge', color: '#06AA48', feeds: { 'Últimas': 'https://ge.globo.com/rss/ge/', Futebol: 'https://ge.globo.com/rss/ge/futebol/', Pernambuco: 'https://ge.globo.com/rss/ge/pe/' } },
+  ge: { label: 'ge', color: '#06AA48', feeds: { 'Últimas': 'https://ge.globo.com/rss/ge/', Futebol: 'https://ge.globo.com/rss/ge/futebol/brasileirao-serie-a/', Pernambuco: 'https://ge.globo.com/rss/ge/pe/' } },
   agenciabrasil: { label: 'Agência Brasil', color: '#00508C', feeds: {
     'Últimas': 'https://agenciabrasil.ebc.com.br/feed/ultimasnoticias/feed.xml', Geral: 'https://agenciabrasil.ebc.com.br/rss/geral/feed.xml',
     Economia: 'https://agenciabrasil.ebc.com.br/rss/economia/feed.xml', Política: 'https://agenciabrasil.ebc.com.br/rss/politica/feed.xml',

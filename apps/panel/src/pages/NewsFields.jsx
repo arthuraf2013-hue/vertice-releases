@@ -37,7 +37,7 @@ export function NewsFields({ c, set, rotating = false }) {
       </div>
       <div className="vx-form-row">
         <Select label="Idade máxima da notícia" value={String(c.maxAgeH || 0)} onChange={(e) => set({ maxAgeH: Number(e.target.value) })}
-          options={[[0, 'Qualquer'], [3, 'Últimas 3 horas'], [6, 'Últimas 6 horas'], [12, 'Últimas 12 horas'], [24, 'Último dia'], [48, 'Últimos 2 dias']].map(([v, l]) => ({ value: String(v), label: l }))} />
+          options={[[0, 'Até 7 dias'], [3, 'Últimas 3 horas'], [6, 'Últimas 6 horas'], [12, 'Últimas 12 horas'], [24, 'Último dia'], [48, 'Últimos 2 dias']].map(([v, l]) => ({ value: String(v), label: l }))} />
         <Toggle label="Só notícias com foto" checked={!!c.withImage} onChange={(v) => set({ withImage: v })} />
       </div>
     </>
