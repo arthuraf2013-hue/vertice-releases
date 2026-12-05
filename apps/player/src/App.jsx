@@ -19,6 +19,8 @@ import { startWatchdog } from './services/watchdog.js';
 import { startHealth } from './services/health.js';
 import { startTasks } from './services/tasks.js';
 import { OverlayLayer } from './ui/Overlay.jsx';
+import { usePermissions, PermissionsScreen } from './ui/Permissions.jsx';
+import { permissionList } from './services/permissions.js';
 import { demoState, demoReady } from './demo.js';
 
 export function App() {
@@ -27,6 +29,15 @@ export function App() {
 }
 
 function Demo({ kind }) {
+  if (kind === 'perm') {
+    // Demonstração da tela de permissões (duas liberadas, três faltando).
+    const fake = { kind: 'android', isDefault: true, canAutoOpen: false, canInstall: true, exactAlarms: false, noBatteryLimit: false };
+    return <div className="tv-root"><div className="tv-stage"><PermissionsScreen list={permissionList(fake, [])} refresh={() => {}} skip={() => {}} /></div></div>;
+  }
+  return <DemoState kind={kind} />;
+}
+
+function DemoState({ kind }) {
   const [state, setState] = useState(() => demoState(kind));
   useEffect(() => {
     if (!state.addLater) return;
@@ -79,6 +90,8 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   const { phase, manifest, network } = state;
   const cache = device?.cache || state.cache;
   const [empty, setEmpty] = useState(false);
+  // Android: enquanto faltar permissão (tela inicial, sobrepor, instalar…), a tela de permissões fica no lugar da programação.
+  const perm = usePermissions(!!device);
   const config = useMemo(() => ({ ...ORDER_BOARD_DEFAULTS, ...(manifest?.orderBoard || {}) }), [manifest]);
   const { board, queue, shift, latestId } = useReadyAnnouncer(state.orders || [], config, manifest?.screen?.unitId);
   const display = useMemo(() => screenDisplay(manifest?.screen || {}), [manifest]);
@@ -95,7 +108,7 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   const onNowPlaying = (it) => { setNowItem(it); device?.setNowPlaying(it); health?.setItem(it); };
   // Fora do player de propósito (tarefa agendada): o vigia da imagem não confere.
   const away = !!handoffNow(manifest?.tasks || [], manifest?.hours || null, new Date(now));
-  activeRef.current = !!(device && phase === 'paired' && manifest && open && !away && !alert && !state.licenseBlocked && config.mode !== 'full' && !empty && !manifest.screen?.pin);
+  activeRef.current = !!(device && !perm.pending && phase === 'paired' && manifest && open && !away && !alert && !state.licenseBlocked && config.mode !== 'full' && !empty && !manifest.screen?.pin);
   useEffect(() => { if (manifest) tasks?.refresh(); }, [manifest, tasks]);
   // Manter o player na frente (configurado por tela no painel).
   const stayKey = `${!!manifest?.stayFront?.on}:${manifest?.stayFront?.sec || 30}`;
@@ -151,6 +164,8 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
       <div className="tv">{content}</div>
     );
   }
+
+  if (perm.pending) body = <PermissionsScreen list={perm.list} refresh={perm.refresh} skip={perm.skip} />;
 
   return (
     <div className="tv-root" style={geo.root}>

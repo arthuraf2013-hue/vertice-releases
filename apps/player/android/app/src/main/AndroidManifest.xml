@@ -120,6 +120,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Tarefas agendadas do launcher: alarmes na hora certa (sem ela, o Android pode atrasar alguns minutos). -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Sem economia de bateria para o player: o Android não atrasa o "voltar para a frente" nem fecha o app. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Android 11+: ver os apps e as telas iniciais instaladas para as tarefas agendadas. -->
     <queries>
