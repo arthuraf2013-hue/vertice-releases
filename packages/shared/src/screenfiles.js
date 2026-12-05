@@ -5,6 +5,7 @@
  * O player manda em screens/{id}.files: { ready: [mediaId], pending: [mediaId], status, at }.
  */
 import { resolveNow, itemIsValid } from './manifest.js';
+import { ZONE_LABEL } from './signage.js';
 
 export const FILE_STATUS = {
   ready: { label: 'Baixada', tone: 'online' },
@@ -60,7 +61,9 @@ export function screenPlaylists(manifest, playlists = [], { files = null, date =
     if (!items?.length) return;
     const pid = pidOf(items[0].key);
     if (!pid) return;
-    const g = groups.get(pid) || { playlistId: pid, name: byId.get(pid)?.name || 'Playlist', current: false, uses: [], items: new Map() };
+    // Zona com um app só ("zona-side"): o nome é o do app.
+    const nome = byId.get(pid)?.name || (pid.startsWith('zona-') ? items[0]?.name || 'Aplicativo' : 'Playlist');
+    const g = groups.get(pid) || { playlistId: pid, name: nome, current: false, uses: [], items: new Map() };
     g.uses.push(use);
     if (current) g.current = true;
     for (const it of items) if (pidOf(it.key) === pid) g.items.set(it.key, it);
@@ -70,6 +73,8 @@ export function screenPlaylists(manifest, playlists = [], { files = null, date =
     touch(s.items, { kind: 'slot', slotId: s.id, scheduleName: s.scheduleName, days: s.days, start: s.start, end: s.end }, now.slotId === s.id);
   }
   touch(manifest.fallback, { kind: 'fallback' }, now.source === 'fallback');
+  // Zonas do layout (coluna, faixa…): os apps e playlists de cada zona aparecem junto, sempre no ar.
+  for (const [z, items] of Object.entries(manifest.layout?.zones || {})) touch(items, { kind: 'zone', zone: z }, true);
 
   return [...groups.values()].map((g) => {
     const pl = byId.get(g.playlistId);
@@ -102,6 +107,7 @@ export function moveItem(items = [], from, to) {
 /** "Seg a Sex, 08:00–12:00" de uma faixa da grade. */
 export function slotUseLabel(use, weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']) {
   if (use.kind === 'fallback') return 'Playlist padrão (fora das faixas)';
+  if (use.kind === 'zone') return `Zona: ${ZONE_LABEL[use.zone] || use.zone}`;
   const days = [...(use.days || [])].map(Number).sort((a, b) => a - b);
   let d;
   if (days.length === 7) d = 'Todos os dias';

@@ -477,7 +477,8 @@ export function youtubeId(input = '') {
 export function youtubeEmbedUrl(input, { muted = true } = {}) {
   const id = youtubeId(input);
   if (!id) return null;
-  const q = new URLSearchParams({ autoplay: '1', mute: muted ? '1' : '0', controls: '0', loop: '1', playlist: id, modestbranding: '1', rel: '0', playsinline: '1' });
+  // Sem legendas (cc_load_policy=0 e o player as desliga também pela API, ver YouTubeFrame) e sem anotações.
+  const q = new URLSearchParams({ autoplay: '1', mute: muted ? '1' : '0', controls: '0', loop: '1', playlist: id, modestbranding: '1', rel: '0', playsinline: '1', cc_load_policy: '0', iv_load_policy: '3', enablejsapi: '1' });
   return `https://www.youtube-nocookie.com/embed/${id}?${q}`;
 }
 
