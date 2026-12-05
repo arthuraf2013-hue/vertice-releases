@@ -19,6 +19,7 @@ export function Dashboard() {
   const screens = useUnitFilter(allScreens);
   const media = useCol(`${base}/media`);
   const schedules = useCol(`${base}/schedules`);
+  const playlists = useCol(`${base}/playlists`);
   const integrations = useCol(`${base}/integrations`);
   const orders = useCol(`${base}/orders`, { where: [['status', 'in', ['preparing', 'ready']]] });
   const mediaById = useById(media);
@@ -51,6 +52,21 @@ export function Dashboard() {
   }
   if (drafts.length) actions.push({ tone: 'sync', icon: 'calendar', title: `${drafts.length} ${drafts.length > 1 ? 'grades em rascunho' : 'grade em rascunho'}`, text: `"${drafts[0].name}" ainda não está nas telas.`, to: '/programacao' });
   if (usedPct >= 80) actions.push({ tone: 'warn', icon: 'storage', title: `Armazenamento em ${usedPct}%`, text: 'Remova mídias antigas ou amplie o plano.', to: '/midias' });
+  // Validade dos itens das playlists: o que sai do ar nos próximos 7 dias e o que já venceu.
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const hoje = iso(new Date(now));
+  const semana = iso(new Date(now + 7 * 864e5));
+  const itens = (playlists || []).flatMap((p) => (p.items || []).map((it) => ({ ...it, p })));
+  const vencendo = itens.filter((it) => it.validTo && it.validTo >= hoje && it.validTo <= semana);
+  const vencidos = itens.filter((it) => it.validTo && it.validTo < hoje);
+  if (vencendo.length) {
+    const it = vencendo.sort((a, b) => a.validTo.localeCompare(b.validTo))[0];
+    actions.push({ tone: 'warn', icon: 'clock', title: `${vencendo.length} ${vencendo.length > 1 ? 'itens saem do ar' : 'item sai do ar'} nesta semana`, text: `"${mediaById.get(it.mediaId)?.name || 'Mídia'}" em "${it.p.name}" vai até ${it.validTo.split('-').reverse().join('/')}. Renove a data ou prepare a troca.`, to: '/playlists' });
+  }
+  if (vencidos.length) actions.push({ tone: 'sync', icon: 'history', title: `${vencidos.length} ${vencidos.length > 1 ? 'itens vencidos ainda nas playlists' : 'item vencido ainda na playlist'}`, text: 'Já não aparecem nas telas. Tire das playlists para deixar tudo em ordem.', to: '/playlists' });
+  // Playlist vazia numa grade publicada: a tela fica sem nada naquele horário.
+  const vazias = (playlists || []).filter((p) => !(p.items || []).length && published.some((g) => g.fallbackPlaylistId === p.id || (g.slots || []).some((sl) => sl.playlistId === p.id)));
+  if (vazias.length) actions.push({ tone: 'offline', icon: 'playlist', title: `Playlist vazia no ar: "${vazias[0].name}"`, text: 'Uma grade publicada usa esta playlist sem nada dentro. Coloque mídias ou troque na grade.', to: '/playlists' });
 
   const board = boardOrders(orders || [], { now, readyTtlMin: 10 });
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { downloadCsv } from '../ui/download.js';
 import { formatBytes, formatDateTime, formatDuration, gifAnimationSeconds, gifAutoSeconds, folderCounts, inFolder, folderName, suggestedFolders, FOLDER_COLORS, companyProfile, normalizeComposite, detectComposite, COMPOSITE_MAX } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol } from '../data/hooks.js';
@@ -75,6 +76,7 @@ export function Media() {
   const semTela = params.has('sem-tela');
   const [type, setType] = useState('all');
   const [q, setQ] = useState('');
+  const [ordem, setOrdem] = useState(() => localStorage.getItem('vx:media:ordem') || 'novas');
   const [uploads, setUploads] = useState([]); // { id, name, file, progress, phase, lastAt, error }
   const ctrls = useRef(new Map()); // id da linha → AbortController do envio
   const dropped = useRef(new Set()); // linhas canceladas antes de começar (na fila)
@@ -137,7 +139,10 @@ export function Media() {
   const setFolder = (f) => { const n = new URLSearchParams(params); if (f === 'all') n.delete('pasta'); else n.set('pasta', f); setParams(n, { replace: true }); setSelected(new Set()); };
   const counts = folderCounts(media, folders);
   const current = folders.find((f) => f.id === folder);
-  const shown = inFolder(media, q ? 'all' : folder, folders).filter((m) => (type === 'all' || m.type === type) && m.name.toLowerCase().includes(q.toLowerCase()) && (!semTela || !reach.get(m.id)));
+  const ts = (m) => m.createdAt?.seconds ? m.createdAt.seconds * 1000 : Number(m.createdAt) || 0;
+  const shown = inFolder(media, q ? 'all' : folder, folders).filter((m) => (type === 'all' || m.type === type) && m.name.toLowerCase().includes(q.toLowerCase()) && (!semTela || !reach.get(m.id)))
+    .sort((a, b) => (ordem === 'nome' ? a.name.localeCompare(b.name, 'pt-BR', { numeric: true })
+      : ordem === 'antigas' ? ts(a) - ts(b) : ordem === 'tamanho' ? (b.sizeBytes || 0) - (a.sizeBytes || 0) : ts(b) - ts(a)));
   const intoFolder = current ? { folderId: current.id } : {};
 
   /** Move mídias para uma pasta (null = sem pasta). */
@@ -429,6 +434,19 @@ export function Media() {
       <div className="vx-toolbar">
         <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar mídia" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar mídia" /></div>
         <Segmented value={type} onChange={setType} options={[{ value: 'all', label: 'Todas' }, { value: 'image', label: 'Imagens', icon: 'image' }, { value: 'video', label: 'Vídeos', icon: 'video' }]} />
+        <label className="vx-sort"><span>Ordenar</span>
+          <select className="vx-input" value={ordem} onChange={(e) => { setOrdem(e.target.value); try { localStorage.setItem('vx:media:ordem', e.target.value); } catch { /* sem espaço */ } }}>
+            <option value="novas">Mais novas</option><option value="antigas">Mais antigas</option><option value="nome">Nome</option><option value="tamanho">Maiores arquivos</option>
+          </select>
+        </label>
+        <IconButton icon="download" label="Exportar planilha das mídias" variant="ghost" onClick={() => downloadCsv(`midias-${new Date().toISOString().slice(0, 10)}.csv`, shown, [
+          { label: 'Nome', value: 'name' }, { label: 'Tipo', value: (m) => (m.type === 'video' ? 'Vídeo' : 'Imagem') },
+          { label: 'Pasta', value: (m) => folders.find((f) => f.id === m.folderId)?.name || '' },
+          { label: 'Tamanho (MB)', value: (m) => ((m.sizeBytes || 0) / 1048576).toFixed(2).replace('.', ',') },
+          { label: 'Resolução / duração', value: (m) => (m.type === 'video' ? formatDuration(m.durationSec) : `${m.width || '?'}×${m.height || '?'}`) },
+          { label: 'Passa em telas', value: (m) => (reach.get(m.id) ? 'Sim' : 'Não') },
+          { label: 'Enviada em', value: (m) => (ts(m) ? new Date(ts(m)).toLocaleString('pt-BR') : '') },
+        ])} />
         {(orphans > 0 || semTela) && (
           <button type="button" className={`vx-chip-btn ${semTela ? 'is-on' : ''}`} onClick={() => { const n = new URLSearchParams(params); if (semTela) n.delete('sem-tela'); else n.set('sem-tela', ''); setParams(n, { replace: true }); }}>
             <Icon name="alert" />Não passam em nenhuma tela ({orphans})

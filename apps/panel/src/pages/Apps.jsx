@@ -69,6 +69,9 @@ const FEEDS = [
  * Aplicativos. Com `interaction`, mostra só os de interação com o público (mural, fotos, pedidos
  * de música, enquete, quiz, pesquisa, Spotify), dentro da página Interação; sem, mostra os outros.
  */
+// Apps ligados a um mural, votação ou fila ao vivo: a cópia dividiria o mesmo mural; crie um novo.
+const NAO_DUPLICA = new Set(['comments', 'photowall', 'songs', 'poll', 'livequiz', 'queue', 'timer', 'survey']);
+
 export function Apps({ interaction = false, editId = null, onDone = null } = {}) {
   const { base, companyId, can, member, company } = useSession();
   const toast = useToast();
@@ -80,6 +83,8 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
   const RAMO = 'Para o seu ramo';
   const [group, setGroup] = useState(segment ? RAMO : 'Todos');
   const [edit, setEdit] = useState(null);
+  const [mineQ, setMineQ] = useState('');
+  const [soSemUso, setSoSemUso] = useState(false);
   // Só a janela de configurar um app já criado (aberta da biblioteca da playlist ou da tela).
   const aberto = useRef(false);
   useEffect(() => {
@@ -393,10 +398,28 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
     toast('Aplicativo excluído.');
   };
 
+  // Seus aplicativos: busca e filtro "fora das playlists" quando a lista cresce.
+  const mq = norm(mineQ.trim());
+  const mineShown = mine.filter((m) => (!mq || norm(`${m.name} ${APP_KINDS[m.app.kind].label}`).includes(mq)) && (!soSemUso || !usage.get(m.id)));
+  const semUso = mine.filter((m) => !usage.get(m.id)).length;
+  // Duplicar: abre o editor como app novo, com a mesma configuração (apps com mural/votação ao vivo não).
+  const duplicate = (m) => {
+    setEdit({ kind: m.app.kind, name: `${m.name} (cópia)`.slice(0, 80), seconds: m.defaultDurationSec || '', config: { ...normalizeApp(m.app).config } });
+  };
   const mineList = mine.length > 0 && (
         <Card title={interaction ? 'Suas interações' : 'Seus aplicativos'} icon={interaction ? 'message' : 'apps'}>
+          {mine.length > 5 && (
+            <div className="vx-list-tools">
+              <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar nos seus aplicativos" value={mineQ} onChange={(e) => setMineQ(e.target.value)} aria-label="Buscar nos seus aplicativos" /></div>
+              <div className="vx-filter-chips">
+                <button type="button" className={!soSemUso ? 'is-on' : ''} onClick={() => setSoSemUso(false)}>Todos <small>{mine.length}</small></button>
+                <button type="button" className={soSemUso ? 'is-on' : ''} onClick={() => setSoSemUso(true)} disabled={!semUso}>Fora das playlists <small>{semUso}</small></button>
+              </div>
+            </div>
+          )}
           <div className="vx-apps-mine">
-            {mine.map((m) => {
+            {!mineShown.length && <p className="vx-faint">Nenhum aplicativo encontrado.</p>}
+            {mineShown.map((m) => {
               const def = APP_KINDS[m.app.kind];
               const used = usage.get(m.id);
               return (
@@ -410,6 +433,7 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
                   {can('editor') && (
                     <div className="vx-row-actions">
                       <Button size="sm" icon="edit" onClick={() => open(m.app.kind, m)}>Configurar</Button>
+                      {!NAO_DUPLICA.has(m.app.kind) && !(m.app.kind === 'spotify' && m.app.config?.vote) && <IconButton icon="copy" label={`Duplicar ${m.name}`} variant="ghost" onClick={() => duplicate(m)} />}
                       <IconButton icon="trash" label={`Excluir ${m.name}`} variant="danger" onClick={() => remove(m)} />
                     </div>
                   )}

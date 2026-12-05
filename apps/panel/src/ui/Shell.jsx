@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation, Link } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-dom';
 import { SetupGuideProvider } from './SetupGuide.jsx';
 import { TourProvider } from './Tour.jsx';
 import { ROLE_LABEL, companyProfile, navEssentials, businessProfile } from '@vertice/shared';
@@ -7,7 +7,7 @@ import { useSession } from '../session.jsx';
 import { api, isDemo, desktopConfigFile } from '../data/api.js';
 import { Icon } from './Icon.jsx';
 import { MyProfile } from './MyProfile.jsx';
-import { Logo } from './kit.jsx';
+import { Logo, Modal } from './kit.jsx';
 import { AppUpdate } from './AppUpdate.jsx';
 import { rebuildManifests } from '../data/manifests.js';
 import { setAuditActor } from '../data/api.js';
@@ -27,6 +27,30 @@ const NAV = [
 ];
 
 const VETTA_NAV = ['VETTA SISTEMAS', [['/vetta', 'wallet', 'Financeiro']]];
+
+// "g" e depois a letra: vai direto para a página.
+const ATALHOS_G = {
+  d: ['/', 'Dashboard'], t: ['/telas', 'Telas'], m: ['/midias', 'Mídias'], p: ['/playlists', 'Playlists'],
+  r: ['/programacao', 'Programação'], a: ['/aplicativos', 'Aplicativos'], e: ['/estudio', 'Estúdio'], c: ['/empresa', 'Empresa'],
+};
+
+/** Lista dos atalhos de teclado (tecla "?"). */
+function ShortcutsHelp({ onClose }) {
+  const linhas = [
+    ['/', 'Buscar nesta página'],
+    ['?', 'Mostrar estes atalhos'],
+    ['Esc', 'Fechar a janela aberta'],
+    ['Ctrl + S', 'Salvar a playlist aberta'],
+    ...Object.entries(ATALHOS_G).map(([k, [, nome]]) => [`g  ${k}`, `Ir para ${nome}`]),
+  ];
+  return (
+    <Modal open onClose={onClose} width={460} icon="question" title="Atalhos de teclado" subtitle="Funcionam fora dos campos de texto.">
+      <dl className="vx-keys">
+        {linhas.map(([k, d]) => <div key={k}><dt>{k.split('  ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{d}</dd></div>)}
+      </dl>
+    </Modal>
+  );
+}
 
 export function Shell() {
   const loc = useLocation();
@@ -51,10 +75,40 @@ export function Shell() {
   const nav = company ? (isVetta ? [...NAV_SHOWN, vettaNav] : NAV_SHOWN) : [vettaNav];
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => setNavOpen(false), [loc.pathname]);
+  // Título da aba do navegador com a página e a empresa ("Telas · Padaria · Vértice").
+  useEffect(() => {
+    const path = loc.pathname.replace(/\/$/, '') || '/';
+    const item = [...NAV, VETTA_NAV].flatMap(([, items]) => items).find(([to]) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)));
+    document.title = [item?.[2], company?.name, 'Vértice'].filter(Boolean).join(' · ');
+  }, [loc.pathname, company?.name]);
+  // Atalhos de teclado: "/" busca na página, "g" + letra vai para uma página, "?" mostra a lista.
+  const navigate = useNavigate();
+  const [atalhos, setAtalhos] = useState(false);
+  useEffect(() => {
+    let g = 0;
+    const onKey = (e) => {
+      const el = e.target;
+      if (e.ctrlKey || e.metaKey || e.altKey || el?.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.vx-modal')) return;
+      if (e.key === '/') {
+        const busca = document.querySelector('.vx-main .vx-search input, .vx-page .vx-search input');
+        if (busca) { e.preventDefault(); busca.focus(); busca.select(); }
+      } else if (e.key === '?') {
+        setAtalhos(true);
+      } else if (e.key === 'g') {
+        g = Date.now();
+      } else if (Date.now() - g < 1200 && ATALHOS_G[e.key]) {
+        g = 0;
+        navigate(ATALHOS_G[e.key][0]);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [navigate]);
   return (
     <SetupGuideProvider>
       <TourProvider>
     <div className="vx-app">
+      {atalhos && <ShortcutsHelp onClose={() => setAtalhos(false)} />}
       <nav className={`vx-nav ${navOpen ? 'is-open' : ''}`} aria-label="Principal">
         <div className="vx-nav-brand"><Logo size={36} /></div>
         <div className="vx-nav-scroll">

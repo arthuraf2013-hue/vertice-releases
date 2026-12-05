@@ -33,6 +33,12 @@ export function Layouts() {
     await rebuildManifests(companyId);
     toast(l.active === false ? 'Layout ligado. As telas já mudam.' : 'Layout desligado. As telas voltam à tela inteira.');
   };
+  // Duplicar: a cópia nasce desligada, para ajustar sem mexer nas telas.
+  const duplicate = async (l) => {
+    const { id: _i, createdAt: _c, updatedAt: _u, ...rest } = l;
+    await api.add(`${base}/layouts`, { ...rest, name: `${l.name} (cópia)`.slice(0, 80), active: false, createdAt: api.NOW, updatedAt: api.NOW });
+    toast(`Cópia criada desligada: "${l.name} (cópia)". Ajuste e ligue quando quiser.`);
+  };
   const remove = async (l) => {
     if (!(await confirm({ title: `Excluir o layout "${l.name}"?`, message: 'As telas dele voltam a mostrar só a programação, em tela inteira.', confirmLabel: 'Excluir', danger: true }))) return;
     await api.remove(`${base}/layouts/${l.id}`);
@@ -64,6 +70,7 @@ export function Layouts() {
                   <div className="vx-row-actions">
                     <Button size="sm" onClick={() => toggle(l)}>{l.active === false ? 'Ligar' : 'Desligar'}</Button>
                     <Button size="sm" icon="edit" onClick={() => setEdit({ ...l })}>Editar</Button>
+                    <IconButton icon="copy" label={`Duplicar ${l.name}`} variant="ghost" onClick={() => duplicate(l)} />
                     <IconButton icon="trash" label={`Excluir ${l.name}`} variant="danger" onClick={() => remove(l)} />
                   </div>
                 )}
