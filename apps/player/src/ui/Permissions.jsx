@@ -60,13 +60,8 @@ export function PermissionsScreen({ list, refresh, skip }) {
     setAviso(p.hint);
     setTried((t) => ({ ...t, [p.key]: true }));
     try {
-      if (p.open === 'launcher') {
-        const r = await host.makeDefaultLauncher();
-        if (r?.how === 'travada') setAviso('Esta TV não deixa trocar a tela inicial; o player abre sozinho ao ligar a TV.');
-      } else {
-        // Se a pessoa não voltar das configurações, o player volta sozinho em 2 min.
-        await host.openSettings(p.open, { backInSec: 120 });
-      }
+      // Se a pessoa não voltar das configurações, o player volta sozinho em 2 min.
+      await host.openSettings(p.open, { backInSec: 120 });
     } catch (e) {
       setAviso(`Não abriu a configuração: ${e?.message || e}`);
     }
