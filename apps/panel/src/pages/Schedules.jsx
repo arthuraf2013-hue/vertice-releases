@@ -29,8 +29,28 @@ export function Schedules() {
   const groupById = useById(groups);
   const [editing, setEditing] = useState(null);
   const [sim, setSim] = useState(false);
+  const [q, setQ] = useState('');
+  const [filtro, setFiltro] = useState('all');
 
   if (!schedules || !playlists || !groups || !screens) return <Loading />;
+
+  // Faixa valendo agora (dia da semana e horário; faixa que vira a meia-noite também conta).
+  const agora = new Date();
+  const min = agora.getHours() * 60 + agora.getMinutes();
+  const noAr = (s) => s.status === 'published' && (s.slots || []).some((sl) => {
+    const a = toMinutes(sl.start); const b = toMinutes(sl.end);
+    const dia = agora.getDay(); const ontem = (dia + 6) % 7;
+    return a < b ? (sl.days || []).includes(dia) && min >= a && min < b
+      : ((sl.days || []).includes(dia) && min >= a) || ((sl.days || []).includes(ontem) && min < b);
+  });
+  const termo = q.trim().toLowerCase();
+  const lista = schedules.filter((s) => (filtro === 'all' || (filtro === 'pub' ? s.status === 'published' : filtro === 'draft' ? s.status !== 'published' : noAr(s)))
+    && (!termo || s.name.toLowerCase().includes(termo)));
+  const duplicate = async (s) => {
+    const { id: _i, createdAt: _c, updatedAt: _u, publishedAt: _p, ...rest } = s;
+    await api.add(`${base}/schedules`, { ...rest, name: `${s.name} (cópia)`.slice(0, 80), status: 'draft', createdAt: api.NOW, updatedAt: api.NOW });
+    toast(`Cópia criada como rascunho: "${s.name} (cópia)". Ajuste e publique quando quiser.`);
+  };
 
   const reach = (s) => screens.filter((scr) => (s.screenIds || []).includes(scr.id) || (s.groupIds || []).some((g) => (scr.groupIds || []).includes(g))).length;
 
@@ -53,12 +73,27 @@ export function Schedules() {
       <PageHeader overline="CONTEÚDO" title="Programação" subtitle="Grades por dia e horário, publicadas para grupos de telas. Fora dos horários, a tela toca a playlist padrão."
         actions={<><Button icon="eye" data-guide="schedule-preview" onClick={() => setSim(true)}>Ver como na tela</Button>{can('editor') && <Button variant="primary" icon="plus" data-guide="schedule-new" onClick={() => setEditing({ name: '', priority: 0, groupIds: [], screenIds: [], slots: [{ days: [1, 2, 3, 4, 5], start: '08:00', end: '18:00', playlistId: playlists[0]?.id || '' }] })}>Nova grade</Button>}</>} />
       {sim && <ScreenSim onClose={() => setSim(false)} />}
+      {schedules.length > 0 && (
+        <div className="vx-list-tools">
+          <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar grade" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar grade" /></div>
+          <div className="vx-filter-chips">
+            {[['all', 'Todas', schedules.length], ['now', 'No ar agora', schedules.filter(noAr).length], ['pub', 'Publicadas', schedules.filter((x) => x.status === 'published').length], ['draft', 'Rascunhos', schedules.filter((x) => x.status !== 'published').length]].map(([v, l, n]) => (
+              <button key={v} type="button" className={filtro === v ? 'is-on' : ''} onClick={() => setFiltro(v)}>{l} <small>{n}</small></button>
+            ))}
+          </div>
+        </div>
+      )}
       <Card pad={false}>
-        <Table rows={schedules} onRowClick={can('editor') ? setEditing : undefined}
+        <Table rows={lista} onRowClick={can('editor') ? setEditing : undefined}
           empty={<EmptyState icon="calendar" title="Nenhuma grade">Crie uma grade dizendo qual playlist toca em cada horário.</EmptyState>}
           columns={[
             { key: 'name', label: 'Grade', render: (s) => <b>{s.name}</b> },
-            { key: 'status', label: 'Situação', render: (s) => s.status === 'published' ? <StatusBadge status="online">Publicada</StatusBadge> : <StatusBadge status="idle">Rascunho</StatusBadge> },
+            { key: 'status', label: 'Situação', render: (s) => (
+              <div className="vx-row vx-row-tight">
+                {s.status === 'published' ? <StatusBadge status="online">Publicada</StatusBadge> : <StatusBadge status="idle">Rascunho</StatusBadge>}
+                {noAr(s) && <Chip tone="online">No ar agora</Chip>}
+              </div>
+            ) },
             { key: 'target', label: 'Para', render: (s) => (
               <div className="vx-row vx-row-tight">
                 {(s.groupIds || []).map((g) => groupById.get(g) && <Chip key={g}>{groupById.get(g).name}</Chip>)}
@@ -69,12 +104,13 @@ export function Schedules() {
             { key: 'slots', label: 'Faixas', width: 70, render: (s) => <span className="vx-num">{(s.slots || []).length}</span> },
             { key: 'prio', label: 'Prioridade', render: (s) => PRIORITIES.find((p) => p.value === (s.priority || 0))?.label },
             { key: 'upd', label: 'Atualizada', render: (s) => <span className="vx-faint">{formatDateTime(s.updatedAt)}</span> },
-            { key: 'a', label: '', align: 'right', width: 230, render: (s) => can('editor') && (
+            { key: 'a', label: '', align: 'right', width: 270, render: (s) => can('editor') && (
               <div className="vx-row vx-row-tight vx-row-end" onClick={(e) => e.stopPropagation()}>
                 {s.status === 'published'
                   ? <Button size="sm" onClick={() => setStatus(s, 'draft')}>Despublicar</Button>
                   : <Button size="sm" icon="send" data-guide="schedule-row-publish" onClick={() => setStatus(s, 'published')}>Publicar</Button>}
                 <Button size="sm" icon="edit" data-guide={s.id === (schedules.find((x) => x.status !== 'published') || schedules[0])?.id ? 'schedule-edit' : undefined} onClick={() => setEditing(s)}>Editar</Button>
+                <IconButton icon="copy" label="Duplicar como rascunho" variant="ghost" onClick={() => duplicate(s)} />
                 <IconButton icon="trash" label="Excluir" variant="danger" onClick={() => remove(s)} />
               </div>
             ) },

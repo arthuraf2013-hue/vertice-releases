@@ -37,6 +37,12 @@ export function Overlays() {
     await rebuildManifests(companyId);
     toast(o.active === false ? 'Sobreposição ligada. As telas já mostram.' : 'Sobreposição desligada.');
   };
+  // Duplicar: a cópia nasce desligada, para ajustar sem mexer nas telas.
+  const duplicate = async (o) => {
+    const { id: _i, createdAt: _c, updatedAt: _u, ...rest } = o;
+    await api.add(`${base}/overlays`, { ...rest, name: `${o.name} (cópia)`.slice(0, 80), active: false, createdAt: api.NOW, updatedAt: api.NOW });
+    toast(`Cópia criada desligada: "${o.name} (cópia)". Ajuste e ligue quando quiser.`);
+  };
   const remove = async (o) => {
     if (!(await confirm({ title: `Excluir "${o.name}"?`, message: 'Ela some das telas em segundos.', confirmLabel: 'Excluir', danger: true }))) return;
     await api.remove(`${base}/overlays/${o.id}`);
@@ -69,6 +75,7 @@ export function Overlays() {
                   <div className="vx-row-actions">
                     <Button size="sm" onClick={() => toggle(o)}>{o.active === false ? 'Ligar' : 'Desligar'}</Button>
                     <Button size="sm" icon="edit" onClick={() => setEdit({ ...o })}>Editar</Button>
+                    <IconButton icon="copy" label={`Duplicar ${o.name}`} variant="ghost" onClick={() => duplicate(o)} />
                     <IconButton icon="trash" label={`Excluir ${o.name}`} variant="danger" onClick={() => remove(o)} />
                   </div>
                 )}

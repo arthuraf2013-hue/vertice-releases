@@ -19,6 +19,7 @@ import {
 import { Icon } from '../ui/Icon.jsx';
 import { ScreenDisplay } from './ScreenDisplay.jsx';
 import { ScreenMediaBoard } from './ScreenMedia.jsx';
+import { downloadCsv, copyText } from '../ui/download.js';
 import { ScreenLayout } from './ScreenLayout.jsx';
 import { ScreenRemote } from './ScreenRemote.jsx';
 import { Units, HoursFields } from './CompanyExtra.jsx';
@@ -40,6 +41,10 @@ export function Screens() {
   const unitById = useById(units);
   const groupById = useById(groups);
   const summary = useMemo(() => networkSummary(screens || [], now), [screens, now]);
+  const toast = useToast();
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState('all');
+  const [ordem, setOrdem] = useState('code');
 
   const pairOpen = params.get('parear') === '1';
   const editingId = params.get('tela');
@@ -51,6 +56,43 @@ export function Screens() {
   };
 
   if (!all || !groups) return <Loading />;
+
+  // Busca (nome, código, unidade) + situação + ordem: valem na visão geral e na lista.
+  const termo = q.trim().toLowerCase();
+  const stKey = (s) => { const k = screenStatus(s, now).key; return k === 'sync' ? 'online' : k; };
+  const PESO = { offline: 0, warn: 1, idle: 2, online: 3 };
+  const shown = screens
+    .filter((s) => (status === 'all' || stKey(s) === status)
+      && (!termo || `${s.name} ${s.code} ${unitById.get(s.unitId)?.name || ''}`.toLowerCase().includes(termo)))
+    .sort((a, b) => (ordem === 'name' ? String(a.name).localeCompare(String(b.name), 'pt-BR')
+      : ordem === 'status' ? PESO[stKey(a)] - PESO[stKey(b)] || String(a.name).localeCompare(String(b.name))
+        : ordem === 'seen' ? (b.lastSeen || 0) - (a.lastSeen || 0) : String(a.code).localeCompare(String(b.code))));
+  const contagem = { all: screens.length, online: 0, warn: 0, offline: 0, idle: 0 };
+  for (const s of screens) contagem[stKey(s)]++;
+  const exportar = () => downloadCsv(`telas-${new Date().toISOString().slice(0, 10)}.csv`, shown, [
+    { label: 'Código', value: 'code' }, { label: 'Tela', value: 'name' },
+    { label: 'Unidade', value: (s) => unitById.get(s.unitId)?.name || '' },
+    { label: 'Grupos', value: (s) => (s.groupIds || []).map((g) => groupById.get(g)?.name).filter(Boolean).join(', ') },
+    { label: 'Situação', value: (s) => screenStatus(s, now).reason },
+    { label: 'Último contato', value: (s) => (s.lastSeen ? new Date(s.lastSeen).toLocaleString('pt-BR') : '') },
+    { label: 'Versão do player', value: (s) => s.appVersion || '' },
+  ]);
+  const ferramentas = screens.length > 0 && (
+    <div className="vx-list-tools">
+      <div className="vx-search"><Icon name="search" /><input className="vx-input" placeholder="Buscar por nome, código ou unidade" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar tela" /></div>
+      <div className="vx-filter-chips">
+        {[['all', 'Todas'], ['online', 'Online'], ['warn', 'Atenção'], ['offline', 'Offline'], ['idle', 'Aguardando']].filter(([v]) => v === 'all' || contagem[v]).map(([v, l]) => (
+          <button key={v} type="button" className={status === v ? 'is-on' : ''} onClick={() => setStatus(v)}>{l} <small>{contagem[v]}</small></button>
+        ))}
+      </div>
+      <label className="vx-sort"><span>Ordenar</span>
+        <select className="vx-input" value={ordem} onChange={(e) => setOrdem(e.target.value)}>
+          <option value="code">Código</option><option value="name">Nome</option><option value="status">Com problema primeiro</option><option value="seen">Último contato</option>
+        </select>
+      </label>
+      <Button size="sm" variant="ghost" icon="download" onClick={exportar}>Exportar planilha</Button>
+    </div>
+  );
 
   return (
     <div className="vx-page">
@@ -76,9 +118,11 @@ export function Screens() {
             <MetricCard icon="alert" label="Atenção" value={summary.warn} dot="warn" note="Sem contato há mais de 15 min ou app antigo" />
             <MetricCard icon="xCircle" label="Offline" value={summary.offline} dot="offline" note="Sem contato há mais de 60 min" />
           </div>
+          {ferramentas}
+          {screens.length && !shown.length ? <Card><EmptyState icon="search" title="Nenhuma tela com esse filtro" /></Card> : null}
           {screens.length ? (
             <div className="vx-grid-devices" data-guide="screens-list">
-              {screens.map((s) => (
+              {shown.map((s) => (
                 <DeviceCard key={s.id} screen={s} now={now} media={mediaById.get(s.nowPlaying?.mediaId)} unitName={unitById.get(s.unitId)?.name} onClick={() => setParam('tela', s.id)} />
               ))}
             </div>
@@ -90,12 +134,18 @@ export function Screens() {
         </>
       )}
 
+      {tab === 'list' && ferramentas}
       {tab === 'list' && (
         <Card pad={false}>
-          <Table rows={screens} onRowClick={(s) => setParam('tela', s.id)}
+          <Table rows={shown} onRowClick={(s) => setParam('tela', s.id)}
             empty={<EmptyState icon="screen" title="Nenhuma tela nesta seleção" />}
             columns={[
-              { key: 'code', label: 'Código', width: 110, render: (s) => <span className="vx-mono">{s.code}</span> },
+              { key: 'code', label: 'Código', width: 130, render: (s) => (
+                <span className="vx-code-copy">
+                  <span className="vx-mono">{s.code}</span>
+                  <button type="button" className="vx-copy-btn" title="Copiar código" onClick={async (e) => { e.stopPropagation(); if (await copyText(s.code)) toast(`Código ${s.code} copiado.`); }}><Icon name="copy" /></button>
+                </span>
+              ) },
               { key: 'name', label: 'Tela', render: (s) => <b>{s.name}</b> },
               { key: 'unit', label: 'Unidade', render: (s) => unitById.get(s.unitId)?.name || <span className="vx-faint">—</span> },
               { key: 'groups', label: 'Grupos', render: (s) => <div className="vx-row vx-row-tight">{(s.groupIds || []).map((g) => groupById.get(g) && <Chip key={g}>{groupById.get(g).name}</Chip>)}</div> },
