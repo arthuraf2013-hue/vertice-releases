@@ -9,7 +9,7 @@
  */
 
 /** Campos da tela que vão junto. Nome, código, pareamento, unidade e audiência ficam. */
-export const CLONE_FIELDS = ['groupIds', 'display', 'orientation', 'orderBoard', 'ambientMediaId', 'ambientVolume', 'soundtrackZone', 'mediaOverrides', 'hoursMode', 'hours', 'stayFront'];
+export const CLONE_FIELDS = ['groupIds', 'display', 'orientation', 'orderBoard', 'ambientMediaId', 'ambientVolume', 'ambientAlways', 'soundtrackZone', 'mediaOverrides', 'hoursMode', 'hours', 'stayFront'];
 
 /** Coleções da empresa que apontam telas pelo id: coleção → rótulo. */
 export const CLONE_LISTS = {
@@ -116,7 +116,7 @@ export const GROUP_ASPECTS = {
   posicao: { label: 'Posição na TV (girar, zoom, encaixe)', short: 'posição na TV', fields: ['display', 'orientation'] },
   horario: { label: 'Horário da tela', short: 'horário', fields: ['hoursMode', 'hours'] },
   frente: { label: 'Manter o player na frente', short: 'player na frente', fields: ['stayFront'] },
-  som: { label: 'Som ambiente', short: 'som ambiente', fields: ['ambientMediaId', 'ambientVolume', 'soundtrackZone'] },
+  som: { label: 'Som ambiente', short: 'som ambiente', fields: ['ambientMediaId', 'ambientVolume', 'ambientAlways', 'soundtrackZone'] },
   pedidos: { label: 'Painel de pedidos', short: 'painel de pedidos', fields: ['orderBoard'] },
   midias: { label: 'Ajustes por mídia', short: 'ajustes por mídia', fields: ['mediaOverrides'] },
 };

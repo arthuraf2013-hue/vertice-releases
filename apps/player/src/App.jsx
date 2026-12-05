@@ -125,7 +125,9 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   }, [device, phase]);
   // Sobreposição: dentro do player e, no Android, por cima de outros apps quando ele sai da frente.
   const showOverlay = phase === 'paired' && !!manifest?.overlays?.length && !state.licenseBlocked && open && config.mode !== 'full';
-  useAmbient(manifest?.ambient, { enabled: open && !alert && !state.licenseBlocked && phase !== 'pairing', duck: hasSound(nowItem), volume });
+  // Som ambiente: no expediente, ou 24 h se a tela estiver configurada para tocar sempre.
+  const ambientOn = (open || !!manifest?.ambient?.always) && !alert && !state.licenseBlocked && phase !== 'pairing';
+  useAmbient(manifest?.ambient, { enabled: ambientOn, duck: open && hasSound(nowItem), volume });
 
   let body;
   const sair = { detail: state.errorDetail, onRetry: () => device?.retry(), onReset: () => device?.resetData() };

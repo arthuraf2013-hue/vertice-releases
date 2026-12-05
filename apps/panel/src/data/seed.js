@@ -199,6 +199,7 @@ export function seedDemo({ set: put }) {
   // Aplicativos e Price (Fase 2).
   set(`${c}/media/app-clock`, { type: 'app', name: 'Relógio da loja', app: { kind: 'clock', config: { message: 'Pão quentinho saindo de hora em hora', theme: 'night' } }, sizeBytes: 0, createdAt: now - 3 * 1440 * MIN, updatedAt: now - 3 * 1440 * MIN });
   set(`${c}/media/app-weather`, { type: 'app', name: 'Clima em Recife', app: { kind: 'weather', config: { city: 'Recife, Pernambuco', lat: -8.05389, lon: -34.88111, days: 4, theme: 'brand' } }, sizeBytes: 0, createdAt: now - 2 * 1440 * MIN });
+  set(`${c}/media/app-radio`, { type: 'app', name: 'Rádio da loja', app: { kind: 'radio', config: { url: 'https://stream.zeno.fm/exemplo.mp3', name: 'Rádio da loja' } }, sizeBytes: 0, createdAt: now - 2 * 1440 * MIN });
   // Playlist do Spotify com votação (Interação › Músicas) e uma em duelo.
   const trilha = ['Anunciação - Alceu Valença', 'Frevo Mulher - Zé Ramalho', 'Banho de Cheiro - Elba Ramalho', 'Chão de Giz - Zé Ramalho', 'Morena Tropicana - Alceu Valença', 'Asa Branca - Luiz Gonzaga', 'Eu Só Quero um Xodó - Dominguinhos', 'Lanterna dos Afogados - Paralamas'];
   const spUrl = 'https://open.spotify.com/playlist/37i9dQZF1DX0FOF1IUWK1W';

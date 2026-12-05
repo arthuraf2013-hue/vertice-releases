@@ -220,7 +220,8 @@ describe('chamada por nome e som ambiente', () => {
   it('manifesto leva a rádio de fundo da tela', () => {
     const media = [{ id: 'r1', type: 'app', name: 'Rádio', app: { kind: 'radio', config: { url: 'https://r.com/live.mp3' } } }];
     const m = buildManifest({ screen: { id: 's1', ambientMediaId: 'r1', ambientVolume: 25 }, schedules: [], playlists: [], media, company: {} });
-    expect(m.ambient).toEqual({ url: 'https://r.com/live.mp3', name: 'Rádio', volume: 25 });
+    expect(m.ambient).toEqual({ url: 'https://r.com/live.mp3', name: 'Rádio', volume: 25, always: false });
+    expect(buildManifest({ screen: { id: 's1', ambientMediaId: 'r1', ambientAlways: true }, schedules: [], playlists: [], media, company: {} }).ambient.always).toBe(true);
     expect(buildManifest({ screen: { id: 's1' }, schedules: [], playlists: [], media, company: {} }).ambient).toBeNull();
   });
 });

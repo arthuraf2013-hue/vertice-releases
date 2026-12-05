@@ -392,6 +392,9 @@ export function HtmlView({ c }) {
 /** Toca um link de áudio (direto ou HLS). Usado pelo app e pelo som ambiente da tela. */
 export function useAudio(url, { muted = false, volume = 1, enabled = true } = {}) {
   const [state, setState] = useState('idle');
+  // Reconexão: rádio cai (internet, servidor da rádio) e volta sozinha, para tocar 24 h sem ninguém mexer.
+  const [attempt, setAttempt] = useState(0);
+  const fails = useRef(0);
   const ref = useRef(null);
   useEffect(() => {
     if (!enabled || !url || typeof Audio === 'undefined') return undefined;
@@ -403,28 +406,50 @@ export function useAudio(url, { muted = false, volume = 1, enabled = true } = {}
     el.muted = !!muted;
     el.preload = 'none';
     el.crossOrigin = 'anonymous';
+    // Arquivo de música (mp3…): repete sem parar. Rádio ao vivo não termina; se terminar, reconecta.
+    el.loop = kind === 'direct';
     let hls = null;
     let alive = true;
-    const play = () => el.play().then(() => alive && setState('playing')).catch(() => alive && setState('blocked'));
-    el.addEventListener('error', () => alive && setState('error'));
+    let retryT = null;
+    const retry = () => {
+      if (!alive || retryT) return;
+      const wait = Math.min(60_000, 5000 * 2 ** Math.min(4, fails.current));
+      fails.current += 1;
+      retryT = setTimeout(() => { if (alive) setAttempt((a) => a + 1); }, wait);
+    };
+    const play = () => el.play().then(() => alive && setState('playing')).catch(() => { if (alive) { setState('blocked'); retry(); } });
+    el.addEventListener('error', () => { if (alive) { setState('error'); retry(); } });
+    el.addEventListener('ended', () => { if (alive && !el.loop) retry(); });
     el.addEventListener('waiting', () => alive && setState('loading'));
-    el.addEventListener('playing', () => alive && setState('playing'));
+    el.addEventListener('playing', () => { if (alive) { fails.current = 0; setState('playing'); } });
+    // Travou sem avisar (o tempo não anda por 30 s): reconecta.
+    let last = -1;
+    let still = 0;
+    const watch = setInterval(() => {
+      if (el.paused && !el.ended) { still += 15; } else if (el.currentTime === last) { still += 15; } else { still = 0; }
+      last = el.currentTime;
+      if (still >= 30) { still = 0; retry(); }
+    }, 15_000);
     setState('loading');
     if (kind === 'hls' && !el.canPlayType('application/vnd.apple.mpegurl')) {
       import(/* @vite-ignore */ HLS_CDN).then((m) => {
         if (!alive) return;
         const Hls = m.default || m;
         hls = new Hls();
+        hls.on?.(Hls.Events?.ERROR, (_e, d) => { if (d?.fatal) retry(); });
         hls.loadSource(url);
         hls.attachMedia(el);
         play();
-      }).catch(() => alive && setState('error'));
+      }).catch(() => { if (alive) { setState('error'); retry(); } });
     } else {
       el.src = url;
       play();
     }
-    return () => { alive = false; ref.current = null; el.pause(); el.removeAttribute('src'); el.load(); hls?.destroy?.(); };
-  }, [url, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      alive = false; ref.current = null; clearTimeout(retryT); clearInterval(watch);
+      el.pause(); el.removeAttribute('src'); el.load(); hls?.destroy?.();
+    };
+  }, [url, enabled, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   // Volume e mudo mudam sem recriar o áudio (som ambiente baixa quando entra um vídeo com som).
   useEffect(() => {
     if (!ref.current) return;
