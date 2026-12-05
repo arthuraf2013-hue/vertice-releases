@@ -8,10 +8,9 @@ export const PERMISSIONS = [
     why: 'Ao ligar a TV e ao apertar o botão início, cai direto no player.',
     hint: 'Escolha "Vértice Player" e depois "Sempre".',
     ok: (s) => !!(s.isDefault || s.deviceOwner),
-    // Android TV / Google TV: o launcher do sistema sempre ganha. Com "Sobrepor" o player abre ao ligar
-    // do mesmo jeito, então não trava a TV aqui (fica o aviso e o ADB como opção).
-    na: (s) => !!(s.homeLocked && (s.canAutoOpen ?? s.canOverlay)),
-    naText: 'Esta TV não deixa trocar pela tela; o player abre ao ligar pela permissão "Sobrepor". Para fixar, use "Liberar tudo de uma vez".',
+    // Google TV / Android TV: a tela inicial do sistema sempre ganha e nenhum app a substitui. Aí o
+    // item nem aparece: o player abre ao ligar e ao sair do modo de espera pelo "Sobrepor" + vigia.
+    hidden: (s) => !!s.homeLocked,
   },
   {
     key: 'sobrepor', title: 'Sobrepor a outros apps', open: 'sobrepor',
@@ -39,12 +38,12 @@ export const PERMISSIONS = [
   },
 ];
 
-/** Situação de cada permissão: 'ok', 'na' (a TV não deixa, mas tem outro jeito), 'skipped' (pulada) ou 'missing'. */
+/** Situação de cada permissão: 'ok', 'skipped' (pulada) ou 'missing'. Itens que a TV não tem nem aparecem. */
 export function permissionList(state, skipped = []) {
   if (!state || state.kind !== 'android') return [];
-  return PERMISSIONS.map((p) => ({
+  return PERMISSIONS.filter((p) => !p.hidden?.(state)).map((p) => ({
     ...p,
-    status: p.ok(state) ? 'ok' : p.na?.(state) ? 'na' : skipped.includes(p.key) ? 'skipped' : 'missing',
+    status: p.ok(state) ? 'ok' : skipped.includes(p.key) ? 'skipped' : 'missing',
   }));
 }
 

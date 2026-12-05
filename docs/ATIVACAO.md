@@ -88,10 +88,12 @@ adb shell appops set br.com.vettasistemas.vertice.player SYSTEM_ALERT_WINDOW all
 
 O painel mostra em Telas › (tela) se o aparelho já está com tela inicial, sobrepor ou dono do dispositivo.
 
-### Sem computador: botão "Liberar tudo de uma vez"
 
-Na tela de permissões do player (e no menu do operador › Tela inicial) o botão **Liberar tudo de uma vez**
-faz pelo depurador da própria TV o mesmo que o ADB: fixa o player como tela inicial e libera sobrepor,
-instalar, alarmes e bateria. Antes, uma vez: Configurações › Sistema › Sobre › clique 7 vezes em
-"Build" e, em Opções do desenvolvedor, ligue **Depuração USB** (e "Depuração pela rede"/"ADB pela rede",
-se existir). Na primeira vez a TV pergunta "Permitir depuração?": marque **Sempre permitir** e OK.
+### Google TV / Android TV
+
+Nessas TVs a tela inicial do sistema não pode ser trocada por nenhum app (sem ADB), e a TV quase
+nunca "liga" de verdade: ela sai do modo de espera e mostra a tela inicial da Google. O player se
+adapta sozinho, sem comando nenhum: a tela de permissões nem pede "Tela inicial", e com
+**Sobrepor a outros apps** liberado o player abre quando a TV liga **e** quando sai do modo de espera
+(serviço "Player ativo"). Com "Manter o player na frente" ligado no painel, volta também quando
+alguém aperta o botão início.
