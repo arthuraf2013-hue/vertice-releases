@@ -199,13 +199,21 @@ public class VerticeHostPlugin extends Plugin {
                 i = Build.VERSION.SDK_INT >= 26 ? new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pacote) : new Intent(Settings.ACTION_SECURITY_SETTINGS);
                 break;
             case "inicial": i = new Intent(Settings.ACTION_HOME_SETTINGS); break;
+            case "alarmes":
+                i = Build.VERSION.SDK_INT >= 31 ? new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pacote) : new Intent(Settings.ACTION_SETTINGS);
+                break;
+            case "bateria":
+                i = Build.VERSION.SDK_INT >= 23 ? new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pacote) : new Intent(Settings.ACTION_SETTINGS);
+                break;
             default: i = new Intent(Settings.ACTION_SETTINGS);
         }
-        boolean abriu = abrir(i);
+        boolean certa = abrir(i);
+        boolean abriu = certa;
         // TV Box com Android "capado" não tem algumas telas: cai na configuração geral.
         if (!abriu) abriu = abrir(new Intent(Settings.ACTION_SETTINGS));
         JSObject r = new JSObject();
         r.put("opened", abriu);
+        r.put("exact", certa);
         call.resolve(r);
     }
 

@@ -74,6 +74,26 @@ final class LauncherPadrao {
         // Abre sozinho ao ligar e volta para a frente? (tela inicial padrão também abre ao ligar)
         r.put("canAutoOpen", Frente.podeAbrirSozinho(c));
         r.put("sdk", Build.VERSION.SDK_INT);
+        // Demais permissões que o player exige na primeira vez (tela Permissões).
+        boolean instalar = true;
+        try { if (Build.VERSION.SDK_INT >= 26) instalar = c.getPackageManager().canRequestPackageInstalls(); } catch (Exception ignored) { }
+        r.put("canInstall", instalar);
+        boolean alarmes = true;
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+                alarmes = am == null || am.canScheduleExactAlarms();
+            }
+        } catch (Exception ignored) { }
+        r.put("exactAlarms", alarmes);
+        boolean bateria = true;
+        try {
+            if (Build.VERSION.SDK_INT >= 23) {
+                android.os.PowerManager pm = (android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE);
+                bateria = pm == null || pm.isIgnoringBatteryOptimizations(c.getPackageName());
+            }
+        } catch (Exception ignored) { }
+        r.put("noBatteryLimit", bateria);
         return r;
     }
 
