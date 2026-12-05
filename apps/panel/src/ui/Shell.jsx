@@ -59,7 +59,8 @@ export function Shell() {
   // Atalhos de operação (senha, cronômetro) só para quem tem o aplicativo.
   const liveApps = useCol(base ? `${base}/media` : null, { where: [['app.kind', 'in', ['queue', 'timer']]] });
   const kinds = new Set((liveApps || []).map((m) => m.app?.kind));
-  const NAV_ON = NAV.map(([g, items]) => [g, items.filter((it) => !it[3] || kinds.has(it[3]))]);
+  // Dentro de cada grupo (Operação, Conteúdo…), as páginas em ordem alfabética.
+  const NAV_ON = NAV.map(([g, items]) => [g, items.filter((it) => !it[3] || kinds.has(it[3])).sort((a, b) => a[2].localeCompare(b[2], 'pt-BR'))]);
   // Conta só da Vetta (sem empresa): só o console.
   // Menu essencial pelo ramo: com o perfil do negócio escolhido, começa só com o que o ramo usa
   // (o resto em "Mostrar todos os módulos"). Sem perfil, o menu completo, como sempre foi.
