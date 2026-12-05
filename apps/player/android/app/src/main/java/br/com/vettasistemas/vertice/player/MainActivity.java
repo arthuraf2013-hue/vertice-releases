@@ -34,6 +34,7 @@ public class MainActivity extends BridgeActivity {
         installRecovery();
         // Dono do dispositivo: fixa o player como tela inicial (ligar e botão início caem nele).
         Frente.fixarInicial(this);
+        Vigia.iniciar(this);
     }
 
     /**

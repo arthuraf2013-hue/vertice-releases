@@ -18,10 +18,10 @@ describe('permissões do player', () => {
   });
 });
 
-describe('tela inicial travada (Android TV)', () => {
-  it('não trava a TV quando o launcher do sistema sempre ganha e o sobrepor está liberado', () => {
+describe('Google TV (tela inicial do sistema travada)', () => {
+  it('nem mostra a tela inicial; cobra o sobrepor', () => {
     const s = { kind: 'android', isDefault: false, homeLocked: true, canAutoOpen: true, canInstall: true, exactAlarms: true, noBatteryLimit: true };
-    expect(permissionList(s).find((p) => p.key === 'inicial').status).toBe('na');
+    expect(permissionList(s).map((p) => p.key)).not.toContain('inicial');
     expect(permissionsPending(s)).toBe(false);
     expect(permissionsPending({ ...s, canAutoOpen: false, canOverlay: false })).toBe(true);
   });

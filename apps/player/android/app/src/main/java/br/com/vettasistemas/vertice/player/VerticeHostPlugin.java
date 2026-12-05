@@ -321,48 +321,6 @@ public class VerticeHostPlugin extends Plugin {
         call.resolve(r);
     }
 
-    /**
-     * Botão "Liberar tudo automático": roda pelo depurador da própria TV os comandos do ADB que fixam
-     * o player como tela inicial e liberam sobrepor, instalar, alarmes e bateria. A TV pergunta
-     * "Permitir depuração?" na primeira vez (espera até 90 s a pessoa aceitar).
-     * Responde { ok, code?, message?, results: [{ cmd, out }], state }.
-     */
-    @PluginMethod
-    public void adbSetup(PluginCall call) {
-        new Thread(() -> {
-            JSObject r = new JSObject();
-            Context c = getContext();
-            if (!AdbLocal.depuracaoLigada(c)) {
-                r.put("ok", false);
-                r.put("code", "depuracao-desligada");
-                r.put("message", "A depuração está desligada nas Opções do desenvolvedor.");
-                call.resolve(r);
-                return;
-            }
-            AdbLocal adb = new AdbLocal(c);
-            com.getcapacitor.JSArray res = new com.getcapacitor.JSArray();
-            try {
-                adb.conectar(90_000);
-                for (String cmd : AdbLocal.comandos(c)) {
-                    JSObject o = new JSObject();
-                    o.put("cmd", cmd);
-                    try { o.put("out", adb.shell(cmd)); } catch (AdbLocal.Falha f) { o.put("out", f.getMessage()); }
-                    res.put(o);
-                }
-                r.put("ok", true);
-            } catch (AdbLocal.Falha f) {
-                r.put("ok", false);
-                r.put("code", f.code);
-                r.put("message", f.getMessage());
-            } finally {
-                adb.fechar();
-            }
-            r.put("results", res);
-            r.put("state", LauncherPadrao.state(c));
-            call.resolve(r);
-        }, "vertice-adb").start();
-    }
-
     /** Manter o player na frente: { on, sec }. */
     @PluginMethod
     public void setStayFront(PluginCall call) {

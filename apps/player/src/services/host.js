@@ -88,14 +88,6 @@ export const host = {
     }
     return false;
   },
-  /**
-   * Libera tudo pelo depurador da própria TV (como o ADB): tela inicial, sobrepor, instalar, alarmes
-   * e bateria. A TV pergunta "Permitir depuração?" na primeira vez. { ok, code?, message?, results, state }
-   */
-  async adbSetup() {
-    if (shell !== 'android') return { ok: false, code: 'so-android', message: 'Só no player Android.' };
-    try { return await Native.adbSetup(); } catch (e) { return { ok: false, code: 'apk-antigo', message: 'Atualize o player para usar este botão.' }; }
-  },
   /** Voltar sozinho para a frente: { on, sec }. APK antigo (sem o método) ou navegador: ignora. */
   async setStayFront(cfg) {
     const v = { on: !!cfg?.on, sec: Number(cfg?.sec) || 30 };
