@@ -46,7 +46,8 @@ public class MainActivity extends BridgeActivity {
             @Override
             public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
                 Log.e("Vertice", "WebView caiu (crash=" + (Build.VERSION.SDK_INT >= 26 && detail.didCrash()) + "), reabrindo");
-                scheduleRelaunch(MainActivity.this, 3000);
+                Quedas.anotar(MainActivity.this, Build.VERSION.SDK_INT >= 26 && !detail.didCrash() ? "página fechada pelo Android (memória)" : "página quebrou");
+                scheduleRelaunch(MainActivity.this, Quedas.espera(MainActivity.this));
                 finishAndRemoveTask();
                 android.os.Process.killProcess(android.os.Process.myPid());
                 return true;
@@ -55,7 +56,8 @@ public class MainActivity extends BridgeActivity {
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             Log.e("Vertice", "Falha no app, reabrindo", error);
-            scheduleRelaunch(getApplicationContext(), 3000);
+            Quedas.anotar(getApplicationContext(), "falha: " + error.getClass().getSimpleName() + ": " + error.getMessage());
+            scheduleRelaunch(getApplicationContext(), Quedas.espera(getApplicationContext()));
             if (previous != null) previous.uncaughtException(thread, error);
             else System.exit(2);
         });

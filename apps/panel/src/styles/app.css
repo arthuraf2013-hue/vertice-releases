@@ -60,7 +60,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .vx-topbar { height: 68px; display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-8); background: var(--bg-card); border-bottom: 1px solid var(--line-soft); position: sticky; top: 0; z-index: 20; }
 .vx-topbar-right { margin-left: auto; display: flex; align-items: center; gap: var(--space-3); }
 .vx-menu-btn { display: none; }
-.vx-demo-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-8); background: var(--status-sync-soft); color: var(--status-sync); font-size: 13px; font-weight: 600; }
+.vx-demo-bar { display: block; padding: var(--space-2) var(--space-8); background: var(--status-sync-soft); color: var(--status-sync); font-size: 13px; font-weight: 600; }
 .vx-demo-bar code { background: transparent; color: inherit; padding: 0; }
 .vx-license-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-8); font-size: 14px; border-bottom: 1px solid var(--line); }
 .vx-license-bar svg { flex: none; }
@@ -2096,3 +2096,40 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-sty-art.is-on { border-color: var(--accent); }
 .vx-sty-sample { margin: 0; font-size: 26px; font-weight: 700; }
 .vx-link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline; }
+
+.vx-demo-bar .vx-ico { display: inline-block; vertical-align: -3px; margin-right: var(--space-2); }
+
+/* ---------- Celular: tudo cabe na largura da tela ---------- */
+@media (max-width: 600px) {
+  html, body { overflow-x: clip; }
+  .vx-demo-bar { padding: var(--space-2) var(--space-4); font-size: 12px; }
+  /* Abas que não cabem: rolam de lado, com um esmaecido mostrando que tem mais. */
+  .vx-tabs { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .vx-tab { padding: 0 var(--space-3); }
+  /* Tabelas viram cartões: cada linha um cartão, cada coluna "Rótulo: valor". */
+  .vx-table-wrap { overflow: visible; }
+  .vx-table, .vx-table tbody, .vx-table tr, .vx-table td { display: block; width: 100%; }
+  .vx-table thead { display: none; }
+  .vx-table tr { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line-soft); }
+  .vx-table tr:first-child { border-top: 0; }
+  .vx-table td, .vx-table th:first-child, .vx-table td:first-child, .vx-table td:last-child { padding: 3px 0 !important; border: 0 !important; text-align: left !important; }
+  .vx-table td:first-child { font-weight: 700; font-size: 15px; }
+  .vx-table td[data-label]:not([data-label=""]):not(:first-child) { display: flex; gap: var(--space-3); align-items: baseline; }
+  .vx-table td[data-label]:not([data-label=""]):not(:first-child)::before { content: attr(data-label); flex: none; min-width: 92px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
+  .vx-table td:empty { display: none; }
+  /* Cabeçalhos de cartão e de página quebram linha em vez de espremer. */
+  .vx-card-head { flex-wrap: wrap; }
+  .vx-page-head > * { min-width: 0; }
+  /* Controles segmentados rolam de lado em vez de quebrar o texto ("7 / dias"). */
+  .vx-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .vx-seg::-webkit-scrollbar { display: none; }
+  .vx-seg-item { white-space: nowrap; flex: none; }
+  /* Listas com ações (apps, mídias): só os ícones nos botões, o nome fica com o espaço. */
+  .vx-row-actions .vx-btn:not(.vx-btn-icon) { font-size: 0; gap: 0; padding: 0 10px; }
+  .vx-row-actions .vx-btn:not(.vx-btn-icon) .vx-ico { width: 18px; height: 18px; }
+  .vx-app-row { align-items: flex-start; }
+  .vx-app-row-text b, .vx-app-row-text strong { overflow-wrap: anywhere; }
+  /* Janelas ocupam a tela toda no celular. */
+  .vx-modal-backdrop { padding: 0; place-items: stretch; }
+  .vx-modal { width: 100% !important; max-width: 100% !important; max-height: 100dvh; height: 100dvh; border-radius: 0; border: 0; }
+}

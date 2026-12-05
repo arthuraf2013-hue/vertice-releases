@@ -118,6 +118,12 @@ export function ScreenRemote({ base, screen, now, readOnly }) {
               <dl>
                 <div><dt>Versão</dt><dd className="vx-mono">v{diag.appVersion}{diag.nativeVersion && diag.nativeVersion !== diag.appVersion ? ` · app ${diag.nativeVersion}` : ''}</dd></div>
                 <div><dt>Atualização</dt><dd>{diag.update?.label || '—'}</dd></div>
+                {diag.lastCrash && (
+                  <div><dt>Última vez que reabriu sozinho</dt><dd>{new Date(diag.lastCrash.at).toLocaleString('pt-BR')}: {diag.lastCrash.reason}{diag.lastCrash.lastHour > 1 ? ` (${diag.lastCrash.lastHour} vezes na última hora)` : ''}</dd></div>
+                )}
+                {diag.lastReload?.motivo && (
+                  <div><dt>Última recarga</dt><dd>{new Date(diag.lastReload.at).toLocaleString('pt-BR')}: {diag.lastReload.motivo}</dd></div>
+                )}
                 {diag.silentUpdate != null && (
                   <div><dt>Atualiza sozinho</dt><dd>{diag.silentUpdate ? (diag.deviceOwner ? 'Sim (dono do aparelho)' : 'Sim') : 'Pede um toque na TV na próxima atualização do app'}</dd></div>
                 )}

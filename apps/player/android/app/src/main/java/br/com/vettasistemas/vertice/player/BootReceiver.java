@@ -19,7 +19,6 @@ public class BootReceiver extends BroadcastReceiver {
         // logo depois de ligar. Como tela inicial padrão o Android já abre o player sozinho.
         Frente.trazer(context, action.endsWith("REPLACED") ? "atualizou" : "ligou");
         Frente.agendar(context, 8000, "ligar", 0);
-        // Vigia: traz o player de volta também quando a TV sai do modo de espera (não é "ligar" de verdade).
         Vigia.iniciar(context);
     }
 }

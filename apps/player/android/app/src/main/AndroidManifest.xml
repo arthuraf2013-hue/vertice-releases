@@ -68,15 +68,6 @@
         <!-- Traz o player de volta para a frente (manter na frente e as tentativas depois de ligar). -->
         <receiver android:name=".Frente" android:exported="false" />
 
-        <!-- Vigia: traz o player de volta quando a TV sai do modo de espera (Google TV mostra a tela inicial dela). -->
-        <service
-            android:name=".Vigia"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Player de sinalização digital: volta para a tela quando a TV liga" />
-        </service>
 
         <!-- Abre o player quando a TV/TV Box liga (ou depois de uma queda de energia). -->
         <receiver
@@ -124,8 +115,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 10+ só deixa abrir a tela no boot com esta permissão (o usuário libera em
          Configurações › Apps › Vértice Player › Sobrepor a outros apps) ou com o player como tela inicial. -->

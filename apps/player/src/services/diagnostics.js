@@ -1,6 +1,6 @@
 // Diagnóstico da TV: o que o operador vê no menu e o que vai para o painel.
 import { host, shell } from './host.js';
-import { APP_VERSION } from './platform.js';
+import { APP_VERSION, local } from './platform.js';
 
 const MAX_ERROS = 15;
 const erros = [];
@@ -88,6 +88,9 @@ export async function collectDiagnostics(state, extra = {}) {
     // Android: instala atualizações do app sem pedir confirmação?
     silentUpdate: nativo ? !!nativo.silentUpdate : null,
     deviceOwner: nativo ? !!nativo.deviceOwner : null,
+    // Última vez que o player caiu e se reabriu sozinho: { at, reason, lastHour }.
+    lastCrash: nativo?.lastCrash || null,
+    lastReload: local.get('reload:last') || local.get('watchdog:last') || null,
     errors: recentErrors().slice(0, 10),
   };
 }
