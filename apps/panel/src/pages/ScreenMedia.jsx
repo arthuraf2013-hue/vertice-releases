@@ -8,6 +8,7 @@ import { Button, Chip, StatusBadge, Modal, useToast } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { ItemOnTv } from '../ui/ItemOnTv.jsx';
 import { MediaAdjustModal } from './ScreenMediaAdjust.jsx';
+import { LibraryPicker } from '../ui/LibraryPicker.jsx';
 
 /**
  * "Mídias desta tela": o que a TV toca, cada mídia desenhada como sai na tela (orientação,
@@ -25,6 +26,8 @@ export function ScreenMediaBoard({ screen, mediaById, display, readOnly }) {
   const [drag, setDrag] = useState(null);
   const [big, setBig] = useState(null);
   const [adjust, setAdjust] = useState(null);
+  const [adding, setAdding] = useState(null);
+  const [justAdded, setJustAdded] = useState([]);
   const [overrides, setOverrides] = useState(() => screen.mediaOverrides || {});
 
   const groups = useMemo(() => screenPlaylists(manifest, playlists || [], { files: screen.files }), [manifest, playlists, screen.files]);
@@ -71,6 +74,25 @@ export function ScreenMediaBoard({ screen, mediaById, display, readOnly }) {
     }
   };
 
+  // Adiciona mídia ou aplicativo no fim da playlist (vale para todas as telas que a usam).
+  const addTo = async (g, m) => {
+    const pl = (playlists || []).find((p) => p.id === g.playlistId);
+    if (!pl) return;
+    setBusy(g.playlistId);
+    try {
+      const items = [...(pl.items || []), { mediaId: m.id, durationSec: null, validFrom: null, validTo: null }];
+      await api.update(`${base}/playlists/${pl.id}`, { items, updatedAt: api.NOW });
+      const ids = await screensUsingPlaylist(companyId, pl.id).catch(() => [screen.id]);
+      await rebuildManifests(companyId, ids.length ? ids : [screen.id]);
+      setJustAdded((x) => [...x, m.id]);
+      toast(`"${m.name}" entrou no fim de "${g.name}". A TV recebe em segundos.`);
+    } catch (e) {
+      toast(e.message, 'offline');
+    } finally {
+      setBusy('');
+    }
+  };
+
   return (
     <div className="vx-smb">
       <div className="vx-smb-sum">
@@ -98,6 +120,9 @@ export function ScreenMediaBoard({ screen, mediaById, display, readOnly }) {
                 {g.current && <Chip tone="online">No ar agora</Chip>}
                 <div className="vx-faint">{g.uses.map((u) => slotUseLabel(u)).join(' · ')}</div>
               </div>
+              {can && !changed(g) && (
+                <Button size="sm" icon="plus" onClick={() => { setJustAdded([]); setAdding(g); }}>Adicionar mídia ou app</Button>
+              )}
               {changed(g) && (
                 <div className="vx-row vx-row-tight">
                   <Button size="sm" onClick={() => setPerm((x) => { const n = { ...x }; delete n[g.playlistId]; return n; })}>Desfazer</Button>
@@ -151,6 +176,14 @@ export function ScreenMediaBoard({ screen, mediaById, display, readOnly }) {
       {big && (
         <Modal open onClose={() => setBig(null)} width={portrait ? 520 : 960} icon="eye" title={big.name} subtitle={`Como aparece em ${screen.name}`}>
           <ItemOnTv item={big.item} manifest={manifest} portrait={portrait} playing />
+        </Modal>
+      )}
+      {adding && (
+        <Modal open onClose={() => setAdding(null)} width={760} icon="plus" title={`Adicionar em "${adding.name}"`}
+          subtitle="Mídias e aplicativos podem ficar juntos na mesma playlist. Entra no fim; depois ajuste a ordem com as setas."
+          footer={<Button variant="primary" onClick={() => setAdding(null)}>Pronto</Button>}>
+          <LibraryPicker media={[...(mediaById?.values?.() || [])]} added={justAdded}
+            onPick={(m) => busy !== adding.playlistId && addTo(adding, m)} />
         </Modal>
       )}
       {adjust && (
