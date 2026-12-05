@@ -57,7 +57,7 @@ export function App() {
       <aside className="rail">
         <div className="brand">
           <img src={simbolo} alt="" width={44} height={24} />
-          <div><b>Vértice <i>Servidor</i></b><span>uma solução Vetta</span></div>
+          <div><b>Vértice <i>Servidor</i></b><span>onde o olhar converge</span></div>
         </div>
         <nav>
           {[['servidores', 'Servidores', 'Instalar e transmitir'], ['config', 'Configuração', 'Chaves e ajustes de todos'], ['instalacoes', 'Instalações', 'O que cada agente reporta']].map(([id, t, s]) => (

@@ -160,3 +160,7 @@ details p { margin-top: 10px; color: var(--muted); max-width: 64ch; }
 .doc ul { padding-left: 20px; }
 .doc .updated { color: var(--muted); margin-top: 8px; }
 .note { margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: #fcefdf; color: #6b3a0f; font-size: 14px; }
+
+/* Slogan sob o nome (rodapé) */
+.brand-slogan > span { display: inline-flex; flex-direction: column; }
+.brand-slogan small { margin-top: 4px; font: 600 12px/1 var(--body, inherit); letter-spacing: .01em; opacity: .7; }

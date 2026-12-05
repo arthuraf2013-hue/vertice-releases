@@ -72,7 +72,7 @@ export function Login() {
           <h1>Sua comunicação em outro nível.</h1>
           <p>Mídias, ofertas e pedidos prontos nas telas da sua loja, controlados de um lugar só.</p>
         </div>
-        <div className="vx-login-foot">Vetta Sistemas · Recife</div>
+        <div className="vx-login-foot">Um produto da Vetta Sistemas · Recife</div>
       </aside>
       <main className="vx-login-main">
         <form className="vx-login-card" onSubmit={submit}>

@@ -8,6 +8,8 @@ import { Icon } from './Icon.jsx';
 import simbolo from '@vertice/shared/brand/vertice-simbolo.svg';
 import simboloEscuro from '@vertice/shared/brand/vertice-simbolo-escuro.svg';
 import { useSession } from '../session.jsx';
+/** Slogan do Vértice: o vértice é o ponto para onde o olhar converge (a Vetta assina no rodapé). */
+export const BRAND_SLOGAN = 'Onde o olhar converge';
 export function Logo({ size = 36, endorse = true, dark }) {
   const theme = useSession()?.theme;
   const isDark = dark ?? theme === 'dark';
@@ -16,7 +18,7 @@ export function Logo({ size = 36, endorse = true, dark }) {
       <img src={isDark ? simboloEscuro : simbolo} width={Math.round(size * 1.5)} height={Math.round(size * 0.8)} alt="" />
       <span>
         <Wordmark />
-        {endorse && <span className="vx-logo-endorse">UMA SOLUÇÃO VETTA</span>}
+        {endorse && <span className="vx-logo-endorse">{BRAND_SLOGAN}</span>}
       </span>
     </span>
   );
