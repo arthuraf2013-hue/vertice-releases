@@ -8,6 +8,10 @@ export const PERMISSIONS = [
     why: 'Ao ligar a TV e ao apertar o botão início, cai direto no player.',
     hint: 'Escolha "Vértice Player" e depois "Sempre".',
     ok: (s) => !!(s.isDefault || s.deviceOwner),
+    // Android TV / Google TV: o launcher do sistema sempre ganha. Com "Sobrepor" o player abre ao ligar
+    // do mesmo jeito, então não trava a TV aqui (fica o aviso e o ADB como opção).
+    na: (s) => !!(s.homeLocked && (s.canAutoOpen ?? s.canOverlay)),
+    naText: 'Esta TV não deixa trocar a tela inicial pela tela; o player abre ao ligar pela permissão "Sobrepor". Para fixar, use o ADB abaixo.',
   },
   {
     key: 'sobrepor', title: 'Sobrepor a outros apps', open: 'sobrepor',
@@ -35,10 +39,13 @@ export const PERMISSIONS = [
   },
 ];
 
-/** Situação de cada permissão: 'ok', 'skipped' (o aparelho não tem a opção) ou 'missing'. */
+/** Situação de cada permissão: 'ok', 'na' (a TV não deixa, mas tem outro jeito), 'skipped' (pulada) ou 'missing'. */
 export function permissionList(state, skipped = []) {
   if (!state || state.kind !== 'android') return [];
-  return PERMISSIONS.map((p) => ({ ...p, status: p.ok(state) ? 'ok' : skipped.includes(p.key) ? 'skipped' : 'missing' }));
+  return PERMISSIONS.map((p) => ({
+    ...p,
+    status: p.ok(state) ? 'ok' : p.na?.(state) ? 'na' : skipped.includes(p.key) ? 'skipped' : 'missing',
+  }));
 }
 
 /** Falta alguma? (enquanto faltar, o player mostra a tela de permissões no lugar da programação) */

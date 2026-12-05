@@ -67,6 +67,7 @@ final class LauncherPadrao {
             Log.w("Vertice", "Não consegui ler a tela inicial", e);
         }
         r.put("isDefault", meu.equals(atual));
+        r.put("homeLocked", travada(c));
         r.put("current", atual);
         r.put("currentName", nome);
         r.put("canOverlay", Frente.sobrepor(c));
@@ -97,7 +98,7 @@ final class LauncherPadrao {
         return r;
     }
 
-    /** Pede para usar o Vértice como tela inicial. Devolve como pediu: "dono", "papel", "escolha", "config" ou null. */
+    /** Pede para usar o Vértice como tela inicial. Devolve como pediu: "dono", "ja", "papel", "escolha", "config", "travada" ou null. */
     static String request(Context c) {
         if (Frente.fixarInicial(c) && ehPadrao(c)) return "dono";
         if (ehPadrao(c)) return "ja";
@@ -116,8 +117,35 @@ final class LauncherPadrao {
         return escolher(c);
     }
 
+    /**
+     * A tela inicial do fabricante ganha sempre? (Android TV / Google TV: o launcher do sistema tem
+     * prioridade maior que qualquer app, então a escolha "Sempre" nem aparece e o botão início vai
+     * direto para ele.) Aí só pelo ADB; mas com "Sobrepor" o player abre ao ligar do mesmo jeito.
+     */
+    static boolean travada(Context c) {
+        try {
+            if (ehPadrao(c) || Frente.dono(c)) return false;
+            java.util.List<ResolveInfo> lista = c.getPackageManager().queryIntentActivities(homeIntent(), PackageManager.MATCH_DEFAULT_ONLY);
+            int meu = 0;
+            int outro = Integer.MIN_VALUE;
+            for (ResolveInfo ri : lista) {
+                if (ri.activityInfo == null) continue;
+                if (c.getPackageName().equals(ri.activityInfo.packageName)) meu = Math.max(meu, ri.priority);
+                else if (!"android".equals(ri.activityInfo.packageName)) outro = Math.max(outro, ri.priority);
+            }
+            return outro > meu;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Abre a escolha de tela inicial do Android, com "Sempre". */
     static String escolher(Context c) {
+        // Launcher do sistema com prioridade: o "início" iria direto para ele e tiraria a TV do player.
+        if (travada(c)) {
+            Log.i("Vertice", "Tela inicial travada pelo fabricante: só pelo ADB");
+            return abrir(c, new Intent(Settings.ACTION_HOME_SETTINGS)) ? "config" : "travada";
+        }
         try {
             // Liga/desliga a segunda entrada: o conjunto de telas iniciais muda e o Android esquece o padrão antigo.
             PackageManager pm = c.getPackageManager();

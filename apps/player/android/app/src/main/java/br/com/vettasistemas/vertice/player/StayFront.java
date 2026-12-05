@@ -39,7 +39,11 @@ final class StayFront {
 
     /** Saída de propósito pelo menu do operador ou instalação de atualização. */
     static void pause(Context c) {
-        prefs(c).edit().putLong("pauseUntil", System.currentTimeMillis() + PAUSA_MS).apply();
+        pause(c, PAUSA_MS);
+    }
+
+    static void pause(Context c, long ms) {
+        prefs(c).edit().putLong("pauseUntil", System.currentTimeMillis() + ms).apply();
         cancel(c);
     }
 
