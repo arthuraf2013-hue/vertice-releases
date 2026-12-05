@@ -244,7 +244,7 @@ body.vx-cursor button { cursor: pointer !important; }
 .vx-perm-bar { height: calc(10 * var(--u)); margin: calc(22 * var(--u)) 0 calc(18 * var(--u)); border-radius: 99px; background: #17224a; overflow: hidden; }
 .vx-perm-bar i { display: block; height: 100%; border-radius: 99px; background: var(--vetta-gold); transition: width .5s; }
 .vx-perm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(10 * var(--u)); }
-.vx-perm-row { display: grid; grid-template-columns: calc(54 * var(--u)) 1fr auto; align-items: center; gap: calc(22 * var(--u)); padding: calc(13 * var(--u)) calc(24 * var(--u)); border-radius: calc(18 * var(--u)); background: #0b1534; border: 2px solid #17224a; }
+.vx-perm-row { display: grid; grid-template-columns: calc(54 * var(--u)) 1fr auto; align-items: center; gap: calc(22 * var(--u)); padding: calc(9 * var(--u)) calc(24 * var(--u)); border-radius: calc(18 * var(--u)); background: #0b1534; border: 2px solid #17224a; }
 .vx-perm-row.is-missing { border-color: color-mix(in srgb, var(--vetta-gold) 55%, transparent); }
 .vx-perm-row.is-ok { opacity: .7; }
 .vx-perm-n { width: calc(54 * var(--u)); height: calc(54 * var(--u)); border-radius: 50%; display: grid; place-items: center; font: 700 calc(30 * var(--u)) var(--font-display); background: #17224a; }
@@ -259,3 +259,7 @@ body.vx-cursor button { cursor: pointer !important; }
 .vx-perm-adb { margin: calc(16 * var(--u)) 0 0; font-size: calc(22 * var(--u)); color: var(--tv-faint); }
 .vx-perm-adb code { display: inline-block; margin-left: calc(12 * var(--u)); padding: calc(6 * var(--u)) calc(14 * var(--u)); border-radius: calc(8 * var(--u)); background: #050a1f; color: #9fe3ff; font-family: ui-monospace, monospace; }
 .vx-perm .vx-op-btn { padding: calc(14 * var(--u)) calc(26 * var(--u)); font-size: calc(26 * var(--u)); }
+.vx-perm-auto { display: flex; align-items: center; gap: calc(20 * var(--u)); margin: 0 0 calc(12 * var(--u)); padding: calc(16 * var(--u)) calc(24 * var(--u)); border-radius: calc(18 * var(--u)); background: color-mix(in srgb, var(--vetta-gold) 12%, #0b1534); border: 2px dashed color-mix(in srgb, var(--vetta-gold) 50%, transparent); }
+.vx-perm-auto span { flex: 1; font-size: calc(22 * var(--u)); color: var(--tv-muted); line-height: 1.35; }
+.vx-perm-auto .vx-op-btn { white-space: nowrap; background: var(--vetta-gold); color: #0b1534; font-weight: 800; }
+.vx-perm-auto code { font-family: ui-monospace, monospace; color: #9fe3ff; font-size: .9em; }

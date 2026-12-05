@@ -11,7 +11,7 @@ export const PERMISSIONS = [
     // Android TV / Google TV: o launcher do sistema sempre ganha. Com "Sobrepor" o player abre ao ligar
     // do mesmo jeito, então não trava a TV aqui (fica o aviso e o ADB como opção).
     na: (s) => !!(s.homeLocked && (s.canAutoOpen ?? s.canOverlay)),
-    naText: 'Esta TV não deixa trocar a tela inicial pela tela; o player abre ao ligar pela permissão "Sobrepor". Para fixar, use o ADB abaixo.',
+    naText: 'Esta TV não deixa trocar pela tela; o player abre ao ligar pela permissão "Sobrepor". Para fixar, use "Liberar tudo de uma vez".',
   },
   {
     key: 'sobrepor', title: 'Sobrepor a outros apps', open: 'sobrepor',
