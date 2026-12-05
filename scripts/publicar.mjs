@@ -18,7 +18,7 @@
 // Opções: --sem-testes, --sem-segredos, --sem-firebase, --sem-esperar, --conferir.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -113,6 +113,13 @@ must('git', ['fetch', 'origin', 'main'], 'Não consegui buscar a main no GitHub 
 if (git('merge-base', '--is-ancestor', 'origin/main', 'HEAD').code !== 0) parar(`A main do GitHub tem commits que o ramo ${ramo} não tem. Rode "git merge origin/main" antes.`);
 const antes = (await conferir())?.player?.version || null;
 ok(`Ramo ${ramo}, ${git('rev-list', '--count', 'origin/main..HEAD').out} commits novos.`);
+// Dependência nova (o package-lock mudou depois do último "npm install"): instala antes de testar e
+// compilar. Foi o que quebrou a 0.3.44 (fontes novas do painel sem estar em node_modules).
+const mtime = (f) => { try { return statSync(path.join(RAIZ, f)).mtimeMs; } catch { return 0; } };
+if (mtime('package-lock.json') > mtime('node_modules/.package-lock.json')) {
+  passo('Instalando as dependências novas (npm install)');
+  must('npm', ['install', '--no-audit', '--no-fund'], 'O "npm install" falhou (internet?). Rode de novo.');
+}
 if (!flag('--sem-testes')) {
   passo('Testes');
   must('npm', ['test'], 'Os testes falharam: nada foi publicado.');
