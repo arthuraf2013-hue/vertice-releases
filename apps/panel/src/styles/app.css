@@ -2201,3 +2201,18 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-map-cars i.is-stopped { background: #2d64a8; }
 .vx-map-cars i.is-stale { background: #b4470c; }
 .vx-map-cars i.is-error { background: #9b1c1c; }
+/* Cadastro do veículo (tela em veículo) */
+.vx-vehicle { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--line-soft); border-radius: 12px; background: var(--bg-subtle, rgba(0,0,0,.015)); display: grid; gap: var(--space-3); }
+.vx-vehicle-head { display: flex; align-items: center; gap: var(--space-2); }
+.vx-vehicle-head .vx-ico { width: 18px; height: 18px; }
+.vx-vehicle-colors { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.vx-vehicle-colors button { width: 26px; height: 26px; border-radius: 50%; background: var(--c); border: 2px solid var(--line); cursor: pointer; }
+.vx-vehicle-colors button.is-on { outline: 3px solid var(--primary); outline-offset: 2px; }
+.vx-map-car span { width: 44px; height: 44px; background: color-mix(in srgb, var(--c) 22%, #fff); border-color: var(--c); }
+.vx-map-car svg { display: block; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); transition: transform .6s; }
+.vx-map-cars-km { display: grid; justify-items: end; gap: 2px; }
+.vx-dens-ctrl { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; }
+.vx-dens-hora { display: grid; gap: 4px; margin: var(--space-3) 0 var(--space-2); font-size: 13px; }
+.vx-dens-hora input { width: 100%; accent-color: var(--primary); }
+.vx-dens-legend { margin-top: var(--space-3); }
+.vx-warn-text { color: var(--status-warn, #b4470c); }

@@ -34,3 +34,17 @@ describe('localização em tempo real', () => {
     expect(positionState({ at: now - 600_000 }, now).key).toBe('stale');
   });
 });
+
+describe('cadastro do veículo', async () => {
+  const { formatPlate, validPlate, normalizeVehicle, vehicleLabel } = await import('./tracking.js');
+  it('placa, normalização e rótulo', () => {
+    expect(formatPlate('abc1234')).toBe('ABC-1234');
+    expect(formatPlate('abc 1d23')).toBe('ABC1D23');
+    expect(validPlate('ABC-1234')).toBe(true);
+    expect(validPlate('ABC1D23')).toBe(true);
+    expect(validPlate('AB12345')).toBe(false);
+    const v = normalizeVehicle({ kind: 'nave', plate: 'pqr2b34', model: 'Onix', color: 'prata', year: '2022', service: 'Uber', driver: 'Carlos' });
+    expect(v.kind).toBe('carro');
+    expect(vehicleLabel(v)).toBe('Onix prata · PQR2B34 · Carlos (Uber)');
+  });
+});

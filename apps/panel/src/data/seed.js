@@ -194,6 +194,7 @@ export function seedDemo({ set: put }) {
     code: 'VTX-0012', name: 'Tablet do carro · Carlos', unitId: 'u1', groupIds: [], orientation: 'landscape', platform: 'android',
     appVersion: '0.3.9', resolution: '1280×800', deviceUid: 'dev-s12', pairedAt: now - 6 * 1440 * MIN, lastSeen: now - 1 * MIN, simulate: 'live',
     orderBoard: { ...ORDER_BOARD_DEFAULTS, mode: 'off' }, tracking: { on: true, sec: 15 },
+    vehicle: { kind: 'carro', plate: 'PQR2B34', model: 'Onix', color: 'prata', year: '2022', service: 'Uber', driver: 'Carlos Souza', phone: '(81) 99876-5432', notes: 'Tablet no encosto do banco do motorista' },
     files: { ready: media.map((x) => x[0]), pending: [], status: 'synced', at: now - 5 * MIN },
     nowPlaying: { mediaId: 'm1', name: 'Pão francês.png' },
   });

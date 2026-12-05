@@ -72,3 +72,45 @@ export const POSITION_ERRORS = {
   sinal: 'Sem sinal de GPS',
   indisponivel: 'Este aparelho não informa localização',
 };
+
+/* ---------------- Cadastro do veículo ---------------- */
+
+export const VEHICLE_KINDS = {
+  carro: 'Carro', moto: 'Moto', van: 'Van', onibus: 'Ônibus', caminhao: 'Caminhão', foodtruck: 'Food truck', outro: 'Outro',
+};
+export const VEHICLE_SERVICES = ['Uber', '99', 'inDrive', 'Táxi', 'Particular', 'Frota da empresa', 'Outro'];
+export const VEHICLE_COLORS = {
+  branco: '#f4f4f5', prata: '#c0c4cc', cinza: '#6b7280', preto: '#1f2937', vermelho: '#dc2626', azul: '#2563eb',
+  verde: '#16a34a', amarelo: '#facc15', laranja: '#f97316', marrom: '#7c4a2d', bege: '#d6c29a', vinho: '#7f1d1d',
+};
+
+/** Placa no padrão antigo (ABC-1234) ou Mercosul (ABC1D23), em maiúsculas. */
+export function formatPlate(v = '') {
+  const t = String(v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
+  return /^[A-Z]{3}\d{4}$/.test(t) ? `${t.slice(0, 3)}-${t.slice(3)}` : t;
+}
+export const validPlate = (v = '') => /^[A-Z]{3}-?\d[A-Z0-9]\d{2}$/.test(String(v).toUpperCase());
+
+export function normalizeVehicle(v = {}) {
+  const s = (x, n) => String(x || '').trim().slice(0, n);
+  return {
+    kind: VEHICLE_KINDS[v.kind] ? v.kind : 'carro',
+    plate: formatPlate(v.plate),
+    model: s(v.model, 60),
+    color: VEHICLE_COLORS[v.color] ? v.color : '',
+    year: /^\d{4}$/.test(String(v.year || '')) ? String(v.year) : '',
+    service: VEHICLE_SERVICES.includes(v.service) ? v.service : '',
+    driver: s(v.driver, 60),
+    phone: s(v.phone, 20),
+    notes: s(v.notes, 200),
+  };
+}
+
+/** "Onix prata · ABC1D23 · Carlos (Uber)". */
+export function vehicleLabel(v) {
+  if (!v) return '';
+  const n = normalizeVehicle(v);
+  const carro = [n.model, n.color].filter(Boolean).join(' ');
+  const quem = n.driver ? `${n.driver}${n.service ? ` (${n.service})` : ''}` : n.service;
+  return [carro || VEHICLE_KINDS[n.kind], n.plate, quem].filter(Boolean).join(' · ');
+}
