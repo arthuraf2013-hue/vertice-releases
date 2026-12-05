@@ -2216,3 +2216,8 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-dens-hora input { width: 100%; accent-color: var(--primary); }
 .vx-dens-legend { margin-top: var(--space-3); }
 .vx-warn-text { color: var(--status-warn, #b4470c); }
+/* Ordem do menu: A–Z ou ordem de configuração */
+.vx-nav-order { display: flex; align-items: center; gap: 4px; margin: 14px 8px 2px; padding: 4px; border: 1px solid var(--line-soft); border-radius: var(--radius-md); font-size: 11px; }
+.vx-nav-order span { flex: 1; padding-left: 6px; color: var(--ink-faint); font-weight: 600; }
+.vx-nav-order button { border: 0; background: transparent; color: var(--ink-muted, var(--ink)); padding: 5px 9px; border-radius: 6px; font: 700 11px var(--font-body, inherit); cursor: pointer; }
+.vx-nav-order button.is-on { background: var(--primary); color: var(--on-primary); }
