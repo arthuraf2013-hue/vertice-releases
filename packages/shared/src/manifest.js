@@ -445,7 +445,8 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
   // Som ambiente: uma rádio tocando de fundo enquanto as mídias passam (baixa quando entra vídeo com som).
   const amb = screen.ambientMediaId ? mediaById.get(screen.ambientMediaId) : null;
   const ambientUrl = amb?.app?.kind === 'radio' ? String(amb.app.config?.url || '').trim() : '';
-  const ambient = ambientUrl && audioKind(ambientUrl) ? { url: ambientUrl, name: amb.name || '', volume: Math.max(5, Math.min(100, Number(screen.ambientVolume) || 40)) } : null;
+  // always: toca 24 h, também com a loja fechada (senão para fora do expediente).
+  const ambient = ambientUrl && audioKind(ambientUrl) ? { url: ambientUrl, name: amb.name || '', volume: Math.max(5, Math.min(100, Number(screen.ambientVolume) || 40)), always: !!screen.ambientAlways } : null;
   return {
     screen: {
       id: screen.id,

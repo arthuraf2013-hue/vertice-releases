@@ -216,7 +216,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
   const [f, setF] = useState(() => ({
     name: screen.name || '', unitId: screen.unitId || '', groupIds: screen.groupIds || [],
     display: screenDisplay(screen), orderBoard: { ...ORDER_BOARD_DEFAULTS, ...(screen.orderBoard || {}) },
-    ambientMediaId: screen.ambientMediaId || '', ambientVolume: Number(screen.ambientVolume) || 40, soundtrackZone: screen.soundtrackZone || null,
+    ambientMediaId: screen.ambientMediaId || '', ambientVolume: Number(screen.ambientVolume) || 40, ambientAlways: !!screen.ambientAlways, soundtrackZone: screen.soundtrackZone || null,
     hoursMode: ['own', 'client'].includes(screen.hoursMode) ? screen.hoursMode : 'always',
     hours: { ...HOURS_DEFAULTS, ...(screen.hours || {}), enabled: true },
     placement: screen.audienceSetup?.placement || 'interna',
@@ -242,7 +242,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
         name: f.name.trim() || screen.code, unitId: f.unitId || null, groupIds: f.groupIds,
         display: f.display, orientation: orientationOf(f.display.rotation), calibrateUntil: 0,
         orderBoard: { ...ob, overlaySec: Number(ob.overlaySec), readyTtlMin: Number(ob.readyTtlMin) },
-        ambientMediaId: f.ambientMediaId || null, ambientVolume: Number(f.ambientVolume) || 40, soundtrackZone: f.soundtrackZone || null,
+        ambientMediaId: f.ambientMediaId || null, ambientVolume: Number(f.ambientVolume) || 40, ambientAlways: !!(f.ambientMediaId && f.ambientAlways), soundtrackZone: f.soundtrackZone || null,
         // Horário: o do cliente (unidade/empresa) ou o individual desta tela.
         hoursMode: f.hoursMode, hours: f.hoursMode === 'own' ? { ...f.hours } : (screen.hours || null),
         audienceSetup: { ...(screen.audienceSetup || {}), placement: f.placement },
@@ -408,13 +408,22 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
 
         <div className="vx-subsection">
           <h3 className="vx-subtitle"><Icon name="radio" />Som ambiente</h3>
-          <p className="vx-help">Uma rádio tocando de fundo pela própria TV (some sozinha quando entra um vídeo com som e fica muda fora do expediente), ou a música licenciada da Soundtrack, que toca no player dela e você controla daqui.</p>
+          <p className="vx-help">Uma rádio tocando de fundo pela própria TV (some sozinha quando entra um vídeo com som; fora do expediente para, ou toca 24 h se você ligar), ou a música licenciada da Soundtrack, que toca no player dela e você controla daqui.</p>
           <div className="vx-form-row">
             <Select label="Rádio de fundo" value={f.ambientMediaId} disabled={readOnly} onChange={(e) => setF({ ...f, ambientMediaId: e.target.value })}
               options={[{ value: '', label: radios.length ? 'Sem som ambiente' : 'Crie uma rádio em Aplicativos' }, ...radios.map((m) => ({ value: m.id, label: m.name }))]} />
             <Select label="Volume" value={String(f.ambientVolume)} disabled={readOnly || !f.ambientMediaId} onChange={(e) => setF({ ...f, ambientVolume: Number(e.target.value) })}
               options={[15, 25, 40, 60, 80, 100].map((v) => ({ value: String(v), label: `${v}%` }))} />
           </div>
+          {f.ambientMediaId && (
+            <>
+              <Toggle label="Tocar 24 horas (também com a loja fechada)" checked={!!f.ambientAlways} disabled={readOnly}
+                onChange={(ambientAlways) => setF({ ...f, ambientAlways })} />
+              <p className="vx-help">{f.ambientAlways
+                ? 'A música não para: segue tocando fora do expediente e com a tela de "Fechado". Se a rádio cair, o player reconecta sozinho. Arquivo de música (mp3) repete sem parar.'
+                : 'Fora do expediente a música para e volta sozinha quando a loja abre.'}</p>
+            </>
+          )}
           <SoundtrackZonePick companyId={companyId} value={f.soundtrackZone} disabled={readOnly} onChange={(soundtrackZone) => setF({ ...f, soundtrackZone })} />
           {f.soundtrackZone && <SoundtrackControls companyId={companyId} zone={f.soundtrackZone} canEdit={!readOnly} />}
         </div>
