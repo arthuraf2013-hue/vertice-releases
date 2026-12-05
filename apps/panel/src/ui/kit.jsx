@@ -371,7 +371,7 @@ export function Table({ columns, rows, rowKey = (r) => r.id, onRowClick, empty, 
         <tbody>
           {shown.map((r) => (
             <tr key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} className={onRowClick ? 'is-clickable' : ''}>
-              {columns.map((c) => <td key={c.key} style={{ textAlign: c.align }}>{c.render ? c.render(r) : r[c.key]}</td>)}
+              {columns.map((c) => <td key={c.key} data-label={typeof c.label === 'string' ? c.label : ''} style={{ textAlign: c.align }}>{c.render ? c.render(r) : r[c.key]}</td>)}
             </tr>
           ))}
         </tbody>

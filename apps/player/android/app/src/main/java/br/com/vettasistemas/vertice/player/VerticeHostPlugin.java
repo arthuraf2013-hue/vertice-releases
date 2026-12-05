@@ -136,6 +136,9 @@ public class VerticeHostPlugin extends Plugin {
             dono = dpm != null && dpm.isDeviceOwnerApp(getContext().getPackageName());
         } catch (Exception ignored) { }
         r.put("deviceOwner", dono);
+        // Última vez que o player caiu e reabriu sozinho (motivo vai para o diagnóstico do painel).
+        JSObject queda = Quedas.info(getContext());
+        if (queda != null) r.put("lastCrash", queda);
         String origem = null;
         try {
             if (Build.VERSION.SDK_INT >= 30) origem = getContext().getPackageManager().getInstallSourceInfo(getContext().getPackageName()).getInstallingPackageName();
