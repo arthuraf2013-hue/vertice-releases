@@ -61,15 +61,20 @@ export function PermissionsScreen({ list, refresh, skip }) {
     setAviso(p.hint);
     setTried((t) => ({ ...t, [p.key]: true }));
     try {
-      if (p.open === 'launcher') await host.makeDefaultLauncher();
-      else await host.openSettings(p.open);
+      if (p.open === 'launcher') {
+        const r = await host.makeDefaultLauncher();
+        if (r?.how === 'travada') setAviso('Esta TV não deixa trocar a tela inicial pela tela. Use o comando ADB abaixo, ou toque em "Não tem essa opção".');
+      } else {
+        // Se a pessoa não voltar das configurações, o player volta sozinho em 2 min.
+        await host.openSettings(p.open, { backInSec: 120 });
+      }
     } catch (e) {
       setAviso(`Não abriu a configuração: ${e?.message || e}`);
     }
     setTimeout(refresh, 800);
   };
 
-  const done = list.length - missing.length;
+  const done = list.length - missing.length; // 'na' e pulada contam como resolvidas
   return (
     <div className="tv tv-system vx-perm" ref={ref}>
       <div className="vx-perm-box">
@@ -80,10 +85,10 @@ export function PermissionsScreen({ list, refresh, skip }) {
         <ol className="vx-perm-list">
           {list.map((p, i) => (
             <li key={p.key} className={`vx-perm-row is-${p.status}`}>
-              <span className="vx-perm-n">{p.status === 'ok' ? '✓' : p.status === 'skipped' ? '–' : i + 1}</span>
+              <span className="vx-perm-n">{p.status === 'ok' ? '✓' : p.status === 'skipped' || p.status === 'na' ? '–' : i + 1}</span>
               <div className="vx-perm-text">
                 <b>{p.title}</b>
-                <span>{p.status === 'skipped' ? 'Este aparelho não tem essa opção (pulada).' : tried[p.key] && p.status === 'missing' ? p.hint : p.why}</span>
+                <span>{p.status === 'na' ? p.naText : p.status === 'skipped' ? 'Este aparelho não tem essa opção (pulada).' : tried[p.key] && p.status === 'missing' ? p.hint : p.why}</span>
               </div>
               {p.status === 'missing' && (
                 <div className="vx-perm-actions">

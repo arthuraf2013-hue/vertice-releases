@@ -83,7 +83,8 @@ export const host = {
   async makeDefaultLauncher() {
     if (shell === 'electron') return (await desktop.makeDefaultLauncher?.()) ?? false;
     if (shell === 'android') {
-      try { return (await Native.makeDefaultLauncher()).opened; } catch { return Native.otherLauncher().then(() => true); }
+      // { opened, how } — how: 'dono', 'ja', 'papel', 'escolha', 'config' ou 'travada' (Android TV).
+      try { return await Native.makeDefaultLauncher(); } catch { return Native.otherLauncher().then(() => ({ opened: true })); }
     }
     return false;
   },
@@ -96,9 +97,9 @@ export const host = {
     } catch { /* aparelho sem suporte */ }
     return false;
   },
-  openSettings(chave) {
+  openSettings(chave, { backInSec = 0 } = {}) {
     if (shell === 'electron') return desktop.settings(chave);
-    if (shell === 'android') return Native.openSettings({ screen: chave });
+    if (shell === 'android') return Native.openSettings({ screen: chave, backInSec });
     return Promise.resolve(false);
   },
 

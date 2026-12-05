@@ -164,6 +164,10 @@ public final class Frente extends BroadcastReceiver {
             trazer(c, "manter na frente");
             // Confere de novo: se o Android recusou ou alguém saiu outra vez, tenta no próximo intervalo.
             agendar(c, StayFront.intervaloMs(c), "ficar", tentativa + 1);
+        } else if ("voltar".equals(motivo)) {
+            // Saiu para liberar uma permissão (configurações, escolha de tela inicial) e não voltou.
+            trazer(c, "voltar das permissões");
+            if (tentativa < 1) agendar(c, 60000, "voltar", tentativa + 1);
         } else {
             trazer(c, "ligou (tentativa " + (tentativa + 1) + ")");
             // Algumas TV Box mostram a tela inicial delas por cima logo depois de ligar: tenta de novo.

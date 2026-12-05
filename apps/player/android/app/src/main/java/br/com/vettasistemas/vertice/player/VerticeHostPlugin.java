@@ -184,7 +184,14 @@ public class VerticeHostPlugin extends Plugin {
     public void openSettings(PluginCall call) {
         String tela = call.getString("screen", "geral");
         // Configurar Wi-Fi, data etc. leva tempo: o "manter na frente" espera 15 min (só o painel desliga de vez).
-        StayFront.pause(getContext());
+        // Da tela de permissões (backInSec): o player volta sozinho nesse tempo, mesmo sem "manter na frente".
+        int volta = call.getInt("backInSec", 0);
+        if (volta > 0) {
+            StayFront.pause(getContext(), volta * 1000L);
+            Frente.agendar(getContext(), volta * 1000L, "voltar", 0);
+        } else {
+            StayFront.pause(getContext());
+        }
         Uri pacote = Uri.parse("package:" + getContext().getPackageName());
         Intent i;
         switch (tela) {
@@ -297,10 +304,12 @@ public class VerticeHostPlugin extends Plugin {
     /** Pede ao Android para usar o Vértice como tela inicial padrão (o jeito muda com a versão). */
     @PluginMethod
     public void makeDefaultLauncher(PluginCall call) {
-        StayFront.pause(getContext());
+        // Se a escolha levar para outra tela inicial, o player volta sozinho em 2 min.
+        StayFront.pause(getContext(), 120_000L);
+        Frente.agendar(getContext(), 120_000L, "voltar", 0);
         JSObject r = new JSObject();
         String como = LauncherPadrao.request(getActivity() != null ? getActivity() : getContext());
-        r.put("opened", como != null);
+        r.put("opened", como != null && !"travada".equals(como));
         r.put("how", como);
         call.resolve(r);
     }
