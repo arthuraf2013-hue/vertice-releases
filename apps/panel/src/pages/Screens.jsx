@@ -5,7 +5,7 @@ import {
   normalizePairingCode, isValidPairingCode, PAIRING_KIND, formatDateTime, timeAgo,
   screenDisplay, orientationOf, CALIBRATION_MS,
   HOURS_DEFAULTS, hoursSource, AUDIENCE_PLACEMENTS, clonePlan, cloneManyPlan, cloneSummary, CLONE_LISTS, linkModelOf, linkedFollowers,
-  normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN, normalizeTracking, TRACKING_INTERVALS, positionState,
+  normalizeStayFront, stayFrontSummary, STAY_FRONT_DELAYS, STAY_FRONT_PAUSE_MIN, normalizeTracking, TRACKING_INTERVALS, positionState, normalizeVehicle, VEHICLE_KINDS, VEHICLE_SERVICES, VEHICLE_COLORS, formatPlate, validPlate,
   GROUP_ASPECTS, normalizeGroupTemplate, groupTemplatePatch, groupSaveOps,
 } from '@vertice/shared';
 import { useSession, useUnitFilter } from '../session.jsx';
@@ -272,6 +272,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
     placement: screen.audienceSetup?.placement || 'interna',
     stayFront: normalizeStayFront(screen.stayFront),
     tracking: normalizeTracking(screen.tracking),
+    vehicle: normalizeVehicle(screen.vehicle || {}),
   }));
   const radios = [...(mediaById?.values?.() || [])].filter((m) => m.app?.kind === 'radio');
   const [calibUntil, setCalibUntil] = useState(() => Number(screen.calibrateUntil) || 0);
@@ -299,6 +300,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
         audienceSetup: { ...(screen.audienceSetup || {}), placement: f.placement },
         stayFront: normalizeStayFront(f.stayFront),
         tracking: normalizeTracking(f.tracking),
+        vehicle: f.tracking.on ? normalizeVehicle(f.vehicle) : (screen.vehicle || null),
         // Entrou num grupo que replica a configuração: recebe a do modelo do grupo.
         ...joinedPatch,
       });
@@ -455,6 +457,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
               <Field label="Agora"><LivePosition screen={screen} sec={f.tracking.sec} /></Field>
             </div>
           )}
+          {f.tracking.on && <VehicleFields value={f.vehicle} onChange={(vehicle) => setF({ ...f, vehicle })} disabled={readOnly} />}
         </div>
 
         <div className="vx-subsection">
@@ -945,6 +948,42 @@ function LivePosition({ screen, sec }) {
       <StatusBadge status={tone}>{st.label}</StatusBadge>
       {st.at ? <span className="vx-faint">atualizada {timeAgo(st.at, now)}{pos?.acc ? ` · precisão ${pos.acc} m` : ''}</span> : <span className="vx-faint">{st.key === 'error' ? 'Libere na TV (a tela de permissões mostra o que falta).' : 'Aparece aqui assim que a TV mandar a primeira posição.'}</span>}
       {pos?.lat != null && <Link className="vx-link" to={`/mapa?tela=${screen.id}`}>Ver no mapa</Link>}
+    </div>
+  );
+}
+
+/** Cadastro do veículo onde a tela está (aparece no mapa e nos relatórios). */
+function VehicleFields({ value: v, onChange, disabled }) {
+  const set = (patch) => onChange({ ...v, ...patch });
+  const placaRuim = v.plate && !validPlate(v.plate);
+  return (
+    <div className="vx-vehicle">
+      <div className="vx-vehicle-head"><Icon name="cart" /><b>Veículo</b><span className="vx-faint">aparece no mapa com a placa e o motorista</span></div>
+      <div className="vx-form-row">
+        <Select label="Tipo" value={v.kind} disabled={disabled} onChange={(e) => set({ kind: e.target.value })}
+          options={Object.entries(VEHICLE_KINDS).map(([value, label]) => ({ value, label }))} />
+        <Input label="Placa" value={v.plate} disabled={disabled} maxLength={8} placeholder="ABC1D23" onChange={(e) => set({ plate: formatPlate(e.target.value) })}
+          error={placaRuim ? 'Placa no formato ABC-1234 ou ABC1D23' : undefined} />
+        <Input label="Modelo" value={v.model} disabled={disabled} maxLength={60} placeholder="Ex.: Onix, HB20, Spin" onChange={(e) => set({ model: e.target.value })} />
+      </div>
+      <div className="vx-form-row">
+        <Field label="Cor">
+          <div className="vx-vehicle-colors" role="radiogroup" aria-label="Cor do veículo">
+            {Object.entries(VEHICLE_COLORS).map(([k, c]) => (
+              <button key={k} type="button" role="radio" aria-checked={v.color === k} title={k} disabled={disabled}
+                className={v.color === k ? 'is-on' : ''} style={{ '--c': c }} onClick={() => set({ color: v.color === k ? '' : k })} />
+            ))}
+          </div>
+        </Field>
+        <Input label="Ano" value={v.year} disabled={disabled} maxLength={4} inputMode="numeric" placeholder="2023" onChange={(e) => set({ year: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
+      </div>
+      <div className="vx-form-row">
+        <Input label="Motorista" value={v.driver} disabled={disabled} maxLength={60} placeholder="Nome de quem dirige" onChange={(e) => set({ driver: e.target.value })} />
+        <Input label="Telefone do motorista" value={v.phone} disabled={disabled} maxLength={20} inputMode="tel" placeholder="(81) 99999-0000" onChange={(e) => set({ phone: e.target.value })} />
+        <Select label="Trabalha com" value={v.service} disabled={disabled} onChange={(e) => set({ service: e.target.value })}
+          options={[{ value: '', label: '—' }, ...VEHICLE_SERVICES.map((x) => ({ value: x, label: x }))]} />
+      </div>
+      <Input label="Observações" value={v.notes} disabled={disabled} maxLength={200} placeholder="Ex.: tablet no encosto do banco do motorista" onChange={(e) => set({ notes: e.target.value })} />
     </div>
   );
 }

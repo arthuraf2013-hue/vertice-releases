@@ -27,6 +27,7 @@ export * from './agent.js';
 export * from './overlay.js';
 export * from './launcher.js';
 export * from './tracking.js';
+export * from './density.js';
 export * from './audience.js';
 export * from './clone.js';
 export * from './coach.js';

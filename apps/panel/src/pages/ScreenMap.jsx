@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { screenStatus, STATUS_LABEL, positionState, trackKm } from '@vertice/shared';
+import {
+  screenStatus, STATUS_LABEL, positionState, trackKm, vehicleLabel, VEHICLE_COLORS, normalizeVehicle,
+  densityQuery, parseDensity, densityGrid, peopleAt, densityLevel, trackExposure,
+} from '@vertice/shared';
 import { useSearchParams } from 'react-router-dom';
 import { useSession } from '../session.jsx';
 import { useCol, useNow, useDoc } from '../data/hooks.js';
@@ -41,6 +44,28 @@ function unitState(screens, now) {
   return { worst, online: count('online'), warn: count('warn') + count('sync'), offline: count('offline'), total: st.length };
 }
 
+const OVERPASS = 'https://overpass-api.de/api/interpreter';
+
+/** Carro visto de cima, apontando para a direção do movimento (0° = norte). */
+function carSvg(body, heading, kind) {
+  const h = kind === 'onibus' || kind === 'caminhao' ? 46 : kind === 'moto' ? 26 : 36;
+  const w = kind === 'moto' ? 10 : 18;
+  const x = (24 - w) / 2;
+  return `<svg viewBox="0 0 24 48" width="20" height="40" style="transform:rotate(${heading}deg)"><rect x="${x}" y="${(48 - h) / 2}" width="${w}" height="${h}" rx="${kind === 'moto' ? 5 : 6}" fill="${body}" stroke="#0b1534" stroke-width="1.6"/>`
+    + (kind === 'moto' ? '' : `<rect x="${x + 2.5}" y="${(48 - h) / 2 + 7}" width="${w - 5}" height="7" rx="2" fill="#0b1534" opacity=".8"/><rect x="${x + 2.5}" y="${(48 + h) / 2 - 11}" width="${w - 5}" height="5" rx="2" fill="#0b1534" opacity=".6"/>`)
+    + `<circle cx="${x + 3}" cy="${(48 - h) / 2 + 2}" r="1.5" fill="#fde047"/><circle cx="${x + w - 3}" cy="${(48 - h) / 2 + 2}" r="1.5" fill="#fde047"/></svg>`;
+}
+
+/** Hora com mais gente somando a área inteira. */
+function picoHora(cells, dia) {
+  let best = 0; let bestH = 12;
+  for (let h = 0; h < 24; h++) {
+    const t = cells.reduce((a, c) => a + peopleAt(c, h, dia), 0);
+    if (t > best) { best = t; bestH = h; }
+  }
+  return bestH;
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
@@ -67,6 +92,12 @@ export function ScreenMap() {
   const [sel, setSel] = useState(() => params.get('tela'));
   const vLayer = useRef(null);
   const onFeed = useMemo(() => (id, data) => setLive((m) => ({ ...m, [id]: { ...m[id], ...data } })), []);
+  // Densidade de pessoas (estimativa por local e horário) na área do mapa.
+  const dLayer = useRef(null);
+  const [dens, setDens] = useState({ on: false, loading: false, err: '', bbox: null, points: [] });
+  const [hora, setHora] = useState(() => new Date().getHours());
+  const [dia, setDia] = useState(() => new Date().getDay());
+  const cells = useMemo(() => (dens.bbox ? densityGrid(dens.points, dens.bbox, 400) : []), [dens.points, dens.bbox]);
 
   const byUnit = useMemo(() => {
     const m = new Map();
@@ -84,6 +115,7 @@ export function ScreenMap() {
       map.current = L.map(box.current, { zoomControl: true, attributionControl: true }).setView([-8.05, -34.9], 12);
       L.tileLayer(TILES, { maxZoom: 19, attribution: ATTRIB }).addTo(map.current);
       layer.current = L.layerGroup().addTo(map.current);
+      dLayer.current = L.layerGroup().addTo(map.current);
       vLayer.current = L.layerGroup().addTo(map.current);
       map.current.on('click', async (e) => {
         const u = placingRef.current;
@@ -147,14 +179,16 @@ export function ScreenMap() {
       if (pos?.lat == null) continue;
       const st = positionState(pos, now, sc.tracking?.sec);
       const c = { moving: '#11724f', stopped: '#2d64a8', stale: '#b4470c', error: '#9b1c1c', none: '#5f6e84' }[st.key];
+      const v = sc.vehicle ? normalizeVehicle(sc.vehicle) : null;
       const icon = L.divIcon({
         className: 'vx-map-car',
-        html: `<span class="${sel === sc.id ? 'is-sel' : ''}" style="--c:${c}"><i style="transform:rotate(${(Number(pos.heading) || 0) - 90}deg)">${st.key === 'moving' ? '➤' : '●'}</i></span><b>${esc(sc.name)}</b>`,
-        iconSize: [36, 36],
-        iconAnchor: [18, 18],
+        html: `<span class="${sel === sc.id ? 'is-sel' : ''}" style="--c:${c}">${carSvg(VEHICLE_COLORS[v?.color] || '#f4f4f5', Number(pos.heading) || 0, v?.kind)}</span><b>${esc(v?.plate || sc.name)}</b>`,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
       });
       const mk = L.marker([pos.lat, pos.lng], { icon, title: sc.name, zIndexOffset: 1000 }).addTo(vLayer.current);
-      mk.bindPopup(`<div class="vx-map-pop"><b>${esc(sc.name)}</b><span>${esc(st.label)}</span><span>Atualizada ${esc(st.at ? new Date(st.at).toLocaleTimeString('pt-BR') : '—')}${pos.acc ? ` · precisão ${pos.acc} m` : ''}</span>${d.points?.length ? `<span>Hoje: ${trackKm(d.points)} km</span>` : ''}<a href="#/telas?tela=${sc.id}">Abrir a tela</a></div>`);
+      const expo = sel === sc.id && d.points?.length > 1 && cells.length ? trackExposure(d.points, cells) : 0;
+      mk.bindPopup(`<div class="vx-map-pop"><b>${esc(sc.name)}</b>${v ? `<span>${esc(vehicleLabel(v))}</span>` : ''}${v?.phone ? `<span>Tel.: ${esc(v.phone)}</span>` : ''}<span>${esc(st.label)}</span>${expo ? `<span>≈ ${expo.toLocaleString('pt-BR')} pessoas no caminho hoje (estimativa)</span>` : ''}<span>Atualizada ${esc(st.at ? new Date(st.at).toLocaleTimeString('pt-BR') : '—')}${pos.acc ? ` · precisão ${pos.acc} m` : ''}</span>${d.points?.length ? `<span>Hoje: ${trackKm(d.points)} km</span>` : ''}<a href="#/telas?tela=${sc.id}">Abrir a tela</a></div>`);
       mk.on('click', () => setSel(sc.id));
       if (sel === sc.id && focused.current !== sc.id) {
         focused.current = sc.id;
@@ -163,7 +197,48 @@ export function ScreenMap() {
         else map.current.setView([pos.lat, pos.lng], Math.max(map.current.getZoom(), 15));
       }
     }
-  }, [tracked, live, sel, now, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tracked, live, sel, now, ready, cells]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Quadrados da densidade, com a cor pela faixa de pessoas por hora naquela hora e dia.
+  useEffect(() => {
+    const L = window.L;
+    if (!L || !dLayer.current) return;
+    dLayer.current.clearLayers();
+    if (!dens.on) return;
+    for (const c of cells) {
+      const pph = peopleAt(c, hora, dia);
+      const lv = densityLevel(pph);
+      const r = L.rectangle([[c.s, c.w], [c.n, c.e]], { stroke: false, fillColor: lv.color, fillOpacity: lv.key === 'baixa' ? 0.18 : 0.38, interactive: true });
+      const k = c.counts || {};
+      r.bindTooltip(`<b>≈ ${pph.toLocaleString('pt-BR')} pessoas/h</b> · ${lv.label}<br>${[k.shop && `${k.shop} lojas`, k.food && `${k.food} lugares de comida`, k.bus && `${k.bus} pontos de ônibus`, k.station && `${k.station} estações`, k.school && `${k.school} escolas`, k.office && `${k.office} escritórios`, k.health && `${k.health} saúde`, k.bank && `${k.bank} bancos`].filter(Boolean).join(', ')}`, { sticky: true });
+      r.addTo(dLayer.current);
+    }
+  }, [cells, hora, dia, dens.on, ready]);
+
+  // Mede a área visível (até ~12 km de lado) no OpenStreetMap.
+  const medir = async () => {
+    const m = map.current;
+    if (!m) return;
+    const b = m.getBounds();
+    let bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+    const ladoKm = Math.max((bbox[2] - bbox[0]) * 111, (bbox[3] - bbox[1]) * 111 * Math.cos((bbox[0] * Math.PI) / 180));
+    // Área grande demais: mede 12 km em volta do centro do mapa.
+    if (ladoKm > 12) {
+      const c = m.getCenter();
+      const dLat = 6 / 111;
+      const dLng = 6 / (111 * Math.cos((c.lat * Math.PI) / 180));
+      bbox = [Math.max(bbox[0], c.lat - dLat), Math.max(bbox[1], c.lng - dLng), Math.min(bbox[2], c.lat + dLat), Math.min(bbox[3], c.lng + dLng)];
+    }
+    setDens((d) => ({ ...d, on: true, loading: true, err: '' }));
+    try {
+      const r = await fetch(OVERPASS, { method: 'POST', body: new URLSearchParams({ data: densityQuery(bbox) }), signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) throw new Error(r.status === 429 ? 'O OpenStreetMap pediu um tempo. Tente de novo em 1 minuto.' : `OpenStreetMap respondeu ${r.status}.`);
+      const points = parseDensity(await r.json());
+      setDens({ on: true, loading: false, err: points.length ? '' : 'Nada mapeado nesta área.', bbox, points });
+    } catch (e) {
+      setDens((d) => ({ ...d, loading: false, err: e.name === 'TimeoutError' ? 'O OpenStreetMap demorou. Tente de novo.' : e.message }));
+    }
+  };
 
   useEffect(() => { box.current?.classList.toggle('is-placing', !!placing); }, [placing]);
 
@@ -199,8 +274,11 @@ export function ScreenMap() {
                     <li key={sc.id}>
                       <button type="button" className={sel === sc.id ? 'is-on' : ''} onClick={() => { setSel(sc.id); focused.current = null; }}>
                         <i className={`is-${st.key}`} />
-                        <span><b>{sc.name}</b><small>{st.label}{st.at ? ` · ${Math.max(0, Math.round((now - st.at) / 1000))} s` : ''}</small></span>
-                        {d.points?.length > 1 && <small className="vx-faint">{trackKm(d.points)} km hoje</small>}
+                        <span><b>{sc.vehicle?.plate || sc.name}</b>{sc.vehicle && <small>{vehicleLabel({ ...sc.vehicle, plate: '' })}</small>}<small>{st.label}{st.at ? ` · ${Math.max(0, Math.round((now - st.at) / 1000))} s` : ''}</small></span>
+                        <span className="vx-map-cars-km">
+                          {d.points?.length > 1 && <small className="vx-faint">{trackKm(d.points)} km hoje</small>}
+                          {dens.on && cells.length > 0 && d.points?.length > 1 && <small className="vx-faint">≈ {trackExposure(d.points, cells).toLocaleString('pt-BR')} pessoas</small>}
+                        </span>
                       </button>
                     </li>
                   );
@@ -209,6 +287,31 @@ export function ScreenMap() {
               <p className="vx-help">Clique num veículo para ver o trajeto de hoje. A posição chega sozinha, sem recarregar.</p>
             </Card>
           )}
+          <Card title="Densidade de pessoas" icon="users">
+            <p className="vx-help">Estimativa de quanta gente passa em cada quadrado de 400 m, pelo que existe no lugar (comércio, comida, pontos de ônibus, estações, escolas, escritórios) e pela hora do dia.</p>
+            <div className="vx-dens-ctrl">
+              <Button size="sm" variant={dens.on && cells.length ? 'secondary' : 'primary'} icon="search" loading={dens.loading} onClick={medir}>{cells.length ? 'Medir de novo nesta área' : 'Medir a área do mapa'}</Button>
+              {dens.on && cells.length > 0 && <Button size="sm" variant="ghost" onClick={() => setDens((d) => ({ ...d, on: false }))}>Esconder</Button>}
+            </div>
+            {dens.err && <p className="vx-help vx-warn-text">{dens.err}</p>}
+            {dens.on && cells.length > 0 && (
+              <>
+                <label className="vx-dens-hora"><span>Horário: <b>{String(hora).padStart(2, '0')}h</b></span>
+                  <input type="range" min="0" max="23" value={hora} onChange={(e) => setHora(Number(e.target.value))} aria-label="Horário" />
+                </label>
+                <div className="vx-filter-chips">
+                  {[[new Date().getDay(), 'Hoje'], [3, 'Dia útil'], [6, 'Sábado'], [0, 'Domingo']].map(([v, l]) => (
+                    <button key={l} type="button" className={dia === v && (l !== 'Hoje' || dia === new Date().getDay()) ? 'is-on' : ''} onClick={() => setDia(v)}>{l}</button>
+                  ))}
+                  <button type="button" onClick={() => { setHora(new Date().getHours()); setDia(new Date().getDay()); }}>Agora</button>
+                </div>
+                <ul className="vx-map-legend vx-dens-legend">
+                  {['baixa', 'media', 'alta', 'muito-alta'].map((k) => { const lv = densityLevel({ baixa: 0, media: 80, alta: 250, 'muito-alta': 600 }[k]); return <li key={k}><i style={{ background: lv.color }} />{lv.label}</li>; })}
+                </ul>
+                <p className="vx-help">Pico da área às {String(picoHora(cells, dia)).padStart(2, '0')}h. É estimativa (OpenStreetMap e curva do horário), não contagem.</p>
+              </>
+            )}
+          </Card>
           <Card title="Legenda" icon="pulse" iconTone="neutral">
             <ul className="vx-map-legend">
               {['online', 'warn', 'offline', 'idle'].map((k) => <li key={k}><i style={{ background: COLOR[k] }} />{STATUS_LABEL[k]}</li>)}
