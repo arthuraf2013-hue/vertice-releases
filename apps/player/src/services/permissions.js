@@ -1,17 +1,9 @@
 // Permissões que o player Android exige antes de começar (tela "Permissões do player").
+// Usar como tela inicial é opcional e fica só no menu do operador (não aparece aqui).
 // O estado vem de host.launcherState(): { isDefault, deviceOwner, canAutoOpen, canOverlay, canInstall, exactAlarms, noBatteryLimit }.
 // APK antigo não informa alguns campos: o que não veio não é cobrado.
 
 export const PERMISSIONS = [
-  {
-    key: 'inicial', title: 'Tela inicial: Vértice Player', open: 'launcher',
-    why: 'Ao ligar a TV e ao apertar o botão início, cai direto no player.',
-    hint: 'Escolha "Vértice Player" e depois "Sempre".',
-    ok: (s) => !!(s.isDefault || s.deviceOwner),
-    // Google TV / Android TV: a tela inicial do sistema sempre ganha e nenhum app a substitui. Aí o
-    // item nem aparece: o player abre ao ligar e ao sair do modo de espera pelo "Sobrepor" + vigia.
-    hidden: (s) => !!s.homeLocked,
-  },
   {
     key: 'sobrepor', title: 'Sobrepor a outros apps', open: 'sobrepor',
     why: 'Deixa o player voltar sozinho para a frente e abrir ao ligar.',

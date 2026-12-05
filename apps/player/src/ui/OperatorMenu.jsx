@@ -258,7 +258,7 @@ function MenuPanel({ state, updater, remote, onClose }) {
 
           {can.launcher && (
             <section>
-              <h3>{shell === 'android' ? 'Tela inicial (launcher)' : 'Abrir com o Windows'}</h3>
+              <h3>{shell === 'android' ? 'Tela inicial (opcional)' : 'Abrir com o Windows'}</h3>
               <div className="vx-op-row">
                 <p className="vx-op-status">{!inicial
                   ? (shell === 'android' ? 'Atualize o APK para ver e escolher a tela inicial.' : 'Só na versão instalada.')
@@ -270,7 +270,7 @@ function MenuPanel({ state, updater, remote, onClose }) {
                 {inicial && !inicial.isDefault && !inicial.homeLocked && (
                   <button type="button" className="vx-op-btn" onClick={() => executar(async () => { await host.makeDefaultLauncher(); setTentou(true); await lerInicial(); },
                     shell === 'android' ? 'Escolha "Vértice Player" e, se perguntar, "Sempre".' : 'Ligando…')}>
-                    {shell === 'android' ? 'Usar o Vértice como tela inicial' : 'Abrir junto com o Windows'}
+                    {shell === 'android' ? 'Usar o Vértice como tela inicial (opcional)' : 'Abrir junto com o Windows'}
                   </button>
                 )}
               </div>

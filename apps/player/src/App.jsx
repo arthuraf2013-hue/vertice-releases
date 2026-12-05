@@ -31,7 +31,7 @@ export function App() {
 function Demo({ kind }) {
   if (kind === 'perm') {
     // Demonstração da tela de permissões (duas liberadas, três faltando).
-    const fake = { kind: 'android', isDefault: false, homeLocked: true, canAutoOpen: false, canInstall: true, exactAlarms: false, noBatteryLimit: true };
+    const fake = { kind: 'android', isDefault: false, canAutoOpen: false, canInstall: true, exactAlarms: false, noBatteryLimit: true };
     return <div className="tv-root"><div className="tv-stage"><PermissionsScreen list={permissionList(fake, [])} refresh={() => {}} skip={() => {}} /></div></div>;
   }
   return <DemoState kind={kind} />;
