@@ -20,6 +20,7 @@ import { startHealth } from './services/health.js';
 import { startTasks } from './services/tasks.js';
 import { OverlayLayer } from './ui/Overlay.jsx';
 import { usePermissions, PermissionsScreen } from './ui/Permissions.jsx';
+import { startTracking } from './services/location.js';
 import { permissionList } from './services/permissions.js';
 import { demoState, demoReady } from './demo.js';
 
@@ -91,7 +92,7 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   const cache = device?.cache || state.cache;
   const [empty, setEmpty] = useState(false);
   // Android: enquanto faltar permissão (tela inicial, sobrepor, instalar…), a tela de permissões fica no lugar da programação.
-  const perm = usePermissions(!!device);
+  const perm = usePermissions(!!device, { location: !!manifest?.tracking?.on });
   const config = useMemo(() => ({ ...ORDER_BOARD_DEFAULTS, ...(manifest?.orderBoard || {}) }), [manifest]);
   const { board, queue, shift, latestId } = useReadyAnnouncer(state.orders || [], config, manifest?.screen?.unitId);
   const display = useMemo(() => screenDisplay(manifest?.screen || {}), [manifest]);
@@ -113,6 +114,16 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   // Manter o player na frente (configurado por tela no painel).
   const stayKey = `${!!manifest?.stayFront?.on}:${manifest?.stayFront?.sec || 30}`;
   useEffect(() => { if (manifest && can.stayFront) host.setStayFront(manifest.stayFront); }, [stayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Localização em tempo real (tela em veículo): liga/desliga pelo painel.
+  const trackKey = manifest?.tracking?.on ? `on:${manifest.tracking.sec}` : 'off';
+  useEffect(() => {
+    if (!device || trackKey === 'off') return undefined;
+    return startTracking({
+      sec: manifest.tracking.sec,
+      writePosition: (data) => device.writeLive('position', data),
+      writeTrack: (date, points) => device.writeTrack(date, points),
+    });
+  }, [trackKey, device]); // eslint-disable-line react-hooks/exhaustive-deps
   // Tela inicial padrão: confere ao abrir, a cada 10 min e quando o player volta para a frente.
   useEffect(() => {
     if (!device || phase !== 'paired' || !can.launcher) return undefined;

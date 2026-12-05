@@ -609,6 +609,22 @@ service cloud.firestore {
       }
 
       // Exibições do dia por tela (Relatórios). Id = "{tela}_{AAAA-MM-DD}"; a TV grava os totais do dia.
+      // Trajeto do dia de cada tela em veículo (pontos compactos: t, a, o, v).
+      match /tracks/{id} {
+        function okTrack() {
+          let d = request.resource.data;
+          return isScreen(cid, d.screenId)
+            && d.keys().hasOnly(['screenId', 'date', 'points', 'updatedAt'])
+            && d.date is string && d.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && id == d.screenId + '_' + d.date
+            && d.points is list && d.points.size() <= 3000
+            && d.updatedAt == request.time;
+        }
+        allow read: if isMember(cid);
+        allow create, update: if okTrack();
+        allow delete: if hasRole(cid, 'admin');
+      }
+
       match /playStats/{id} {
         function okStats() {
           let d = request.resource.data;
@@ -679,6 +695,13 @@ service cloud.firestore {
               && d().keys().hasOnly(['at', 'appVersion', 'nativeVersion', 'shell', 'platform', 'model', 'resolution',
                                      'uptimeMin', 'online', 'networkType', 'latency', 'storage', 'sync', 'phase',
                                      'update', 'errors', 'ack'])
+              && d().at == request.time
+            ) || (
+              // Localização em tempo real (tela em veículo): posição atual ou o motivo de não ter.
+              name == 'position' && isScreen(cid, sid)
+              && d().keys().hasOnly(['at', 'lat', 'lng', 'acc', 'speed', 'heading', 'error'])
+              && (('error' in d() && d().error in ['permissao', 'gps', 'sinal', 'indisponivel'])
+                  || (d().lat is number && d().lat >= -90 && d().lat <= 90 && d().lng is number && d().lng >= -180 && d().lng <= 180))
               && d().at == request.time
             ) || (
               name == 'screenshot' && isScreen(cid, sid)

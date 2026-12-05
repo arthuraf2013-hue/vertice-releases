@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { screenStatus, STATUS_LABEL } from '@vertice/shared';
+import { screenStatus, STATUS_LABEL, positionState, trackKm } from '@vertice/shared';
+import { useSearchParams } from 'react-router-dom';
 import { useSession } from '../session.jsx';
-import { useCol, useNow } from '../data/hooks.js';
+import { useCol, useNow, useDoc } from '../data/hooks.js';
 import { api } from '../data/api.js';
 import { PageHeader, Button, Card, Loading, EmptyState, useToast } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
@@ -59,6 +60,13 @@ export function ScreenMap() {
   const [ready, setReady] = useState(false);
   const placingRef = useRef(null);
   placingRef.current = placing;
+  // Telas em veículo: posição ao vivo e trajeto do dia (cada uma ouvida por um <VehicleFeed>).
+  const [params] = useSearchParams();
+  const tracked = useMemo(() => (screens || []).filter((s) => s.tracking?.on), [screens]);
+  const [live, setLive] = useState({}); // id → { pos, points }
+  const [sel, setSel] = useState(() => params.get('tela'));
+  const vLayer = useRef(null);
+  const onFeed = useMemo(() => (id, data) => setLive((m) => ({ ...m, [id]: { ...m[id], ...data } })), []);
 
   const byUnit = useMemo(() => {
     const m = new Map();
@@ -76,6 +84,7 @@ export function ScreenMap() {
       map.current = L.map(box.current, { zoomControl: true, attributionControl: true }).setView([-8.05, -34.9], 12);
       L.tileLayer(TILES, { maxZoom: 19, attribution: ATTRIB }).addTo(map.current);
       layer.current = L.layerGroup().addTo(map.current);
+      vLayer.current = L.layerGroup().addTo(map.current);
       map.current.on('click', async (e) => {
         const u = placingRef.current;
         if (!u) return;
@@ -122,6 +131,40 @@ export function ScreenMap() {
     }
   }, [placed, byUnit, now, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Veículos: seta na direção do movimento, cor pela situação; trajeto do dia do selecionado.
+  const focused = useRef(null);
+  useEffect(() => {
+    const L = window.L;
+    if (!L || !map.current || !vLayer.current) return;
+    vLayer.current.clearLayers();
+    for (const sc of tracked) {
+      const d = live[sc.id] || {};
+      const pos = d.pos;
+      if (sel === sc.id && d.points?.length > 1) {
+        L.polyline(d.points.map((p) => [p.a, p.o]), { color: '#2d64a8', weight: 4, opacity: 0.75 }).addTo(vLayer.current);
+        L.circleMarker([d.points[0].a, d.points[0].o], { radius: 5, color: '#2d64a8', fillColor: '#fff', fillOpacity: 1, weight: 2 }).bindTooltip('Início do dia').addTo(vLayer.current);
+      }
+      if (pos?.lat == null) continue;
+      const st = positionState(pos, now, sc.tracking?.sec);
+      const c = { moving: '#11724f', stopped: '#2d64a8', stale: '#b4470c', error: '#9b1c1c', none: '#5f6e84' }[st.key];
+      const icon = L.divIcon({
+        className: 'vx-map-car',
+        html: `<span class="${sel === sc.id ? 'is-sel' : ''}" style="--c:${c}"><i style="transform:rotate(${(Number(pos.heading) || 0) - 90}deg)">${st.key === 'moving' ? '➤' : '●'}</i></span><b>${esc(sc.name)}</b>`,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+      });
+      const mk = L.marker([pos.lat, pos.lng], { icon, title: sc.name, zIndexOffset: 1000 }).addTo(vLayer.current);
+      mk.bindPopup(`<div class="vx-map-pop"><b>${esc(sc.name)}</b><span>${esc(st.label)}</span><span>Atualizada ${esc(st.at ? new Date(st.at).toLocaleTimeString('pt-BR') : '—')}${pos.acc ? ` · precisão ${pos.acc} m` : ''}</span>${d.points?.length ? `<span>Hoje: ${trackKm(d.points)} km</span>` : ''}<a href="#/telas?tela=${sc.id}">Abrir a tela</a></div>`);
+      mk.on('click', () => setSel(sc.id));
+      if (sel === sc.id && focused.current !== sc.id) {
+        focused.current = sc.id;
+        // Mostra o trajeto do dia inteiro; sem trajeto, aproxima no veículo.
+        if (d.points?.length > 1) map.current.fitBounds([...d.points.map((p) => [p.a, p.o]), [pos.lat, pos.lng]], { padding: [50, 50], maxZoom: 16 });
+        else map.current.setView([pos.lat, pos.lng], Math.max(map.current.getZoom(), 15));
+      }
+    }
+  }, [tracked, live, sel, now, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => { box.current?.classList.toggle('is-placing', !!placing); }, [placing]);
 
   const findAndPlace = async (u) => {
@@ -138,13 +181,34 @@ export function ScreenMap() {
   const noUnit = byUnit.get('') || [];
   return (
     <div className="vx-page">
-      <PageHeader overline="OPERAÇÃO" title="Mapa de telas" subtitle="Cada ponto é uma unidade, com a cor da pior situação entre as telas dela." />
+      <PageHeader overline="OPERAÇÃO" title="Mapa de telas" subtitle={tracked.length ? 'Unidades com a cor da pior situação das telas e, ao vivo, as telas em veículos.' : 'Cada ponto é uma unidade, com a cor da pior situação entre as telas dela.'} />
       <div className="vx-map-layout">
         <Card pad={false} className="vx-map-card">
           {err ? <EmptyState icon="map" title="Mapa indisponível">{err}</EmptyState> : <div ref={box} className="vx-map" role="application" aria-label="Mapa das unidades" />}
           {placing && <div className="vx-map-hint"><Icon name="pin" />Clique no mapa onde fica <b>{placing.name}</b>. <button type="button" onClick={() => setPlacing(null)}>Cancelar</button></div>}
         </Card>
         <div className="vx-map-side">
+          {tracked.length > 0 && (
+            <Card title="Veículos ao vivo" icon="pin">
+              {tracked.map((sc) => <VehicleFeed key={sc.id} screen={sc} onData={onFeed} />)}
+              <ul className="vx-map-cars">
+                {tracked.map((sc) => {
+                  const d = live[sc.id] || {};
+                  const st = positionState(d.pos, now, sc.tracking?.sec);
+                  return (
+                    <li key={sc.id}>
+                      <button type="button" className={sel === sc.id ? 'is-on' : ''} onClick={() => { setSel(sc.id); focused.current = null; }}>
+                        <i className={`is-${st.key}`} />
+                        <span><b>{sc.name}</b><small>{st.label}{st.at ? ` · ${Math.max(0, Math.round((now - st.at) / 1000))} s` : ''}</small></span>
+                        {d.points?.length > 1 && <small className="vx-faint">{trackKm(d.points)} km hoje</small>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="vx-help">Clique num veículo para ver o trajeto de hoje. A posição chega sozinha, sem recarregar.</p>
+            </Card>
+          )}
           <Card title="Legenda" icon="pulse" iconTone="neutral">
             <ul className="vx-map-legend">
               {['online', 'warn', 'offline', 'idle'].map((k) => <li key={k}><i style={{ background: COLOR[k] }} />{STATUS_LABEL[k]}</li>)}
@@ -176,3 +240,14 @@ export function ScreenMap() {
   );
 }
 
+/** Ouve a posição ao vivo e o trajeto do dia de uma tela em veículo e repassa para o mapa. */
+function VehicleFeed({ screen, onData }) {
+  const { base } = useSession();
+  const d = new Date();
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const pos = useDoc(`${base}/screens/${screen.id}/live/position`);
+  const track = useDoc(`${base}/tracks/${screen.id}_${date}`);
+  useEffect(() => { onData(screen.id, { pos: pos || null }); }, [pos]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onData(screen.id, { points: track?.points || [] }); }, [track]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}

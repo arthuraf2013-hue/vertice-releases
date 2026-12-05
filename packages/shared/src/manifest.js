@@ -5,6 +5,7 @@ import { wallForScreen, wallCell, normalizeWall, wallNumbers, wallSectors, secto
 import { layoutForScreen, normalizeLayout, hoursFor, normalizeAlert } from './signage.js';
 import { overlaysForScreen } from './overlay.js';
 import { tasksForScreen, normalizeStayFront } from './launcher.js';
+import { normalizeTracking } from './tracking.js';
 import { audioKind } from './more.js';
 import { linkSyncPlan, linkedFollowers } from './clone.js';
 
@@ -477,6 +478,8 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     tasks: tasksForScreen(tasks || [], screen),
     // Voltar sozinho para a frente quando alguém sai do player (Android e Windows).
     stayFront: normalizeStayFront(screen.stayFront),
+    // Localização em tempo real (tela em veículo): a TV manda a posição a cada "sec" segundos.
+    tracking: normalizeTracking(screen.tracking),
     slots,
     fallback,
     assets,

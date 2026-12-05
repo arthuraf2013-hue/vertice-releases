@@ -2184,3 +2184,20 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 .vx-keys dt { display: inline-flex; gap: 4px; }
 .vx-keys dd { margin: 0; color: var(--ink-muted, var(--ink)); }
 .vx-keys kbd, .vx-kbd { display: inline-block; min-width: 22px; padding: 2px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--bg-card); font: 600 12px ui-monospace, monospace; text-align: center; }
+.vx-livepos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 40px; }
+/* Veículos no mapa */
+.vx-map-car { display: flex !important; align-items: center; gap: 4px; width: auto !important; }
+.vx-map-car span { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--c); border: 3px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.35); display: grid; place-items: center; color: #fff; font-size: 15px; }
+.vx-map-car span.is-sel { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 35%, transparent), 0 3px 10px rgba(0,0,0,.35); }
+.vx-map-car i { font-style: normal; display: inline-block; line-height: 1; }
+.vx-map-car b { white-space: nowrap; font: 700 12px var(--font-body, inherit); background: rgba(255,255,255,.92); color: #0b1534; padding: 2px 7px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.vx-map-cars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vx-map-cars button { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-soft); background: var(--bg-card); cursor: pointer; color: var(--ink); }
+.vx-map-cars button.is-on { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent); }
+.vx-map-cars button > span { flex: 1; min-width: 0; display: grid; }
+.vx-map-cars small { font-size: 12px; color: var(--ink-faint); }
+.vx-map-cars i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #5f6e84; }
+.vx-map-cars i.is-moving { background: #11724f; box-shadow: 0 0 0 4px color-mix(in srgb, #11724f 25%, transparent); }
+.vx-map-cars i.is-stopped { background: #2d64a8; }
+.vx-map-cars i.is-stale { background: #b4470c; }
+.vx-map-cars i.is-error { background: #9b1c1c; }

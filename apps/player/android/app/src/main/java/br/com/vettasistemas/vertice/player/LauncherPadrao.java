@@ -95,6 +95,17 @@ final class LauncherPadrao {
             }
         } catch (Exception ignored) { }
         r.put("noBatteryLimit", bateria);
+        // Localização (tela em veículo): permissão dada e GPS ligado.
+        boolean loc = Build.VERSION.SDK_INT < 23
+            || c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            || c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        r.put("location", loc);
+        boolean gps = true;
+        try {
+            android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            if (lm != null) gps = Build.VERSION.SDK_INT >= 28 ? lm.isLocationEnabled() : (lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER));
+        } catch (Exception ignored) { }
+        r.put("gps", gps);
         return r;
     }
 

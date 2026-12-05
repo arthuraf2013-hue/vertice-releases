@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { can, host, shell } from '../services/host.js';
 import { local } from '../services/platform.js';
 import { permissionList, permissionsPending } from '../services/permissions.js';
+import { askLocation } from '../services/location.js';
 
 const SKIP_KEY = 'perm:skipped';
 
@@ -9,12 +10,12 @@ const SKIP_KEY = 'perm:skipped';
  * Permissões que o player exige no Android. Enquanto faltar alguma, a tela de permissões fica no
  * lugar da programação. Confere de novo a cada 3 s e sempre que o player volta para a frente.
  */
-export function usePermissions(enabled = true) {
+export function usePermissions(enabled = true, opts = {}) {
   const [state, setState] = useState(null);
   const [skipped, setSkipped] = useState(() => local.get(SKIP_KEY) || []);
   const active = enabled && shell === 'android' && can.launcher;
   const refresh = useCallback(() => (active ? host.launcherState().then(setState).catch(() => setState(null)) : Promise.resolve()), [active]);
-  const pending = active && permissionsPending(state, skipped);
+  const pending = active && permissionsPending(state, skipped, opts);
   useEffect(() => {
     if (!active) return undefined;
     refresh();
@@ -28,7 +29,7 @@ export function usePermissions(enabled = true) {
     local.set(SKIP_KEY, next);
     setSkipped(next);
   };
-  return { pending, list: permissionList(state, skipped), refresh, skip };
+  return { pending, list: permissionList(state, skipped, opts), refresh, skip };
 }
 
 export function PermissionsScreen({ list, refresh, skip }) {
@@ -60,8 +61,14 @@ export function PermissionsScreen({ list, refresh, skip }) {
     setAviso(p.hint);
     setTried((t) => ({ ...t, [p.key]: true }));
     try {
-      // Se a pessoa não voltar das configurações, o player volta sozinho em 2 min.
-      await host.openSettings(p.open, { backInSec: 120 });
+      if (p.open === 'geo') {
+        // Primeiro a pergunta do Android; recusada antes ("não perguntar de novo"), abre os dados do app.
+        const ok = await askLocation();
+        if (!ok || tried[p.key]) await host.openSettings('app', { backInSec: 120 });
+      } else {
+        // Se a pessoa não voltar das configurações, o player volta sozinho em 2 min.
+        await host.openSettings(p.open, { backInSec: 120 });
+      }
     } catch (e) {
       setAviso(`Não abriu a configuração: ${e?.message || e}`);
     }
