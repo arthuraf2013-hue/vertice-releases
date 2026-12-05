@@ -9,6 +9,7 @@ import { Icon } from '../ui/Icon.jsx';
 import { ItemOnTv } from '../ui/ItemOnTv.jsx';
 import { MediaAdjustModal } from './ScreenMediaAdjust.jsx';
 import { LibraryPicker } from '../ui/LibraryPicker.jsx';
+import { Apps } from './Apps.jsx';
 
 /**
  * "Mídias desta tela": o que a TV toca, cada mídia desenhada como sai na tela (orientação,
@@ -28,6 +29,7 @@ export function ScreenMediaBoard({ screen, mediaById, display, readOnly }) {
   const [adjust, setAdjust] = useState(null);
   const [adding, setAdding] = useState(null);
   const [justAdded, setJustAdded] = useState([]);
+  const [editApp, setEditApp] = useState(null);
   const [overrides, setOverrides] = useState(() => screen.mediaOverrides || {});
 
   const groups = useMemo(() => screenPlaylists(manifest, playlists || [], { files: screen.files }), [manifest, playlists, screen.files]);
@@ -163,6 +165,7 @@ export function ScreenMediaBoard({ screen, mediaById, display, readOnly }) {
                         {can && <Button size="sm" variant="ghost" icon="arrowUp" aria-label="Tocar antes" disabled={pos === 0} onClick={() => move(g, pos, pos - 1)} />}
                         {can && <Button size="sm" variant="ghost" icon="arrowDown" aria-label="Tocar depois" disabled={pos === rows.length - 1} onClick={() => move(g, pos, pos + 1)} />}
                         {!readOnly && m && m.type !== 'app' && <Button size="sm" variant="ghost" icon="maximize" onClick={() => setAdjust(m)}>Ajustar</Button>}
+                        {!readOnly && m?.type === 'app' && <Button size="sm" variant="ghost" icon="edit" onClick={() => setEditApp(m.id)}>Personalizar</Button>}
                       </span>
                     </div>
                   </li>
@@ -183,9 +186,10 @@ export function ScreenMediaBoard({ screen, mediaById, display, readOnly }) {
           subtitle="Mídias e aplicativos podem ficar juntos na mesma playlist. Entra no fim; depois ajuste a ordem com as setas."
           footer={<Button variant="primary" onClick={() => setAdding(null)}>Pronto</Button>}>
           <LibraryPicker media={[...(mediaById?.values?.() || [])]} added={justAdded}
-            onPick={(m) => busy !== adding.playlistId && addTo(adding, m)} />
+            onPick={(m) => busy !== adding.playlistId && addTo(adding, m)} onEditApp={(m) => setEditApp(m.id)} />
         </Modal>
       )}
+      {editApp && <Apps editId={editApp} onDone={() => setEditApp(null)} />}
       {adjust && (
         <MediaAdjustModal screen={screen} media={adjust} display={display} overrides={overrides}
           onSaved={setOverrides} onClose={() => setAdjust(null)} />

@@ -7,6 +7,7 @@ import { rebuildManifests, screensUsingPlaylist } from '../data/manifests.js';
 import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Modal, Input, Chip } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { LibraryPicker } from '../ui/LibraryPicker.jsx';
+import { Apps } from './Apps.jsx';
 
 export function Playlists() {
   const { base, companyId, can } = useSession();
@@ -94,6 +95,7 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
   const [items, setItems] = useState(() => (playlist.items || []).map((it) => ({ ...it, _k: Math.random() })));
   const [picker, setPicker] = useState(!(playlist.items || []).length);
   const [busy, setBusy] = useState(false);
+  const [editApp, setEditApp] = useState(null);
 
   const expanded = useMemo(() => expandPlaylist({ id: 'x', items }, mediaById), [items, mediaById]);
   const move = (i, d) => setItems((xs) => {
@@ -157,6 +159,7 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
                         </div>
                       </div>
                       <div className="vx-pl-actions">
+                        {m?.type === 'app' && <IconButton icon="edit" label={`Personalizar ${m.name}`} variant="ghost" onClick={() => setEditApp(m.id)} />}
                         <IconButton icon="arrowUp" label="Subir" variant="ghost" disabled={i === 0} onClick={() => move(i, -1)} />
                         <IconButton icon="arrowDown" label="Descer" variant="ghost" disabled={i === items.length - 1} onClick={() => move(i, 1)} />
                         <IconButton icon="trash" label="Remover da playlist" variant="danger" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))} />
@@ -171,11 +174,12 @@ function PlaylistEditor({ playlist, media, mediaById, onClose, onSaved }) {
           </div>
           {picker && (
             <aside className="vx-pl-picker">
-              <LibraryPicker media={media} onPick={add} added={items.map((x) => x.mediaId)} />
+              <LibraryPicker media={media} onPick={add} added={items.map((x) => x.mediaId)} onEditApp={(m) => setEditApp(m.id)} />
             </aside>
           )}
         </div>
       </div>
+      {editApp && <Apps editId={editApp} onDone={() => setEditApp(null)} />}
     </Modal>
   );
 }
