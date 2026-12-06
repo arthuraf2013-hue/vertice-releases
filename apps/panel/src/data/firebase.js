@@ -408,6 +408,18 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return done;
     },
 
+    /** Densidade de pessoas de uma área, pelo servidor de mídias (com cache e outros servidores do OSM). */
+    async densityMeasure(companyId, bbox, { signal } = {}) {
+      if (!mediaBase) throw new Error('Sem servidor de mídias configurado.');
+      const res = await mfetch(`${mediaBase}/v1/densidade/${companyId}`, {
+        method: 'POST', signal,
+        headers: { Authorization: `Bearer ${await idToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bbox }),
+      });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+
     /** Audiência de uma tela: entorno (OpenStreetMap), população (IBGE) e estimativa da IA, pelo servidor de mídias. */
     async audienceEstimate(companyId, input) {
       if (!mediaBase) throw new Error('A estimativa precisa do servidor de mídias configurado.');

@@ -85,6 +85,8 @@ export const api = {
     return r;
   },
 };
+// Só na demonstração: acesso aos dados para os testes automáticos de tela.
+if (isDemo && typeof window !== 'undefined') window.vxDemoApi = api;
 
 /** Links de download do player (configuráveis por ambiente). */
 // O player (APK e Windows) é publicado pelo GitHub Actions; "latest" sempre aponta para a versão nova.

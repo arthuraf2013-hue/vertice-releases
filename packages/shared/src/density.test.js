@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hourShare, poiKind, parseDensity, densityGrid, peopleAt, densityLevel, trackExposure, densityQuery } from './density.js';
+import { hourShare, poiKind, parseDensity, densityGrid, peopleAt, densityLevel, trackExposure, densityQuery, packDensity, unpackDensity, densityKey, splitBbox, mergeDensity, overpassFailed, bboxSideKm } from './density.js';
 
 describe('densidade de pessoas por local e horário', () => {
   it('curva do dia soma 1 e muda no fim de semana', () => {
@@ -35,5 +35,34 @@ describe('densidade de pessoas por local e horário', () => {
     const e = trackExposure(pts, [cell]);
     // 10 min (limite) + 2 min no mesmo quadrado, ao meio-dia.
     expect(e).toBe(Math.round(peopleAt(cell, 12, 3) * (12 / 60)));
+  });
+});
+
+describe('redundância da medição', () => {
+  const pts = [{ lat: -8.06321, lng: -34.87112, kind: 'shop' }, { lat: -8.05, lng: -34.9, kind: 'bus' }];
+  it('empacota e desempacota os pontos', () => {
+    const s = packDensity(pts);
+    expect(s).toBe('-8.06321,-34.87112,6;-8.05000,-34.90000,1');
+    expect(unpackDensity(s)).toEqual(pts);
+    expect(unpackDensity('')).toEqual([]);
+    expect(unpackDensity('x;1,2,99')).toEqual([]);
+  });
+  it('chave estável por área', () => {
+    expect(densityKey([-8.061, -34.912, -8.02, -34.871])).toBe('m8p06_m34p91_m8p02_m34p87');
+    expect(densityKey([-8.0612, -34.9118, -8.0199, -34.8712])).toBe(densityKey([-8.061, -34.912, -8.02, -34.871]));
+  });
+  it('divide em 4 e junta sem repetir', () => {
+    const q = splitBbox([0, 0, 2, 2]);
+    expect(q).toHaveLength(4);
+    expect(q[3]).toEqual([1, 1, 2, 2]);
+    expect(mergeDensity([pts, [pts[0]]])).toHaveLength(2);
+  });
+  it('reconhece resposta que estourou o tempo', () => {
+    expect(overpassFailed({ elements: [], remark: 'runtime error: Query timed out' })).toBe(true);
+    expect(overpassFailed({ elements: [] })).toBe(false);
+    expect(overpassFailed(null)).toBe(true);
+  });
+  it('lado da área em km', () => {
+    expect(Math.round(bboxSideKm([-8.1, -34.95, -8.0, -34.85]))).toBe(11);
   });
 });

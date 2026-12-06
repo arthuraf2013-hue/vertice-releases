@@ -110,3 +110,68 @@ export function trackExposure(points = [], cells = [], cellOf = null) {
   }
   return Math.round(total);
 }
+
+/* ---------- Redundância da medição ---------- */
+
+/** Servidores públicos do Overpass, na ordem de preferência. */
+export const DENSITY_MIRRORS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+
+/** Dias em que uma medição vale sem medir de novo (o comércio de um lugar muda devagar). */
+export const DENSITY_FRESH_DAYS = 7;
+
+const KINDS = ['station', 'bus', 'food', 'school', 'health', 'bank', 'shop', 'office'];
+
+/** Chave da área (grade de ~1 km), igual no painel, no Firestore e no servidor. */
+export function densityKey([s, w, n, e]) {
+  const r = (v) => (Math.round(v * 100) / 100).toFixed(2);
+  return `${r(s)}_${r(w)}_${r(n)}_${r(e)}`.replace(/\./g, 'p').replace(/-/g, 'm');
+}
+
+/** Pontos → texto compacto "lat,lng,tipo;…" (cabe num documento do Firestore). */
+export function packDensity(points = []) {
+  return points
+    .filter((p) => KINDS.includes(p.kind) && Number.isFinite(p.lat) && Number.isFinite(p.lng))
+    .map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)},${KINDS.indexOf(p.kind)}`)
+    .join(';');
+}
+
+export function unpackDensity(str = '') {
+  const out = [];
+  for (const part of String(str).split(';')) {
+    const [a, b, k] = part.split(',');
+    const lat = Number(a); const lng = Number(b); const kind = KINDS[Number(k)];
+    if (Number.isFinite(lat) && Number.isFinite(lng) && kind && a !== '' && b !== '') out.push({ lat, lng, kind });
+  }
+  return out;
+}
+
+/** Divide a área em 4 partes (consultas mais leves quando a inteira é recusada). */
+export function splitBbox([s, w, n, e]) {
+  const mLat = (s + n) / 2; const mLng = (w + e) / 2;
+  return [[s, w, mLat, mLng], [s, mLng, mLat, e], [mLat, w, n, mLng], [mLat, mLng, n, e]];
+}
+
+/** Junta listas de pontos sem repetir o mesmo lugar (bordas das partes). */
+export function mergeDensity(lists) {
+  const seen = new Set(); const out = [];
+  for (const list of lists) for (const p of list || []) {
+    const k = `${p.lat.toFixed(5)},${p.lng.toFixed(5)},${p.kind}`;
+    if (!seen.has(k)) { seen.add(k); out.push(p); }
+  }
+  return out;
+}
+
+/** Lado maior da área, em km. */
+export function bboxSideKm([s, w, n, e]) {
+  return Math.max((n - s) * 111, (e - w) * 111 * Math.cos((((s + n) / 2) * Math.PI) / 180));
+}
+
+/** Uma resposta do Overpass que estourou o tempo vem "ok", sem elementos e com remark. */
+export function overpassFailed(json) {
+  return !json || !Array.isArray(json.elements) || (!json.elements.length && !!json.remark);
+}

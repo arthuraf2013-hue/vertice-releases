@@ -47,6 +47,7 @@ import os from 'node:os';
 import { createRemoteJWKSet, jwtVerify, decodeJwt } from 'jose';
 import { audienceQuery, parseAudienceOsm, audiencePrompt, normalizeAudienceAi, AUDIENCE_AI_TOOL } from '@vertice/shared/audience';
 import { llmConfig, llmChain, callLLM, llmText } from '@vertice/shared/llm';
+import { densityQuery, parseDensity, densityKey, packDensity, splitBbox, mergeDensity, bboxSideKm, overpassFailed, DENSITY_MIRRORS, DENSITY_FRESH_DAYS } from '@vertice/shared/density';
 import { soundtrackToken, soundtrackZones, soundtrackNowPlaying, soundtrackAction } from '@vertice/shared/soundtrack';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -768,6 +769,88 @@ async function handleAudience(req, res, cid) {
   });
 }
 
+/* ---------------- Densidade de pessoas (mapa) ----------------
+ * O painel pede a área; o servidor consulta o OpenStreetMap (sem a trava do navegador), tenta
+ * vários servidores públicos, divide a área em 4 se a inteira for recusada e guarda tudo em disco.
+ * Se nenhum responder, devolve a última medição guardada da área, mesmo antiga. Um pedido igual
+ * que chega durante a consulta espera a mesma resposta. */
+const DENS_DIR = path.join(DATA_DIR, '.densidade');
+const DENS_FRESH = DENSITY_FRESH_DAYS * 86400_000;
+const densInFlight = new Map();
+// DENSITY_URLS (separados por vírgula) troca a lista; OVERPASS_URL entra na frente dos públicos.
+const DENS_MIRRORS = process.env.DENSITY_URLS ? process.env.DENSITY_URLS.split(',').map((u) => u.trim()).filter(Boolean)
+  : process.env.OVERPASS_URL ? [...new Set([...OVERPASS, ...DENSITY_MIRRORS])] : DENSITY_MIRRORS;
+
+async function densReadDisk(key) {
+  try { return JSON.parse(await fsp.readFile(path.join(DENS_DIR, `${key}.json`), 'utf8')); } catch { return null; }
+}
+
+// Todos os servidores disputam: um começa a cada 2 s; o primeiro que responder vale e os outros
+// são cancelados. Tempo máximo de 30 s por área (as 4 partes correm juntas depois, se precisar).
+function overpassAny(bbox) {
+  const body = `data=${encodeURIComponent(densityQuery(bbox))}`;
+  const ctrls = []; const timers = [];
+  const runs = DENS_MIRRORS.map((url, i) => new Promise((resolve, reject) => {
+    timers.push(setTimeout(async () => {
+      const c = new AbortController(); ctrls.push(c);
+      const to = setTimeout(() => c.abort(), 30000 - i * 2000);
+      try {
+        const r = await fetch(url, { method: 'POST', headers: { 'User-Agent': UA, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body, signal: c.signal });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        if (overpassFailed(j)) throw new Error(j?.remark || 'resposta vazia');
+        resolve(parseDensity(j));
+      } catch (e) { reject(e); } finally { clearTimeout(to); }
+    }, i * 2000));
+  }));
+  return Promise.any(runs).finally(() => { timers.forEach(clearTimeout); ctrls.forEach((c) => c.abort()); });
+}
+
+async function densMeasure(bbox) {
+  try { return { points: await overpassAny(bbox), partial: 0 }; } catch { /* tenta em partes */ }
+  const parts = await Promise.allSettled(splitBbox(bbox).map(overpassAny));
+  const ok = parts.filter((p) => p.status === 'fulfilled').map((p) => p.value);
+  if (!ok.length) throw new Error('OpenStreetMap indisponível');
+  return { points: mergeDensity(ok), partial: parts.length - ok.length };
+}
+
+async function handleDensity(req, res, cid) {
+  if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
+  const auth = await authorize(req, cid, MEMBERS);
+  if (auth.error) return send(res, auth.status, { error: auth.error });
+  let input;
+  try { input = await readJson(req, 2000); } catch { return send(res, 400, { error: 'Pedido inválido.' }); }
+  const bbox = Array.isArray(input.bbox) ? input.bbox.map(Number) : [];
+  if (bbox.length !== 4 || bbox.some((v) => !Number.isFinite(v)) || bbox[0] >= bbox[2] || bbox[1] >= bbox[3]
+    || Math.abs(bbox[0]) > 90 || Math.abs(bbox[2]) > 90 || Math.abs(bbox[1]) > 180 || Math.abs(bbox[3]) > 180) {
+    return send(res, 400, { error: 'Área inválida.' });
+  }
+  if (bboxSideKm(bbox) > 13) return send(res, 400, { error: 'Área grande demais. Aproxime o mapa.' });
+  const key = densityKey(bbox);
+  const disk = await densReadDisk(key);
+  if (disk && Date.now() - disk.at < DENS_FRESH && !disk.partial) return send(res, 200, { ...disk, src: 'servidor' });
+  let job = densInFlight.get(key);
+  if (!job) {
+    job = densMeasure(bbox).finally(() => densInFlight.delete(key));
+    densInFlight.set(key, job);
+  }
+  try {
+    const { points, partial } = await job;
+    const out = { at: Date.now(), bbox, pts: packDensity(points), n: points.length, partial };
+    // Uma medição parcial não apaga uma completa mais antiga com mais pontos.
+    if (!(partial && disk && !disk.partial && disk.n > points.length)) {
+      await fsp.mkdir(DENS_DIR, { recursive: true });
+      await fsp.writeFile(path.join(DENS_DIR, `${key}.json.part`), JSON.stringify(out));
+      await fsp.rename(path.join(DENS_DIR, `${key}.json.part`), path.join(DENS_DIR, `${key}.json`));
+    }
+    return send(res, 200, { ...out, src: 'osm' });
+  } catch (e) {
+    if (disk) return send(res, 200, { ...disk, src: 'servidor', stale: true });
+    log('[densidade]', key, e.message);
+    return send(res, 503, { error: 'OpenStreetMap indisponível agora.' });
+  }
+}
+
 /* ---------------- Assistente de IA do painel ---------------- */
 
 const agentUse = new Map();
@@ -1028,6 +1111,9 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/audiencia\/([^/]+)$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAudience(req, res, m[1]);
+
+    m = /^\/v1\/densidade\/([^/]+)$/.exec(pathname);
+    if (m && req.method === 'POST') return await handleDensity(req, res, m[1]);
 
     m = /^\/v1\/qr\/([^/]+)$/.exec(pathname);
     if (m && req.method === 'GET') return await handleQrStats(req, res, m[1]);
