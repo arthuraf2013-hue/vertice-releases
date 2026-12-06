@@ -2279,3 +2279,23 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
   .vx-dc-kinds li { grid-template-columns: minmax(0, 1fr) 84px; }
   .vx-dc-kinds li small { grid-column: 1 / -1; margin-top: -4px; }
 }
+/* Movimento de pessoas por tela e por veículo */
+.vx-dm-head h3 { font-size: 16px; line-height: 22px; margin: 0 0 2px; }
+.vx-dm-area { margin-top: 0; }
+.vx-sd-bar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.vx-sd-bar > .vx-help { flex: 1; min-width: 240px; }
+.vx-sd-bar .vx-spinner, .vx-dm .vx-help .vx-spinner { width: 12px; height: 12px; display: inline-block; vertical-align: -2px; margin-right: 4px; }
+.vx-sd-pick { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.vx-sd-pick select { min-width: 240px; }
+.vx-sd-name { display: flex; flex-direction: column; line-height: 18px; padding-left: 8px; border-left: 3px solid transparent; }
+.vx-sd-name.is-sel { border-left-color: var(--vetta-gold, #e6a817); }
+.vx-sd-name small { color: var(--ink-faint); font-size: 12px; }
+.vx-sd-val { display: grid; grid-template-columns: minmax(60px, 1fr) auto; gap: 10px; align-items: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+.vx-sd-detail { margin-top: var(--space-5); }
+.vx-sd-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.vx-sd-kpis > div { display: flex; flex-direction: column; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-sunken); }
+.vx-sd-kpis span { font-size: 12px; color: var(--ink-muted); }
+.vx-sd-kpis b { font-family: var(--font-display); font-size: 22px; line-height: 28px; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .vx-sd-pick select { min-width: 0; width: 100%; } .vx-sd-val { grid-template-columns: 1fr; gap: 4px; } }
+.vx-dens-snap { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 var(--space-3); padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-sunken); }
+.vx-dens-snap svg { flex: none; margin-top: 3px; width: 14px; height: 14px; }

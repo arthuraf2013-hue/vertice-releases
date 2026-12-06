@@ -108,3 +108,30 @@ export function densidadeGuardada(bbox) {
   const r = readLocal(densityKey(bbox));
   return r ? { points: unpackDensity(r.pts), at: toMs(r.at), origem: 'medição guardada', parcial: r.partial || 0, antiga: true } : null;
 }
+
+/**
+ * Mede vários blocos (em volta das telas, no trajeto dos veículos), 2 de cada vez para não
+ * sobrecarregar o OpenStreetMap. Cada bloco passa pelas mesmas reservas de medirDensidade.
+ * Devolve { points, ok, antigas, falhas, oldest }.
+ */
+export async function medirBlocos(cid, tiles, onProgress) {
+  const res = new Array(tiles.length);
+  let next = 0; let done = 0;
+  const worker = async () => {
+    while (next < tiles.length) {
+      const i = next++;
+      try { res[i] = await medirDensidade(cid, tiles[i]); } catch (e) { res[i] = { error: e.message }; }
+      done++;
+      onProgress?.(done, tiles.length);
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  const ok = res.filter((r) => r && !r.error);
+  return {
+    points: mergeDensity(ok.map((r) => r.points)),
+    ok: ok.length,
+    antigas: ok.filter((r) => r.antiga || r.parcial).length,
+    falhas: res.length - ok.length,
+    oldest: ok.length ? Math.min(...ok.map((r) => r.at || Date.now())) : null,
+  };
+}

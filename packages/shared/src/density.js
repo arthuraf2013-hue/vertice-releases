@@ -344,7 +344,7 @@ export function pointExposure(cells, lat, lng, radiusM = 300, dow = 1, hour = 12
   for (let h = 1; h < 24; h++) if (hourly[h] > hourly[peakHour]) peakHour = h;
   return {
     perDay: Math.round(near.reduce((a, c) => a + cellDaily(c, dow), 0)),
-    pphNow: hourly[((hour % 24) + 24) % 24], peakHour, peakPph: hourly[peakHour], cells: near.length,
+    pphNow: hourly[((hour % 24) + 24) % 24], peakHour, peakPph: hourly[peakHour], cells: near.length, hourly,
   };
 }
 
@@ -356,4 +356,138 @@ export function calibrationFactor(estimated, counted, current = 1) {
   const e = Number(estimated); const k = Number(counted);
   if (!(e > 0) || !(k > 0)) return current;
   return Math.round(Math.min(10, Math.max(0.1, current * (k / e))) * 100) / 100;
+}
+
+/* ---------- Densidade ligada às telas e aos veículos ---------- */
+
+/** Lado do bloco de medição em graus (~4,4 km). Blocos fixos: a mesma área serve a várias telas. */
+export const DENSITY_TILE = 0.04;
+
+const snap = (v) => Math.floor(v / DENSITY_TILE + 1e-9) * DENSITY_TILE;
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+
+/** Bloco fixo onde o ponto cai: [s, w, n, e]. */
+export function tileOf(lat, lng) {
+  const s = snap(lat); const w = snap(lng);
+  return [r5(s), r5(w), r5(s + DENSITY_TILE), r5(w + DENSITY_TILE)];
+}
+
+/** Blocos que cobrem cada ponto com folga de `radiusM` metros (sem repetir). */
+export function tilesFor(points = [], radiusM = 300) {
+  const out = new Map();
+  for (const p of points) {
+    if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lng)) continue;
+    const dLat = radiusM / 111_320;
+    const dLng = radiusM / (111_320 * Math.cos((p.lat * Math.PI) / 180));
+    for (const la of [p.lat - dLat, p.lat, p.lat + dLat]) {
+      for (const lo of [p.lng - dLng, p.lng, p.lng + dLng]) {
+        const t = tileOf(la, lo);
+        out.set(t.join(','), t);
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** Retângulo que contém todos os blocos. */
+export function unionBbox(tiles = []) {
+  if (!tiles.length) return null;
+  return [Math.min(...tiles.map((t) => t[0])), Math.min(...tiles.map((t) => t[1])), Math.max(...tiles.map((t) => t[2])), Math.max(...tiles.map((t) => t[3]))];
+}
+
+/**
+ * Onde a tela está: veículo pela posição ao vivo (ou o último ponto do trajeto); tela fixa pela
+ * localização própria (screen.geo) ou da unidade. null se não houver.
+ */
+export function screenPlace(screen, units = [], live = null) {
+  if (screen?.tracking?.on) {
+    const p = live?.pos;
+    if (Number.isFinite(p?.lat) && Number.isFinite(p?.lng)) return { lat: p.lat, lng: p.lng, source: 'veiculo' };
+    const last = live?.points?.[live.points.length - 1];
+    if (last && Number.isFinite(last.a)) return { lat: last.a, lng: last.o, source: 'veiculo' };
+    return null;
+  }
+  const g = screen?.geo?.lat != null ? screen.geo : units.find((u) => u.id === screen?.unitId)?.geo;
+  if (g?.lat == null) return null;
+  return { lat: Number(g.lat), lng: Number(g.lon ?? g.lng), source: screen?.geo?.lat != null ? 'tela' : 'unidade' };
+}
+
+/** Quadrado onde o ponto cai (busca linear). */
+export function cellAt(cells, lat, lng) {
+  return cells.find((c) => lat >= c.s && lat < c.n && lng >= c.w && lng < c.e) || null;
+}
+
+/** Busca rápida de quadrado por ponto (balde de 0,01°), para trajetos com milhares de pontos. */
+export function cellIndex(cells) {
+  const B = 0.01; const idx = new Map();
+  for (const c of cells) {
+    for (let a = Math.floor(c.s / B); a <= Math.floor(c.n / B); a++) {
+      for (let o = Math.floor(c.w / B); o <= Math.floor(c.e / B); o++) {
+        const k = `${a}:${o}`;
+        if (!idx.has(k)) idx.set(k, []);
+        idx.get(k).push(c);
+      }
+    }
+  }
+  return (lat, lng) => (idx.get(`${Math.floor(lat / B)}:${Math.floor(lng / B)}`) || []).find((c) => lat >= c.s && lat < c.n && lng >= c.w && lng < c.e) || null;
+}
+
+/**
+ * Um dia de trajeto de um veículo sobre a densidade: km, tempo rodando, pessoas cruzadas
+ * (pessoas/h do quadrado × tempo ali, até 10 min por trecho), por hora, pico, tempo em áreas de
+ * movimento alto e os lugares que mais renderam.
+ */
+export function vehicleDay(points = [], cells = [], cfg = DENSITY_DEFAULTS, find = null) {
+  const c = normalizeDensityConfig(cfg);
+  const at = find || cellIndex(cells);
+  const byHour = new Array(24).fill(0);
+  let km = 0; let ms = 0; let msHigh = 0; let msKnown = 0;
+  const spots = new Map();
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i - 1]; const q = points[i];
+    const d = metros(p.a, p.o, q.a, q.o);
+    if (d < 2000) km += d / 1000;
+    const dt = Math.min(10 * 60_000, Math.max(0, q.t - p.t));
+    ms += dt;
+    const cell = at(p.a, p.o);
+    if (!cell) continue;
+    const when = new Date(p.t);
+    const pph = peopleAt(cell, when.getHours(), when.getDay());
+    const ppl = pph * (dt / 3_600_000);
+    byHour[when.getHours()] += ppl;
+    msKnown += dt;
+    if (densityLevel(pph, c.levels).key === 'alta' || densityLevel(pph, c.levels).key === 'muito-alta') msHigh += dt;
+    const k = `${cell.lat.toFixed(5)},${cell.lng.toFixed(5)}`;
+    const main = Object.entries(cell.byKind || {}).sort((x, y) => y[1] - x[1])[0]?.[0] || null;
+    const sp = spots.get(k) || { lat: cell.lat, lng: cell.lng, s: cell.s, w: cell.w, n: cell.n, e: cell.e, people: 0, minutes: 0, main, hour: when.getHours() };
+    sp.people += ppl; sp.minutes += dt / 60_000;
+    spots.set(k, sp);
+  }
+  const hourly = byHour.map(Math.round);
+  let peakHour = 0;
+  for (let h = 1; h < 24; h++) if (hourly[h] > hourly[peakHour]) peakHour = h;
+  const people = hourly.reduce((a, b) => a + b, 0);
+  return {
+    km: Math.round(km * 10) / 10, minutes: Math.round(ms / 60_000), people, hourly, peakHour, peakPeople: hourly[peakHour],
+    perKm: km > 0.1 ? Math.round(people / km) : null,
+    highShare: msKnown ? msHigh / msKnown : 0, covered: ms ? msKnown / ms : 0,
+    spots: [...spots.values()].map((x) => ({ ...x, people: Math.round(x.people), minutes: Math.round(x.minutes) })).sort((a, b) => b.people - a.people).slice(0, 5),
+  };
+}
+
+/** Resumo de uma tela fixa no raio: pessoas por dia (útil, sábado, domingo), pico e melhores janelas. */
+export function screenSummary(cells, place, cfg = DENSITY_DEFAULTS) {
+  const c = normalizeDensityConfig(cfg);
+  if (!place) return null;
+  const util = pointExposure(cells, place.lat, place.lng, c.radiusM, 1, 12);
+  if (!util) return null;
+  const sab = pointExposure(cells, place.lat, place.lng, c.radiusM, 6, 12);
+  const dom = pointExposure(cells, place.lat, place.lng, c.radiusM, 0, 12);
+  return {
+    perDay: { util: util.perDay, sab: sab?.perDay || 0, dom: dom?.perDay || 0 },
+    hourly: { util: util.hourly, sab: sab?.hourly || [], dom: dom?.hourly || [] },
+    peakHour: util.peakHour, peakPph: util.peakPph,
+    windows: bestWindows(util.hourly, c.from, c.to, 2, 3),
+    inWindow: util.hourly.slice(c.from, c.to).reduce((a, b) => a + b, 0),
+  };
 }

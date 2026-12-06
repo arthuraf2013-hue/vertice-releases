@@ -1054,3 +1054,16 @@ test('densidade: configuração e áreas salvas são do editor; a equipe lê', a
   await assertFails(deleteDoc(a('viewer')));
   await assertSucceeds(deleteDoc(a('editor')));
 });
+
+test('densidade por tela: a equipe guarda o resumo de cada tela', async () => {
+  await seedCompany();
+  const d = (who, id = 'scr1') => doc(as(who), `companies/${CID}/densidadeTelas/${id}`);
+  const v = { kind: 'fixa', place: { lat: -8.06, lng: -34.9, source: 'unidade' }, perDay: { util: 1000, sab: 800, dom: 500 }, peakHour: 18, peakPph: 120, radiusM: 300, at: serverTimestamp() };
+  await assertSucceeds(setDoc(d('viewer'), v));
+  await assertSucceeds(setDoc(d('viewer', 'scr2'), { kind: 'veiculo', days: [{ date: '2026-12-06', km: 30, people: 5000 }], avgPeople: 5000, avgKm: 30, perDay: {}, at: serverTimestamp() }));
+  await assertSucceeds(getDoc(d('editor')));
+  await assertFails(getDoc(d('x')));
+  await assertFails(setDoc(d('viewer'), { ...v, kind: 'outro' }));
+  await assertFails(setDoc(d('viewer'), { ...v, extra: 1 }));
+  await assertFails(setDoc(d('viewer'), { ...v, days: new Array(15).fill({}) }));
+});

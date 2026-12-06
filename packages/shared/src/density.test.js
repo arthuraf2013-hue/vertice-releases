@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hourShare, poiKind, parseDensity, densityGrid, peopleAt, densityLevel, trackExposure, densityQuery, packDensity, unpackDensity, densityKey, splitBbox, mergeDensity, overpassFailed, bboxSideKm, normalizeDensityConfig, cellDaily, areaMetrics, bestWindows, pointExposure, calibrationFactor } from './density.js';
+import { hourShare, poiKind, parseDensity, densityGrid, peopleAt, densityLevel, trackExposure, densityQuery, packDensity, unpackDensity, densityKey, splitBbox, mergeDensity, overpassFailed, bboxSideKm, normalizeDensityConfig, cellDaily, areaMetrics, bestWindows, pointExposure, calibrationFactor, tileOf, tilesFor, unionBbox, screenPlace, vehicleDay, screenSummary } from './density.js';
 
 describe('densidade de pessoas por local e horário', () => {
   it('curva do dia soma 1 e muda no fim de semana', () => {
@@ -132,5 +132,51 @@ describe('configuração e métricas da área', () => {
   it('faixas ajustáveis', () => {
     expect(densityLevel(100).key).toBe('media');
     expect(densityLevel(100, { media: 200, alta: 300, muitoAlta: 400 }).key).toBe('baixa');
+  });
+});
+
+describe('densidade ligada às telas e aos veículos', () => {
+  it('blocos fixos cobrem o ponto com folga e não repetem', () => {
+    const t = tileOf(-8.061, -34.901);
+    expect(t[0]).toBeLessThanOrEqual(-8.061); expect(t[2]).toBeGreaterThan(-8.061);
+    expect(t[1]).toBeLessThanOrEqual(-34.901); expect(t[3]).toBeGreaterThan(-34.901);
+    expect(tilesFor([{ lat: -8.06, lng: -34.9 }, { lat: -8.0601, lng: -34.9001 }], 100)).toHaveLength(tilesFor([{ lat: -8.06, lng: -34.9 }], 100).length);
+    // Na borda de um bloco, pega o vizinho também.
+    const borda = tilesFor([{ lat: tileOf(-8.06, -34.9)[0] + 0.0001, lng: -34.9 }], 300);
+    expect(borda.length).toBeGreaterThanOrEqual(2);
+    expect(unionBbox(borda)[0]).toBeLessThan(tileOf(-8.06, -34.9)[0]);
+  });
+  it('lugar da tela: veículo ao vivo, último ponto, tela, unidade', () => {
+    const units = [{ id: 'u1', geo: { lat: -8.1, lon: -34.9 } }];
+    expect(screenPlace({ unitId: 'u1' }, units)).toEqual({ lat: -8.1, lng: -34.9, source: 'unidade' });
+    expect(screenPlace({ unitId: 'u1', geo: { lat: -8.2, lon: -34.8 } }, units).source).toBe('tela');
+    expect(screenPlace({ tracking: { on: true } }, units, { pos: { lat: -8.05, lng: -34.88 } }).source).toBe('veiculo');
+    expect(screenPlace({ tracking: { on: true } }, units, { points: [{ a: -8.04, o: -34.87 }] })).toMatchObject({ lat: -8.04 });
+    expect(screenPlace({ tracking: { on: true } }, units, {})).toBeNull();
+    expect(screenPlace({ unitId: 'x' }, units)).toBeNull();
+  });
+  it('dia do veículo: km, pessoas cruzadas por hora e lugares', () => {
+    const bbox = [-8.08, -34.92, -8.04, -34.88];
+    const cells = densityGrid([{ lat: -8.061, lng: -34.901, kind: 'station' }], bbox, 400);
+    const t0 = new Date(2026, 11, 7, 9, 0).getTime(); // segunda, 9h
+    const pts = [{ t: t0, a: -8.061, o: -34.901 }, { t: t0 + 10 * 60_000, a: -8.061, o: -34.9005 }, { t: t0 + 20 * 60_000, a: -8.07, o: -34.91 }];
+    const v = vehicleDay(pts, cells, {});
+    const pph = peopleAt(cells[0], 9, 1);
+    expect(v.people).toBe(Math.round(pph / 6 * 2));
+    expect(v.hourly[9]).toBe(v.people);
+    expect(v.peakHour).toBe(9);
+    expect(v.minutes).toBe(20);
+    expect(v.km).toBeGreaterThan(1);
+    expect(v.spots[0].minutes).toBe(20);
+    expect(v.covered).toBe(1);
+  });
+  it('resumo da tela fixa', () => {
+    const bbox = [-8.08, -34.92, -8.04, -34.88];
+    const cells = densityGrid([{ lat: -8.061, lng: -34.901, kind: 'shop' }, { lat: -8.0612, lng: -34.9012, kind: 'office' }], bbox, 400);
+    const r = screenSummary(cells, { lat: -8.061, lng: -34.901 }, {});
+    expect(r.perDay.util).toBe(47);
+    expect(r.perDay.sab).toBeGreaterThan(35);
+    expect(r.windows).toHaveLength(3);
+    expect(screenSummary(cells, { lat: -8.2, lng: -34.5 }, {})).toBeNull();
   });
 });
