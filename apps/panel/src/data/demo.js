@@ -275,6 +275,7 @@ export function createDemoBackend() {
       const [title, artist] = list[Math.floor(Date.now() / 180_000) % list.length];
       return sessionStorage.getItem(`demo-st-${cid}`) ? { connected: true, now: { title, artist, image: null, zone } } : { connected: false, now: null };
     },
+    async densityMeasure() { throw new Error('Sem servidor de mídias na demonstração.'); },
     async audienceEstimate(cid, input) { await new Promise((r) => setTimeout(r, 900)); return demoAudience(input); },
     /** IA na demonstração: três sugestões fixas, montadas com o que foi digitado. */
     async aiText(cid, input) {

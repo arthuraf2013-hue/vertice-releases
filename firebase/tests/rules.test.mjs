@@ -1021,3 +1021,16 @@ test('localização em tempo real: a TV manda a posição e o trajeto do dia del
   await assertSucceeds(getDoc(doc(as('viewer'), `companies/${CID}/tracks/scr1_2026-12-05`)));
   await assertFails(setDoc(doc(as('viewer'), `companies/${CID}/tracks/scr1_2026-12-05`), t));
 });
+
+test('densidade de pessoas: a equipe guarda e lê a medição de cada área', async () => {
+  await seedCompany();
+  const d = (who, key = 'm8p08_m34p92_m8p04_m34p88') => doc(as(who), `companies/${CID}/densidade/${key}`);
+  const v = { bbox: [-8.08, -34.92, -8.04, -34.88], pts: '-8.06,-34.9,6', n: 1, partial: 0, at: serverTimestamp() };
+  await assertSucceeds(setDoc(d('viewer'), v));
+  await assertSucceeds(getDoc(d('editor')));
+  await assertFails(getDoc(d('x')));
+  await assertFails(setDoc(d('x'), v)); // quem não é da empresa
+  await assertFails(setDoc(d('viewer'), { ...v, extra: 1 }));
+  await assertFails(setDoc(d('viewer'), { ...v, pts: 'x'.repeat(400001) }));
+  await assertFails(setDoc(d('viewer', 'tela.x'), v));
+});

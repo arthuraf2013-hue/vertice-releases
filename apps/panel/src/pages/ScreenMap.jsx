@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   screenStatus, STATUS_LABEL, positionState, trackKm, vehicleLabel, VEHICLE_COLORS, normalizeVehicle,
-  densityQuery, parseDensity, densityGrid, peopleAt, densityLevel, trackExposure,
+  densityGrid, peopleAt, densityLevel, trackExposure,
 } from '@vertice/shared';
 import { useSearchParams } from 'react-router-dom';
 import { useSession } from '../session.jsx';
@@ -10,6 +10,7 @@ import { api } from '../data/api.js';
 import { PageHeader, Button, Card, Loading, EmptyState, useToast } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { searchAddress } from './CompanyExtra.jsx';
+import { medirDensidade, densidadeGuardada } from './densidadeFonte.js';
 
 // Leaflet e o mapa do OpenStreetMap vêm da internet só quando a página abre.
 const LEAFLET_JS = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
@@ -42,45 +43,6 @@ function unitState(screens, now) {
   const worst = st.sort((a, b) => RANK[b] - RANK[a])[0] || 'idle';
   const count = (k) => st.filter((x) => x === k).length;
   return { worst, online: count('online'), warn: count('warn') + count('sync'), offline: count('offline'), total: st.length };
-}
-
-// Servidores públicos do Overpass (OpenStreetMap). O principal vive cheio e, quando recusa,
-// responde sem liberar o navegador — o que aparece só como "Failed to fetch". Por isso
-// tentamos um depois do outro e guardamos o resultado de cada área por 7 dias.
-const OVERPASS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-];
-const DENS_CACHE_DIAS = 7;
-const densKey = (bbox) => `vx-dens:${bbox.map((v) => v.toFixed(2)).join(',')}`;
-
-async function buscarDensidade(bbox) {
-  try {
-    const c = JSON.parse(localStorage.getItem(densKey(bbox)) || 'null');
-    if (c && Date.now() - c.at < DENS_CACHE_DIAS * 864e5 && Array.isArray(c.points)) return c.points;
-  } catch { /* sem cache */ }
-  const body = new URLSearchParams({ data: densityQuery(bbox) });
-  let ultimo = null;
-  for (const url of OVERPASS) {
-    try {
-      const r = await fetch(url, { method: 'POST', body, signal: AbortSignal.timeout(35_000) });
-      if (!r.ok) { ultimo = new Error(`HTTP ${r.status}`); continue; }
-      const j = await r.json();
-      // Resposta "ok" mas que estourou o tempo no servidor vem sem elementos e com remark.
-      if (!j.elements?.length && j.remark) { ultimo = new Error(j.remark); continue; }
-      const points = parseDensity(j);
-      try { localStorage.setItem(densKey(bbox), JSON.stringify({ at: Date.now(), points })); } catch { /* cheio */ }
-      return points;
-    } catch (e) { ultimo = e; }
-  }
-  const err = new Error(
-    navigator.onLine === false ? 'Sem internet agora. Conecte e tente de novo.'
-      : 'Os servidores do OpenStreetMap estão ocupados agora. Tente de novo em alguns minutos ou aproxime o mapa para medir uma área menor.',
-  );
-  err.cause = ultimo;
-  throw err;
 }
 
 /** Carro visto de cima, apontando para a direção do movimento (0° = norte). */
@@ -266,12 +228,13 @@ export function ScreenMap() {
       const dLng = 4 / (111 * Math.cos((c.lat * Math.PI) / 180));
       bbox = [Math.max(bbox[0], c.lat - dLat), Math.max(bbox[1], c.lng - dLng), Math.min(bbox[2], c.lat + dLat), Math.min(bbox[3], c.lng + dLng)];
     }
-    setDens((d) => ({ ...d, on: true, loading: true, err: '' }));
+    // Já mostra o que estiver guardado da área enquanto mede de novo.
+    const antes = densidadeGuardada(bbox);
+    setDens((d) => (antes ? { on: true, loading: true, err: '', bbox, points: antes.points, fonte: { ...antes, medindo: true } } : { ...d, on: true, loading: true, err: '' }));
     try {
-      const points = await buscarDensidade(bbox);
-      setDens({ on: true, loading: false, err: points.length ? '' : 'Nada mapeado nesta área.', bbox, points });
+      const r = await medirDensidade(base.split('/')[1], bbox);
+      setDens({ on: true, loading: false, err: r.points.length ? '' : 'Nada mapeado nesta área.', bbox, points: r.points, fonte: r });
     } catch (e) {
-      console.warn('[densidade]', e.cause || e);
       setDens((d) => ({ ...d, loading: false, err: e.message }));
     }
   };
@@ -330,6 +293,17 @@ export function ScreenMap() {
               {dens.on && cells.length > 0 && <Button size="sm" variant="ghost" onClick={() => setDens((d) => ({ ...d, on: false }))}>Esconder</Button>}
             </div>
             {dens.err && <p className="vx-help vx-warn-text">{dens.err}</p>}
+            {dens.on && !dens.err && dens.fonte && (
+              <p className={`vx-help vx-dens-fonte${dens.fonte.antiga || dens.fonte.parcial ? ' vx-warn-text' : ''}`}>
+                {dens.fonte.medindo
+                  ? `Mostrando a medição de ${new Date(dens.fonte.at).toLocaleDateString('pt-BR')} enquanto atualiza…`
+                  : dens.fonte.antiga
+                  ? `O OpenStreetMap está fora do ar agora. Mostrando a medição de ${new Date(dens.fonte.at).toLocaleDateString('pt-BR')}.`
+                  : dens.fonte.parcial
+                    ? `Medição parcial: ${4 - dens.fonte.parcial} de 4 partes da área responderam. Meça de novo mais tarde para completar.`
+                    : `Medido em ${new Date(dens.fonte.at).toLocaleDateString('pt-BR')} · ${dens.fonte.origem}.`}
+              </p>
+            )}
             {dens.on && cells.length > 0 && (
               <>
                 <label className="vx-dens-hora"><span>Horário: <b>{String(hora).padStart(2, '0')}h</b></span>

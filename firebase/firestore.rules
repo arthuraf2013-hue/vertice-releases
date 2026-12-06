@@ -610,6 +610,21 @@ service cloud.firestore {
 
       // Exibições do dia por tela (Relatórios). Id = "{tela}_{AAAA-MM-DD}"; a TV grava os totais do dia.
       // Trajeto do dia de cada tela em veículo (pontos compactos: t, a, o, v).
+      // Densidade de pessoas: a última medição de cada área, guardada para a equipe toda
+      // (se o OpenStreetMap estiver fora do ar, o mapa mostra esta). Pontos em texto compacto.
+      match /densidade/{key} {
+        allow read: if isMember(cid);
+        allow create, update: if isMember(cid)
+          && request.resource.data.keys().hasOnly(['bbox', 'pts', 'n', 'partial', 'at'])
+          && key.matches('[0-9mp_]{8,60}')
+          && request.resource.data.bbox is list && request.resource.data.bbox.size() == 4
+          && request.resource.data.pts is string && request.resource.data.pts.size() <= 400000
+          && request.resource.data.n is int && request.resource.data.n >= 0 && request.resource.data.n <= 20000
+          && request.resource.data.partial is int && request.resource.data.partial >= 0 && request.resource.data.partial <= 4
+          && request.resource.data.at == request.time;
+        allow delete: if hasRole(cid, 'admin');
+      }
+
       match /tracks/{id} {
         function okTrack() {
           let d = request.resource.data;

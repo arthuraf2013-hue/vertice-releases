@@ -15,6 +15,7 @@
     "./interact": "./src/interact.js",
     "./survey": "./src/survey.js",
     "./audience": "./src/audience.js",
+    "./density": "./src/density.js",
     "./llm": "./src/llm.js",
     "./soundtrack": "./src/soundtrack.js",
     "./livequiz": "./src/livequiz.js",
