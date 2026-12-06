@@ -2299,3 +2299,40 @@ button.vx-media-use.is-unused { color: #b45309; font-weight: 700; }
 @media (max-width: 600px) { .vx-sd-pick select { min-width: 0; width: 100%; } .vx-sd-val { grid-template-columns: 1fr; gap: 4px; } }
 .vx-dens-snap { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 var(--space-3); padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-sunken); }
 .vx-dens-snap svg { flex: none; margin-top: 3px; width: 14px; height: 14px; }
+/* Sobreposição: editor completo */
+.vx-ov-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); }
+.vx-ov-editor .vx-tabs { margin-bottom: var(--space-2); }
+.vx-ov-preview iframe { color-scheme: light; }
+.vx-ov-preview.is-vertical { aspect-ratio: 9 / 16; width: min(100%, 300px); margin: 0 auto; }
+.vx-ov-side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.vx-ov-side-head .vx-field { margin: 0; }
+.vx-ov-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vx-ov-kinds button { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-card); color: var(--ink); font: 600 13px var(--font-body, inherit); cursor: pointer; text-align: left; }
+.vx-ov-kinds button svg { width: 16px; height: 16px; flex: none; color: var(--ink-muted); }
+.vx-ov-kinds button.is-on { border-color: var(--vetta-gold, #e6a817); box-shadow: 0 0 0 1px var(--vetta-gold, #e6a817) inset; background: var(--bg-selected); }
+.vx-ov-kinds button.is-on svg { color: var(--vetta-gold, #e6a817); }
+.vx-ov-presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.vx-ov-presets button { padding: 7px 12px; border-radius: 99px; border: 1px dashed var(--line-strong); background: transparent; color: var(--ink); font: 600 12px var(--font-body, inherit); cursor: pointer; }
+.vx-ov-presets button:hover { border-style: solid; border-color: var(--vetta-gold, #e6a817); }
+.vx-ov-colors { display: flex; flex-wrap: wrap; gap: 10px; }
+.vx-ov-color { display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border: 1px solid var(--line); border-radius: var(--radius-md); cursor: pointer; background: var(--bg-card); }
+.vx-ov-color input { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.vx-ov-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.vx-ov-color input::-webkit-color-swatch { border: 1px solid rgba(0, 0, 0, .15); border-radius: 8px; }
+.vx-ov-color span { display: flex; flex-direction: column; line-height: 16px; }
+.vx-ov-color small { font-size: 11px; color: var(--ink-muted); }
+.vx-ov-color b { font-family: var(--font-mono, monospace); font-size: 12px; }
+.vx-ov-range-lbl { display: inline-flex; gap: 8px; align-items: baseline; }
+.vx-ov-range-lbl b { font-variant-numeric: tabular-nums; color: var(--ink-muted); font-weight: 600; }
+.vx-ov-toggles { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.vx-ov-pos { display: grid; gap: 6px; width: min(100%, 360px); padding: 8px; border-radius: var(--radius-md); background: linear-gradient(135deg, #1b2a4a, #0b1730 60%, #3a2a12); }
+.vx-ov-pos .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; aspect-ratio: 16 / 7; }
+.vx-ov-pos button { border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .06); border-radius: 8px; cursor: pointer; display: grid; place-items: center; color: rgba(255, 255, 255, .8); font: 600 12px var(--font-body, inherit); }
+.vx-ov-pos button i { width: 26px; height: 14px; border-radius: 4px; background: rgba(255, 255, 255, .35); }
+.vx-ov-pos button.bar { height: 30px; }
+.vx-ov-pos button:hover { background: rgba(255, 255, 255, .14); }
+.vx-ov-pos button.is-on { border-color: var(--vetta-gold, #e6a817); background: rgba(230, 168, 23, .22); color: #fff; }
+.vx-ov-pos button.is-on i { background: var(--vetta-gold, #e6a817); }
+.vx-ov-thumb.pos-ml i, .vx-ov-thumb.pos-mc i, .vx-ov-thumb.pos-mr i { top: calc(50% - 7px); }
+.vx-ov-thumb.pos-ml i { left: 4px; } .vx-ov-thumb.pos-mr i { right: 4px; } .vx-ov-thumb.pos-mc i { left: calc(50% - 10px); }
+@media (max-width: 860px) { .vx-ov-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
