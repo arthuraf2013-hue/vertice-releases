@@ -113,8 +113,12 @@ export function ScreenMap() {
   const placed = units.filter((u) => u.geo?.lat != null);
   const missing = units.filter((u) => u.geo?.lat == null);
 
-  // Cria o mapa uma vez.
+  // Cria o mapa quando a caixa dele existe. Na 2ª visita o Leaflet já está carregado e responde na
+  // hora — antes das telas chegarem, quando a página ainda mostra "Carregando" e a caixa não existe.
+  // Por isso espera as telas (antes, o mapa ficava em branco ao voltar para esta página).
+  const temCaixa = !!screens && !err;
   useEffect(() => {
+    if (!temCaixa) return undefined;
     let alive = true;
     loadLeaflet().then((L) => {
       if (!alive || !box.current || map.current) return;
@@ -133,8 +137,8 @@ export function ScreenMap() {
       setErr('');
       setReady(true);
     }, (e) => alive && setErr(e.message));
-    return () => { alive = false; map.current?.remove(); map.current = null; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { alive = false; map.current?.remove(); map.current = null; setReady(false); };
+  }, [temCaixa]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pontos (atualiza com a situação das telas).
   useEffect(() => {
