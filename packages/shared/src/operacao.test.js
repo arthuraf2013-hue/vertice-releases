@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  normalizeOverlay, overlaysForScreen, overlayVisible, overlayHtml, targetLabel,
+  normalizeOverlay, overlaysForScreen, overlayVisible, overlayHtml, targetLabel, overlayMessages, overlayLook, overlayProblem, hexAlpha,
   normalizeTask, taskProblem, taskEvents, handoffNow, tasksForScreen, taskSummary,
   clonePlan, cloneSummary, hoursFor, hoursSource, buildManifest,
   audienceModel, streetFlow, blend, normalizeAudienceSetup, parseAudienceOsm, audienceQuery, normalizeAudienceAi,
@@ -12,10 +12,48 @@ const screen = { id: 's1', code: 'VTX-1', name: 'Caixa', unitId: 'u1', groupIds:
 const at = (h, m = 0, d = 10) => new Date(2026, 5, d, h, m);
 
 describe('sobreposição de tela', () => {
-  it('normaliza: letreiro só em faixa, logo só em canto', () => {
-    expect(normalizeOverlay({ kind: 'ticker', position: 'tr' }).position).toBe('top');
+  it('normaliza: faixa só para letreiro e aviso; letreiro também em caixa', () => {
+    expect(normalizeOverlay({ kind: 'ticker', position: 'tr' }).position).toBe('tr');
+    expect(normalizeOverlay({ kind: 'text', position: 'bottom' }).position).toBe('bottom');
     expect(normalizeOverlay({ kind: 'logo', position: 'bottom' }).position).toBe('br');
+    expect(normalizeOverlay({ kind: 'clock', position: 'top' }).position).toBe('tr');
     expect(normalizeOverlay({ opacity: 5 }).opacity).toBe(20);
+  });
+  it('sobreposições antigas mantêm o desenho (margem e sombra pelo tipo de posição)', () => {
+    const faixa = normalizeOverlay({ kind: 'ticker', position: 'bottom', text: 'Oi' });
+    expect(faixa).toMatchObject({ margin: 0, shadow: false, width: 0, bgMode: 'solid', bgAlpha: 100 });
+    const canto = normalizeOverlay({ kind: 'clock', position: 'br' });
+    expect(canto).toMatchObject({ margin: 36, shadow: true });
+  });
+  it('limites e mensagens', () => {
+    const o = normalizeOverlay({ kind: 'text', text: '  Wi-Fi: Loja   \n\n Peça pelo WhatsApp ', width: 500, margin: -3, radius: 999, bgAlpha: 150, rotateSec: 1, cycleOn: 15, cycleOff: 45, font: 'x', anim: 'y', size: 'xl' });
+    expect(o.text).toBe('Wi-Fi: Loja\nPeça pelo WhatsApp');
+    expect(o).toMatchObject({ width: 100, margin: 0, radius: 80, bgAlpha: 100, rotateSec: 3, cycleOn: 15, cycleOff: 45, font: 'sans', anim: 'fade', size: 'xl' });
+    expect(overlayMessages(o.text)).toHaveLength(2);
+    expect(overlayLook(o)).toContain('aparece 15 s a cada 1 min');
+    expect(overlayProblem(normalizeOverlay({ kind: 'qr' }))).toMatch(/QR/);
+    expect(overlayProblem(normalizeOverlay({ kind: 'countdown', until: '2026-12-24T18:00' }))).toBe('');
+    expect(normalizeOverlay({ kind: 'countdown', until: 'amanhã' }).until).toBe('');
+    expect(hexAlpha('#FF8000', 50)).toBe('rgba(255,128,0,0.5)');
+  });
+  it('HTML: QR desenhado, contagem, etiqueta, ciclo e fundo transparente no tema escuro', () => {
+    const layers = [
+      { ...normalizeOverlay({ kind: 'qr', qrText: 'https://vettati.com.br', text: 'Aponte a câmera', position: 'br' }), id: 'q' },
+      { ...normalizeOverlay({ kind: 'countdown', until: '2026-12-24T18:00', text: 'Natal em' }), id: 'c' },
+      { ...normalizeOverlay({ kind: 'ticker', text: 'A\nB', label: 'Oferta', cycleOn: 10, cycleOff: 20 }), id: 't' },
+    ];
+    const html = overlayHtml(layers);
+    expect(html).toContain('<svg viewBox');
+    expect(html).toContain('Aponte a câmera');
+    expect(html).toContain('data-until="2026-12-24T18:00"');
+    expect(html).toContain('class="lb"');
+    expect(html).toContain('"on":10,"off":20');
+    expect(html).toContain('color-scheme');
+    expect(html).toContain('<i class="sep">•</i>');
+  });
+  it('não manda para a TV QR sem link nem contagem sem data', () => {
+    const list = overlaysForScreen([{ id: 'a', kind: 'qr' }, { id: 'b', kind: 'countdown' }, { id: 'c', kind: 'qr', qrText: 'x' }], screen, new Map());
+    expect(list.map((o) => o.id)).toEqual(['c']);
   });
   it('vale por alvo e some sem texto ou sem imagem', () => {
     const media = new Map([['m1', { id: 'm1', type: 'image', url: 'https://x/m1.png', ext: 'png' }]]);
