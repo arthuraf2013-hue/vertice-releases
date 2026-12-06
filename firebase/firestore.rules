@@ -625,6 +625,30 @@ service cloud.firestore {
         allow delete: if hasRole(cid, 'admin');
       }
 
+      // Configuração da densidade (pesos, tamanho do quadrado, faixas, calibração) da empresa.
+      match /densidadeConfig/{id} {
+        allow read: if isMember(cid);
+        allow write: if hasRole(cid, 'editor') && id == 'padrao'
+          && request.resource.data.keys().hasOnly(['cellM', 'factor', 'weights', 'off', 'levels', 'opacity', 'radiusM', 'from', 'to', 'calibration', 'updatedAt', 'by'])
+          && request.resource.data.cellM in [200, 400, 800]
+          && request.resource.data.factor is number && request.resource.data.factor >= 0.1 && request.resource.data.factor <= 10
+          && request.resource.data.weights is map && request.resource.data.off is list && request.resource.data.off.size() <= 8
+          && request.resource.data.levels is map && request.resource.data.radiusM is int
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      // Áreas salvas da densidade, com o resumo da última medição (para comparar).
+      match /densidadeAreas/{id} {
+        allow read: if isMember(cid);
+        allow create, update: if hasRole(cid, 'editor')
+          && request.resource.data.keys().hasOnly(['name', 'bbox', 'snapshot', 'createdAt', 'updatedAt', 'by'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+          && request.resource.data.bbox is list && request.resource.data.bbox.size() == 4
+          && request.resource.data.get('snapshot', {}) is map
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if hasRole(cid, 'editor');
+      }
+
       match /tracks/{id} {
         function okTrack() {
           let d = request.resource.data;

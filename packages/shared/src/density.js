@@ -58,38 +58,70 @@ export function parseDensity(json) {
 }
 
 /**
- * Agrupa em quadrados de ~cellM metros: cada quadrado com as pessoas por dia estimadas.
- * Devolve [{ s, w, n, e, lat, lng, daily }] só dos quadrados com alguma coisa.
+ * Agrupa em quadrados de ~cellM metros: cada quadrado com as pessoas por dia estimadas (dia útil)
+ * e quanto vem de cada tipo de lugar. `cfg` (opcional, ver normalizeDensityConfig) troca os pesos,
+ * desliga tipos e aplica o fator de calibração.
+ * Devolve [{ s, w, n, e, lat, lng, daily, counts, byKind }] só dos quadrados com alguma coisa.
  */
-export function densityGrid(points, [s, w, n, e], cellM = 400) {
+export function densityGrid(points, [s, w, n, e], cellM = 400, cfg = null) {
+  const weights = cfg?.weights || DENSITY_WEIGHTS;
+  const off = new Set(cfg?.off || []);
+  const factor = cfg?.factor ?? 1;
   const dLat = cellM / 111_320;
   const dLng = cellM / (111_320 * Math.cos(((s + n) / 2) * Math.PI / 180));
   const cells = new Map();
   for (const p of points) {
-    if (p.lat < s || p.lat > n || p.lng < w || p.lng > e) continue;
+    if (p.lat < s || p.lat > n || p.lng < w || p.lng > e || off.has(p.kind)) continue;
     const i = Math.floor((p.lat - s) / dLat);
     const j = Math.floor((p.lng - w) / dLng);
     const k = `${i}:${j}`;
-    const c = cells.get(k) || { i, j, daily: 0, n: {} };
-    c.daily += DENSITY_WEIGHTS[p.kind] || 0;
+    const c = cells.get(k) || { i, j, n: {}, by: {} };
     c.n[p.kind] = (c.n[p.kind] || 0) + 1;
+    c.by[p.kind] = (c.by[p.kind] || 0) + (weights[p.kind] ?? 0) * factor;
     cells.set(k, c);
   }
-  return [...cells.values()].map((c) => ({
-    s: s + c.i * dLat, n: s + (c.i + 1) * dLat, w: w + c.j * dLng, e: w + (c.j + 1) * dLng,
-    lat: s + (c.i + 0.5) * dLat, lng: w + (c.j + 0.5) * dLng,
-    daily: Math.round(Math.min(c.daily, 60_000)), counts: c.n,
-  }));
+  return [...cells.values()].map((c) => {
+    const total = Object.values(c.by).reduce((a, b) => a + b, 0);
+    // Teto por quadrado (um terminal de ônibus não vira um estádio): reduz tudo na mesma proporção.
+    const cap = total > 60_000 ? 60_000 / total : 1;
+    const byKind = Object.fromEntries(Object.entries(c.by).map(([k, v]) => [k, v * cap]));
+    return {
+      s: s + c.i * dLat, n: s + (c.i + 1) * dLat, w: w + c.j * dLng, e: w + (c.j + 1) * dLng,
+      lat: s + (c.i + 0.5) * dLat, lng: w + (c.j + 0.5) * dLng,
+      daily: Math.round(total * cap), counts: c.n, byKind,
+    };
+  }).filter((c) => c.daily > 0);
+}
+
+/**
+ * Quanto cada tipo de lugar movimenta no sábado e no domingo, em relação ao dia útil.
+ * Escritório e escola esvaziam; comércio enche no sábado; banco fecha.
+ */
+export const DENSITY_DOW_FACTOR = {
+  shop: [0.6, 1.15], food: [1.0, 1.1], bus: [0.5, 0.7], station: [0.45, 0.6],
+  school: [0, 0.1], office: [0.05, 0.15], health: [0.3, 0.5], bank: [0, 0.2],
+};
+const dowFactor = (kind, dow) => (dow === 0 ? DENSITY_DOW_FACTOR[kind]?.[0] : dow === 6 ? DENSITY_DOW_FACTOR[kind]?.[1] : 1) ?? 1;
+
+/** Pessoas no dia inteiro num quadrado, naquele dia da semana (0 = domingo). */
+export function cellDaily(cell, dow = 1) {
+  if (!cell.byKind) return cell.daily;
+  let t = 0;
+  for (const [k, v] of Object.entries(cell.byKind)) t += v * dowFactor(k, dow);
+  return t;
 }
 
 /** Pessoas por hora estimadas num quadrado, naquela hora e dia. */
-export const peopleAt = (cell, hour, dow) => Math.round(cell.daily * hourShare(hour, dow));
+export const peopleAt = (cell, hour, dow) => Math.round(cellDaily(cell, dow) * hourShare(hour, dow));
 
-/** Faixa para a cor do mapa. */
-export function densityLevel(pph) {
-  if (pph >= 600) return { key: 'muito-alta', label: 'Muito alta', color: '#b91c1c' };
-  if (pph >= 250) return { key: 'alta', label: 'Alta', color: '#ea580c' };
-  if (pph >= 80) return { key: 'media', label: 'Média', color: '#eab308' };
+/** Faixas padrão de pessoas por hora num quadrado. */
+export const DENSITY_LEVELS = { media: 80, alta: 250, muitoAlta: 600 };
+
+/** Faixa para a cor do mapa (as faixas podem ser ajustadas na configuração). */
+export function densityLevel(pph, levels = DENSITY_LEVELS) {
+  if (pph >= levels.muitoAlta) return { key: 'muito-alta', label: 'Muito alta', color: '#b91c1c' };
+  if (pph >= levels.alta) return { key: 'alta', label: 'Alta', color: '#ea580c' };
+  if (pph >= levels.media) return { key: 'media', label: 'Média', color: '#eab308' };
   return { key: 'baixa', label: 'Baixa', color: '#22c55e' };
 }
 
@@ -174,4 +206,154 @@ export function bboxSideKm([s, w, n, e]) {
 /** Uma resposta do Overpass que estourou o tempo vem "ok", sem elementos e com remark. */
 export function overpassFailed(json) {
   return !json || !Array.isArray(json.elements) || (!json.elements.length && !!json.remark);
+}
+
+/* ---------- Configuração e métricas da área ---------- */
+
+/** Tipos de lugar, na ordem em que aparecem no painel. */
+export const DENSITY_KINDS = [
+  { key: 'shop', label: 'Comércio', unit: 'loja' },
+  { key: 'food', label: 'Comida e bebida', unit: 'lugar' },
+  { key: 'bus', label: 'Pontos de ônibus', unit: 'ponto' },
+  { key: 'station', label: 'Estações e terminais', unit: 'estação' },
+  { key: 'school', label: 'Escolas e faculdades', unit: 'escola' },
+  { key: 'office', label: 'Escritórios', unit: 'escritório' },
+  { key: 'health', label: 'Saúde', unit: 'local' },
+  { key: 'bank', label: 'Bancos', unit: 'agência' },
+];
+
+export const DENSITY_CELLS = [200, 400, 800];
+
+export const DENSITY_DEFAULTS = {
+  cellM: 400, factor: 1, weights: { ...DENSITY_WEIGHTS }, off: [], levels: { ...DENSITY_LEVELS },
+  opacity: 0.38, radiusM: 300, from: 7, to: 22,
+};
+
+const clampN = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+
+/** Configuração da densidade com tudo dentro dos limites (o que faltar vem do padrão). */
+export function normalizeDensityConfig(c = {}) {
+  const d = DENSITY_DEFAULTS;
+  const weights = {};
+  for (const { key } of DENSITY_KINDS) weights[key] = Math.round(clampN(c.weights?.[key], 0, 5000, d.weights[key]));
+  const media = Math.round(clampN(c.levels?.media, 1, 100_000, d.levels.media));
+  const alta = Math.round(clampN(c.levels?.alta, media + 1, 100_000, Math.max(d.levels.alta, media + 1)));
+  const muitoAlta = Math.round(clampN(c.levels?.muitoAlta, alta + 1, 200_000, Math.max(d.levels.muitoAlta, alta + 1)));
+  const from = Math.round(clampN(c.from, 0, 23, d.from));
+  const to = Math.round(clampN(c.to, from + 1, 24, Math.max(d.to, from + 1)));
+  return {
+    cellM: DENSITY_CELLS.includes(Number(c.cellM)) ? Number(c.cellM) : d.cellM,
+    factor: Math.round(clampN(c.factor, 0.1, 10, d.factor) * 100) / 100,
+    weights,
+    off: Array.isArray(c.off) ? c.off.filter((k) => DENSITY_KINDS.some((x) => x.key === k)) : [],
+    levels: { media, alta, muitoAlta },
+    opacity: Math.round(clampN(c.opacity, 0.1, 0.8, d.opacity) * 100) / 100,
+    radiusM: Math.round(clampN(c.radiusM, 50, 2000, d.radiusM)),
+    from, to,
+  };
+}
+
+/** Pessoas por hora da área inteira, de 0 h a 23 h, naquele dia da semana. */
+export function areaHourly(cells, dow) {
+  const out = new Array(24).fill(0);
+  for (const c of cells) {
+    const day = cellDaily(c, dow);
+    for (let h = 0; h < 24; h++) out[h] += day * hourShare(h, dow);
+  }
+  return out.map(Math.round);
+}
+
+/** As `n` melhores janelas de `len` horas (sem sobrepor) dentro do horário [from, to). */
+export function bestWindows(hourly, from = 0, to = 24, len = 2, n = 3) {
+  const cand = [];
+  for (let h = from; h + len <= to; h++) {
+    let t = 0;
+    for (let k = 0; k < len; k++) t += hourly[h + k] || 0;
+    cand.push({ from: h, to: h + len, people: t });
+  }
+  cand.sort((a, b) => b.people - a.people);
+  const out = [];
+  for (const c of cand) {
+    if (out.length >= n) break;
+    if (out.every((o) => c.to <= o.from || c.from >= o.to)) out.push(c);
+  }
+  return out;
+}
+
+/** Distância em metros (aproximação plana, boa para poucos km). */
+const metros = (aLat, aLng, bLat, bLng) => {
+  const x = (bLng - aLng) * 111_320 * Math.cos(((aLat + bLat) / 2) * Math.PI / 180);
+  const y = (bLat - aLat) * 111_320;
+  return Math.sqrt(x * x + y * y);
+};
+
+/**
+ * Métricas da área medida para o dia da semana `dow`:
+ * pessoas no dia (dia útil, sábado, domingo), curva por hora, pico, faixas, o que traz o movimento,
+ * os quadrados mais cheios e as melhores janelas para anunciar no horário configurado.
+ */
+export function areaMetrics(cells, cfg = DENSITY_DEFAULTS, bbox = null, dow = 1) {
+  const c = normalizeDensityConfig(cfg);
+  const hourly = areaHourly(cells, dow);
+  let peakHour = 0;
+  for (let h = 1; h < 24; h++) if (hourly[h] > hourly[peakHour]) peakHour = h;
+  const sum = (d) => Math.round(cells.reduce((a, x) => a + cellDaily(x, d), 0));
+  const perDay = { util: sum(1), sab: sum(6), dom: sum(0) };
+  const today = dow === 0 ? perDay.dom : dow === 6 ? perDay.sab : perDay.util;
+  const counts = {}; const people = {};
+  for (const x of cells) {
+    for (const [k, v] of Object.entries(x.counts || {})) counts[k] = (counts[k] || 0) + v;
+    for (const [k, v] of Object.entries(x.byKind || {})) people[k] = (people[k] || 0) + v * dowFactor(k, dow);
+  }
+  const byKind = DENSITY_KINDS.filter((k) => counts[k.key]).map((k) => ({
+    ...k, count: counts[k.key], people: Math.round(people[k.key] || 0),
+    share: today ? (people[k.key] || 0) / today : 0, off: c.off.includes(k.key),
+  })).sort((a, b) => b.people - a.people);
+  const levels = { baixa: 0, media: 0, alta: 0, 'muito-alta': 0 };
+  for (const x of cells) levels[densityLevel(peopleAt(x, peakHour, dow), c.levels).key]++;
+  const top = cells.map((x) => {
+    let ph = 0; let pv = 0;
+    for (let h = 0; h < 24; h++) { const v = peopleAt(x, h, dow); if (v > pv) { pv = v; ph = h; } }
+    const main = Object.entries(x.byKind || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    return { lat: x.lat, lng: x.lng, s: x.s, w: x.w, n: x.n, e: x.e, daily: Math.round(cellDaily(x, dow)), peakHour: ph, peakPph: pv, main };
+  }).sort((a, b) => b.daily - a.daily).slice(0, 5);
+  let areaKm2 = null;
+  if (bbox) {
+    const [s, w, n, e] = bbox;
+    areaKm2 = Math.round(((n - s) * 111.32) * ((e - w) * 111.32 * Math.cos(((s + n) / 2) * Math.PI / 180)) * 10) / 10;
+  }
+  const inWindow = hourly.slice(c.from, c.to).reduce((a, b) => a + b, 0);
+  return {
+    dow, perDay, today, hourly, peakHour, peakPph: hourly[peakHour], levels, byKind, top,
+    windows: bestWindows(hourly, c.from, c.to, 2, 3),
+    inWindow, windowShare: today ? inWindow / today : 0,
+    cells: cells.length, areaKm2, perKm2: areaKm2 ? Math.round(today / areaKm2) : null,
+  };
+}
+
+/**
+ * Movimento em volta de um ponto (unidade, tela): soma os quadrados cujo centro está a até
+ * `radiusM`; se nenhum estiver, usa o quadrado onde o ponto cai.
+ */
+export function pointExposure(cells, lat, lng, radiusM = 300, dow = 1, hour = 12) {
+  let near = cells.filter((c) => metros(lat, lng, c.lat, c.lng) <= radiusM);
+  if (!near.length) near = cells.filter((c) => lat >= c.s && lat < c.n && lng >= c.w && lng < c.e);
+  if (!near.length) return null;
+  const hourly = areaHourly(near, dow);
+  let peakHour = 0;
+  for (let h = 1; h < 24; h++) if (hourly[h] > hourly[peakHour]) peakHour = h;
+  return {
+    perDay: Math.round(near.reduce((a, c) => a + cellDaily(c, dow), 0)),
+    pphNow: hourly[((hour % 24) + 24) % 24], peakHour, peakPph: hourly[peakHour], cells: near.length,
+  };
+}
+
+/**
+ * Calibração: a pessoa contou `counted` pessoas numa hora num ponto onde o modelo estimou
+ * `estimated`. Devolve o novo fator (o atual × contado / estimado), entre 0,1 e 10.
+ */
+export function calibrationFactor(estimated, counted, current = 1) {
+  const e = Number(estimated); const k = Number(counted);
+  if (!(e > 0) || !(k > 0)) return current;
+  return Math.round(Math.min(10, Math.max(0.1, current * (k / e))) * 100) / 100;
 }
