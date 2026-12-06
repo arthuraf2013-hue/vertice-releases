@@ -44,7 +44,44 @@ function unitState(screens, now) {
   return { worst, online: count('online'), warn: count('warn') + count('sync'), offline: count('offline'), total: st.length };
 }
 
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+// Servidores públicos do Overpass (OpenStreetMap). O principal vive cheio e, quando recusa,
+// responde sem liberar o navegador — o que aparece só como "Failed to fetch". Por isso
+// tentamos um depois do outro e guardamos o resultado de cada área por 7 dias.
+const OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+];
+const DENS_CACHE_DIAS = 7;
+const densKey = (bbox) => `vx-dens:${bbox.map((v) => v.toFixed(2)).join(',')}`;
+
+async function buscarDensidade(bbox) {
+  try {
+    const c = JSON.parse(localStorage.getItem(densKey(bbox)) || 'null');
+    if (c && Date.now() - c.at < DENS_CACHE_DIAS * 864e5 && Array.isArray(c.points)) return c.points;
+  } catch { /* sem cache */ }
+  const body = new URLSearchParams({ data: densityQuery(bbox) });
+  let ultimo = null;
+  for (const url of OVERPASS) {
+    try {
+      const r = await fetch(url, { method: 'POST', body, signal: AbortSignal.timeout(35_000) });
+      if (!r.ok) { ultimo = new Error(`HTTP ${r.status}`); continue; }
+      const j = await r.json();
+      // Resposta "ok" mas que estourou o tempo no servidor vem sem elementos e com remark.
+      if (!j.elements?.length && j.remark) { ultimo = new Error(j.remark); continue; }
+      const points = parseDensity(j);
+      try { localStorage.setItem(densKey(bbox), JSON.stringify({ at: Date.now(), points })); } catch { /* cheio */ }
+      return points;
+    } catch (e) { ultimo = e; }
+  }
+  const err = new Error(
+    navigator.onLine === false ? 'Sem internet agora. Conecte e tente de novo.'
+      : 'Os servidores do OpenStreetMap estão ocupados agora. Tente de novo em alguns minutos ou aproxime o mapa para medir uma área menor.',
+  );
+  err.cause = ultimo;
+  throw err;
+}
 
 /** Carro visto de cima, apontando para a direção do movimento (0° = norte). */
 function carSvg(body, heading, kind) {
@@ -215,28 +252,27 @@ export function ScreenMap() {
     }
   }, [cells, hora, dia, dens.on, ready]);
 
-  // Mede a área visível (até ~12 km de lado) no OpenStreetMap.
+  // Mede a área visível (até ~8 km de lado) no OpenStreetMap.
   const medir = async () => {
     const m = map.current;
     if (!m) return;
     const b = m.getBounds();
     let bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
     const ladoKm = Math.max((bbox[2] - bbox[0]) * 111, (bbox[3] - bbox[1]) * 111 * Math.cos((bbox[0] * Math.PI) / 180));
-    // Área grande demais: mede 12 km em volta do centro do mapa.
-    if (ladoKm > 12) {
+    // Área grande demais: mede 8 km em volta do centro do mapa (consulta mais leve).
+    if (ladoKm > 8) {
       const c = m.getCenter();
-      const dLat = 6 / 111;
-      const dLng = 6 / (111 * Math.cos((c.lat * Math.PI) / 180));
+      const dLat = 4 / 111;
+      const dLng = 4 / (111 * Math.cos((c.lat * Math.PI) / 180));
       bbox = [Math.max(bbox[0], c.lat - dLat), Math.max(bbox[1], c.lng - dLng), Math.min(bbox[2], c.lat + dLat), Math.min(bbox[3], c.lng + dLng)];
     }
     setDens((d) => ({ ...d, on: true, loading: true, err: '' }));
     try {
-      const r = await fetch(OVERPASS, { method: 'POST', body: new URLSearchParams({ data: densityQuery(bbox) }), signal: AbortSignal.timeout(30_000) });
-      if (!r.ok) throw new Error(r.status === 429 ? 'O OpenStreetMap pediu um tempo. Tente de novo em 1 minuto.' : `OpenStreetMap respondeu ${r.status}.`);
-      const points = parseDensity(await r.json());
+      const points = await buscarDensidade(bbox);
       setDens({ on: true, loading: false, err: points.length ? '' : 'Nada mapeado nesta área.', bbox, points });
     } catch (e) {
-      setDens((d) => ({ ...d, loading: false, err: e.name === 'TimeoutError' ? 'O OpenStreetMap demorou. Tente de novo.' : e.message }));
+      console.warn('[densidade]', e.cause || e);
+      setDens((d) => ({ ...d, loading: false, err: e.message }));
     }
   };
 
