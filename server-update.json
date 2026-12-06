@@ -1,0 +1,13 @@
+{
+  "version": "0.3.57",
+  "file": "vertice-servidor-0.3.57.tgz",
+  "size": 282853,
+  "sha256": "7d1bb741367be38fb54f66634cd7c8b4907ecd9c71f66e20e55fb8c6b150cc9f",
+  "date": "2026-12-06T12:38:10.860Z",
+  "notes": "release: Sobreposicao: posicao livre e largura, faixa flutuante, aparencia completa, varias mensagens, aparecer de tempos em tempos, QR Code e contagem regressiva",
+  "urls": [
+    "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.57/vertice-servidor-0.3.57.tgz",
+    "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/vertice-servidor-0.3.57.tgz",
+    "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/vertice-servidor-0.3.57.tgz"
+  ]
+}
