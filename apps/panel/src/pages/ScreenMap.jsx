@@ -11,6 +11,7 @@ import { PageHeader, Button, Card, Loading, EmptyState, useToast } from '../ui/k
 import { Icon } from '../ui/Icon.jsx';
 import { searchAddress } from './CompanyExtra.jsx';
 import { medirDensidade, densidadeGuardada } from './densidadeFonte.js';
+import { DensityMetrics, DensityConfigModal, useDensityConfig } from './DensityMetrics.jsx';
 
 // Leaflet e o mapa do OpenStreetMap vêm da internet só quando a página abre.
 const LEAFLET_JS = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
@@ -72,7 +73,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * Unidade sem local: escolha e clique no mapa (ou busque o endereço) para marcar.
  */
 export function ScreenMap() {
-  const { base, units, can } = useSession();
+  const { base, units, can, user, profile } = useSession();
   const toast = useToast();
   const now = useNow();
   const screens = useCol(`${base}/screens`);
@@ -96,7 +97,11 @@ export function ScreenMap() {
   const [dens, setDens] = useState({ on: false, loading: false, err: '', bbox: null, points: [] });
   const [hora, setHora] = useState(() => new Date().getHours());
   const [dia, setDia] = useState(() => new Date().getDay());
-  const cells = useMemo(() => (dens.bbox ? densityGrid(dens.points, dens.bbox, 400) : []), [dens.points, dens.bbox]);
+  const [foco, setFoco] = useState(null); // quadrado ou unidade escolhida nas métricas
+  const dc = useDensityConfig(base);
+  const cfg = dc.cfg;
+  const [cfgOpen, setCfgOpen] = useState(false);
+  const cells = useMemo(() => (dens.bbox ? densityGrid(dens.points, dens.bbox, cfg.cellM, cfg) : []), [dens.points, dens.bbox, cfg]);
 
   const byUnit = useMemo(() => {
     const m = new Map();
@@ -206,20 +211,26 @@ export function ScreenMap() {
     if (!dens.on) return;
     for (const c of cells) {
       const pph = peopleAt(c, hora, dia);
-      const lv = densityLevel(pph);
-      const r = L.rectangle([[c.s, c.w], [c.n, c.e]], { stroke: false, fillColor: lv.color, fillOpacity: lv.key === 'baixa' ? 0.18 : 0.38, interactive: true });
+      const lv = densityLevel(pph, cfg.levels);
+      const r = L.rectangle([[c.s, c.w], [c.n, c.e]], { stroke: false, fillColor: lv.color, fillOpacity: lv.key === 'baixa' ? cfg.opacity * 0.47 : cfg.opacity, interactive: true });
       const k = c.counts || {};
       r.bindTooltip(`<b>≈ ${pph.toLocaleString('pt-BR')} pessoas/h</b> · ${lv.label}<br>${[k.shop && `${k.shop} lojas`, k.food && `${k.food} lugares de comida`, k.bus && `${k.bus} pontos de ônibus`, k.station && `${k.station} estações`, k.school && `${k.school} escolas`, k.office && `${k.office} escritórios`, k.health && `${k.health} saúde`, k.bank && `${k.bank} bancos`].filter(Boolean).join(', ')}`, { sticky: true });
       r.addTo(dLayer.current);
     }
-  }, [cells, hora, dia, dens.on, ready]);
+    // Raio usado nas métricas, em volta de cada unidade.
+    for (const u of units) {
+      if (u.geo?.lat == null) continue;
+      L.circle([u.geo.lat, u.geo.lon], { radius: cfg.radiusM, color: '#0b1b3f', weight: 1, dashArray: '4 4', fill: false, interactive: false }).addTo(dLayer.current);
+    }
+    if (foco) L.rectangle([[foco.s, foco.w], [foco.n, foco.e]], { color: '#e6a817', weight: 3, fill: false, interactive: false }).addTo(dLayer.current);
+  }, [cells, hora, dia, dens.on, ready, cfg, units, foco]);
 
   // Mede a área visível (até ~8 km de lado) no OpenStreetMap.
-  const medir = async () => {
+  const medir = async (fixa = null) => {
     const m = map.current;
     if (!m) return;
     const b = m.getBounds();
-    let bbox = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+    let bbox = Array.isArray(fixa) ? fixa : [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
     const ladoKm = Math.max((bbox[2] - bbox[0]) * 111, (bbox[3] - bbox[1]) * 111 * Math.cos((bbox[0] * Math.PI) / 180));
     // Área grande demais: mede 8 km em volta do centro do mapa (consulta mais leve).
     if (ladoKm > 8) {
@@ -287,10 +298,11 @@ export function ScreenMap() {
             </Card>
           )}
           <Card title="Densidade de pessoas" icon="users">
-            <p className="vx-help">Estimativa de quanta gente passa em cada quadrado de 400 m, pelo que existe no lugar (comércio, comida, pontos de ônibus, estações, escolas, escritórios) e pela hora do dia.</p>
+            <p className="vx-help">Estimativa de quanta gente passa em cada quadrado de {cfg.cellM} m, pelo que existe no lugar (comércio, comida, pontos de ônibus, estações, escolas, escritórios) e pela hora do dia.</p>
             <div className="vx-dens-ctrl">
-              <Button size="sm" variant={dens.on && cells.length ? 'secondary' : 'primary'} icon="search" loading={dens.loading} onClick={medir}>{cells.length ? 'Medir de novo nesta área' : 'Medir a área do mapa'}</Button>
+              <Button size="sm" variant={dens.on && cells.length ? 'secondary' : 'primary'} icon="search" loading={dens.loading} onClick={() => medir()}>{cells.length ? 'Medir de novo nesta área' : 'Medir a área do mapa'}</Button>
               {dens.on && cells.length > 0 && <Button size="sm" variant="ghost" onClick={() => setDens((d) => ({ ...d, on: false }))}>Esconder</Button>}
+              <Button size="sm" variant="ghost" icon="sliders" onClick={() => setCfgOpen(true)}>Configurar</Button>
             </div>
             {dens.err && <p className="vx-help vx-warn-text">{dens.err}</p>}
             {dens.on && !dens.err && dens.fonte && (
@@ -316,7 +328,7 @@ export function ScreenMap() {
                   <button type="button" onClick={() => { setHora(new Date().getHours()); setDia(new Date().getDay()); }}>Agora</button>
                 </div>
                 <ul className="vx-map-legend vx-dens-legend">
-                  {['baixa', 'media', 'alta', 'muito-alta'].map((k) => { const lv = densityLevel({ baixa: 0, media: 80, alta: 250, 'muito-alta': 600 }[k]); return <li key={k}><i style={{ background: lv.color }} />{lv.label}</li>; })}
+                  {['baixa', 'media', 'alta', 'muito-alta'].map((k) => { const v = { baixa: 0, media: cfg.levels.media, alta: cfg.levels.alta, 'muito-alta': cfg.levels.muitoAlta }[k]; const lv = densityLevel(v, cfg.levels); return <li key={k}><i style={{ background: lv.color }} />{lv.label}<small className="vx-faint">{k === 'baixa' ? ` < ${cfg.levels.media}` : ` ${v}+`}/h</small></li>; })}
                 </ul>
                 <p className="vx-help">Pico da área às {String(picoHora(cells, dia)).padStart(2, '0')}h. É estimativa (OpenStreetMap e curva do horário), não contagem.</p>
               </>
@@ -349,6 +361,27 @@ export function ScreenMap() {
           <p className="vx-help">Mapa © colaboradores do OpenStreetMap.</p>
         </div>
       </div>
+      {dens.on && cells.length > 0 && (
+        <DensityMetrics
+          cells={cells} cfg={cfg} bbox={dens.bbox} dia={dia} setDia={setDia} hora={hora} setHora={setHora}
+          units={units} screens={screens} live={live} fonte={dens.fonte} base={base} canEdit={can('editor')}
+          userName={profile?.name || user?.email || ''}
+          onFocus={(r) => {
+            const m = map.current;
+            if (!m) return;
+            box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (r.s != null) { setFoco(r); m.flyToBounds([[r.s, r.w], [r.n, r.e]], { maxZoom: 16, duration: 0.6 }); } else { setFoco(null); m.flyTo([r.lat, r.lng], 16, { duration: 0.6 }); }
+          }}
+          onOpenArea={(a) => {
+            map.current?.fitBounds([[a.bbox[0], a.bbox[1]], [a.bbox[2], a.bbox[3]]]);
+            box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setFoco(null);
+            medir(a.bbox);
+          }}
+        />
+      )}
+      <DensityConfigModal open={cfgOpen} onClose={() => setCfgOpen(false)} cfg={cfg} canEdit={can('editor')} cells={cells} units={units} dia={dia}
+        onSave={(d) => dc.save(d, profile?.name || user?.email)} />
     </div>
   );
 }

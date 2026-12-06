@@ -1034,3 +1034,23 @@ test('densidade de pessoas: a equipe guarda e lê a medição de cada área', as
   await assertFails(setDoc(d('viewer'), { ...v, pts: 'x'.repeat(400001) }));
   await assertFails(setDoc(d('viewer', 'tela.x'), v));
 });
+
+test('densidade: configuração e áreas salvas são do editor; a equipe lê', async () => {
+  await seedCompany();
+  const cfg = { cellM: 400, factor: 1.5, weights: { shop: 35 }, off: [], levels: { media: 80, alta: 250, muitoAlta: 600 }, opacity: 0.4, radiusM: 300, from: 7, to: 22, updatedAt: serverTimestamp(), by: 'editor' };
+  const c = (who, id = 'padrao') => doc(as(who), `companies/${CID}/densidadeConfig/${id}`);
+  await assertSucceeds(setDoc(c('editor'), cfg));
+  await assertSucceeds(getDoc(c('viewer')));
+  await assertFails(setDoc(c('viewer'), cfg));
+  await assertFails(setDoc(c('editor'), { ...cfg, cellM: 300 }));
+  await assertFails(setDoc(c('editor'), { ...cfg, factor: 20 }));
+  await assertFails(setDoc(c('editor', 'outra'), cfg));
+  const a = (who, id = 'a1') => doc(as(who), `companies/${CID}/densidadeAreas/${id}`);
+  const area = { name: 'Centro', bbox: [-8.08, -34.92, -8.04, -34.88], snapshot: { util: 1000 }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), by: 'editor' };
+  await assertSucceeds(setDoc(a('editor'), area));
+  await assertSucceeds(getDoc(a('viewer')));
+  await assertFails(setDoc(a('viewer', 'a2'), area));
+  await assertFails(setDoc(a('editor', 'a3'), { ...area, name: '' }));
+  await assertFails(deleteDoc(a('viewer')));
+  await assertSucceeds(deleteDoc(a('editor')));
+});
