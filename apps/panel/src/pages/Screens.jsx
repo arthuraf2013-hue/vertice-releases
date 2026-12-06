@@ -462,6 +462,7 @@ function ScreenEditor({ screen, screens = [], groups, now, mediaById, onClose, o
 
         <div className="vx-subsection">
           <h3 className="vx-subtitle"><Icon name="users" />Audiência</h3>
+          <DensitySnapshot screen={screen} />
           <div className="vx-form-row">
             <Select label="Onde a TV está" value={f.placement} onChange={(e) => setF({ ...f, placement: e.target.value })}
               options={Object.entries(AUDIENCE_PLACEMENTS).map(([value, p]) => ({ value, label: p.label }))}
@@ -937,6 +938,20 @@ function LinkInfo({ screen, screens, onManage }) {
 }
 
 /** Posição ao vivo da tela em veículo (screens/{id}/live/position). */
+/** Movimento de pessoas estimado pela localização da tela (calculado no Mapa de telas). */
+function DensitySnapshot({ screen }) {
+  const { base } = useSession();
+  const d = useDoc(`${base}/densidadeTelas/${screen.id}`);
+  const fmt = (n) => Math.round(n || 0).toLocaleString('pt-BR');
+  const link = <Link to={`/mapa?tela=${screen.id}`}>Ver no Mapa de telas</Link>;
+  if (d === undefined) return null;
+  if (!d) return <p className="vx-help vx-dens-snap"><Icon name="pulse" />Movimento de pessoas em volta: ainda não calculado. {link}</p>;
+  if (d.kind === 'veiculo') {
+    return <p className="vx-help vx-dens-snap"><Icon name="pulse" />Pelo trajeto: em média <b>≈ {fmt(d.avgPeople)} pessoas cruzadas</b> e {String(d.avgKm || 0).replace('.', ',')} km por dia rodado ({(d.days || []).length} {(d.days || []).length === 1 ? 'dia' : 'dias'} dos últimos 7). {link}</p>;
+  }
+  return <p className="vx-help vx-dens-snap"><Icon name="pulse" />Pela localização: <b>≈ {fmt(d.perDay?.util)} pessoas/dia útil</b> a até {d.radiusM} m (sáb {fmt(d.perDay?.sab)} · dom {fmt(d.perDay?.dom)}), pico às {String(d.peakHour).padStart(2, '0')}h. {link}</p>;
+}
+
 function LivePosition({ screen, sec }) {
   const { base } = useSession();
   const pos = useDoc(`${base}/screens/${screen.id}/live/position`);

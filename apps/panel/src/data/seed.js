@@ -208,6 +208,19 @@ export function seedDemo({ set: put }) {
     const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     set(`${c}/tracks/s12_${date}`, { screenId: 's12', date, points: rota.map(([a, o], i) => ({ t: t0 + i * 2 * MIN, a, o, v: [32, 41, 38, 45, 52, 47, 30, 26, 35, 22, 18, 25, 31, 28, 34][i] })), updatedAt: now - MIN });
     set(`${c}/screens/s12/live/position`, { lat: -8.0560, lng: -34.8915, acc: 6, speed: 9.4, heading: 285, at: now - 12 * 1000 });
+    // Dias anteriores: corridas de manhã e à tarde pela mesma região (para o histórico de 7 dias).
+    for (let k = 1; k <= 6; k++) {
+      const dd = new Date(now - k * 1440 * MIN);
+      const ds = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}-${String(dd.getDate()).padStart(2, '0')}`;
+      const pts = [];
+      for (const [h0, ida] of [[8 + (k % 2), true], [12, false], [17 + (k % 3 === 0 ? 1 : 0), true]]) {
+        if (k === 4 && h0 === 12) continue; // um dia com menos corridas
+        const base = new Date(dd); base.setHours(h0, (k * 7) % 30, 0, 0);
+        const r = ida ? rota : [...rota].reverse();
+        r.forEach(([a, o], i) => pts.push({ t: base.getTime() + i * (2 + (k % 2)) * MIN, a: a + ((k * 13) % 7) * 0.0004, o: o - ((k * 5) % 4) * 0.0003, v: 20 + ((i * 7 + k) % 30) }));
+      }
+      set(`${c}/tracks/s12_${ds}`, { screenId: 's12', date: ds, points: pts, updatedAt: dd.getTime() });
+    }
   }
 
   // Sobreposições e tarefas agendadas.

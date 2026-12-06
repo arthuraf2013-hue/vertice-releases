@@ -12,6 +12,7 @@ import { Icon } from '../ui/Icon.jsx';
 import { searchAddress } from './CompanyExtra.jsx';
 import { medirDensidade, densidadeGuardada } from './densidadeFonte.js';
 import { DensityMetrics, DensityConfigModal, useDensityConfig } from './DensityMetrics.jsx';
+import { DensityHub } from './ScreenDensity.jsx';
 
 // Leaflet e o mapa do OpenStreetMap vêm da internet só quando a página abre.
 const LEAFLET_JS = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
@@ -98,6 +99,7 @@ export function ScreenMap() {
   const [hora, setHora] = useState(() => new Date().getHours());
   const [dia, setDia] = useState(() => new Date().getDay());
   const [foco, setFoco] = useState(null); // quadrado ou unidade escolhida nas métricas
+  const [rotaDia, setRotaDia] = useState(null); // trajeto de um dia escolhido em Por veículo
   const dc = useDensityConfig(base);
   const cfg = dc.cfg;
   const [cfgOpen, setCfgOpen] = useState(false);
@@ -222,8 +224,9 @@ export function ScreenMap() {
       if (u.geo?.lat == null) continue;
       L.circle([u.geo.lat, u.geo.lon], { radius: cfg.radiusM, color: '#0b1b3f', weight: 1, dashArray: '4 4', fill: false, interactive: false }).addTo(dLayer.current);
     }
+    if (rotaDia?.length > 1) L.polyline(rotaDia.map((p) => [p.a, p.o]), { color: '#e6a817', weight: 4, opacity: 0.9, interactive: false }).addTo(dLayer.current);
     if (foco) L.rectangle([[foco.s, foco.w], [foco.n, foco.e]], { color: '#e6a817', weight: 3, fill: false, interactive: false }).addTo(dLayer.current);
-  }, [cells, hora, dia, dens.on, ready, cfg, units, foco]);
+  }, [cells, hora, dia, dens.on, ready, cfg, units, foco, rotaDia]);
 
   // Mede a área visível (até ~8 km de lado) no OpenStreetMap.
   const medir = async (fixa = null) => {
@@ -239,6 +242,7 @@ export function ScreenMap() {
       const dLng = 4 / (111 * Math.cos((c.lat * Math.PI) / 180));
       bbox = [Math.max(bbox[0], c.lat - dLat), Math.max(bbox[1], c.lng - dLng), Math.min(bbox[2], c.lat + dLat), Math.min(bbox[3], c.lng + dLng)];
     }
+    setRotaDia(null);
     // Já mostra o que estiver guardado da área enquanto mede de novo.
     const antes = densidadeGuardada(bbox);
     setDens((d) => (antes ? { on: true, loading: true, err: '', bbox, points: antes.points, fonte: { ...antes, medindo: true } } : { ...d, on: true, loading: true, err: '' }));
@@ -361,10 +365,25 @@ export function ScreenMap() {
           <p className="vx-help">Mapa © colaboradores do OpenStreetMap.</p>
         </div>
       </div>
-      {dens.on && cells.length > 0 && (
+      <DensityHub
+        initialScreen={params.get('tela')}
+        base={base} cfg={cfg} screens={screens} units={units} live={live} hora={hora} setHora={setHora} dia={dia} setDia={setDia}
+        onShowOnMap={(points, bbox, focus, route) => {
+          setDens({ on: true, loading: false, err: '', bbox, points, fonte: { origem: 'medição das telas', at: Date.now() } });
+          setFoco(focus?.s != null ? focus : null);
+          setRotaDia(route?.length > 1 ? route : null);
+          const m = map.current;
+          box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (!m) return;
+          if (focus?.s != null) m.flyToBounds([[focus.s, focus.w], [focus.n, focus.e]], { maxZoom: 16, duration: 0.6 });
+          else if (focus) m.flyTo([focus.lat, focus.lng], 16, { duration: 0.6 });
+          else if (route?.length > 1) m.flyToBounds(route.map((p) => [p.a, p.o]), { padding: [30, 30], duration: 0.6 });
+          else m.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]]);
+        }}
+        area={dens.on && cells.length > 0 ? (
         <DensityMetrics
           cells={cells} cfg={cfg} bbox={dens.bbox} dia={dia} setDia={setDia} hora={hora} setHora={setHora}
-          units={units} screens={screens} live={live} fonte={dens.fonte} base={base} canEdit={can('editor')}
+          fonte={dens.fonte} base={base} canEdit={can('editor')}
           userName={profile?.name || user?.email || ''}
           onFocus={(r) => {
             const m = map.current;
@@ -379,7 +398,8 @@ export function ScreenMap() {
             medir(a.bbox);
           }}
         />
-      )}
+        ) : null}
+      />
       <DensityConfigModal open={cfgOpen} onClose={() => setCfgOpen(false)} cfg={cfg} canEdit={can('editor')} cells={cells} units={units} dia={dia}
         onSave={(d) => dc.save(d, profile?.name || user?.email)} />
     </div>

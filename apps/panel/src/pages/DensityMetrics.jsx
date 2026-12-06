@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import {
   DENSITY_KINDS, DENSITY_CELLS, DENSITY_WEIGHTS, normalizeDensityConfig, areaMetrics,
-  pointExposure, calibrationFactor, densityLevel, peopleAt, cellDaily, trackExposure,
+  pointExposure, calibrationFactor, densityLevel, peopleAt, cellDaily,
 } from '@vertice/shared';
 import { useDoc, useCol } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -28,7 +28,7 @@ export function useDensityConfig(base) {
 /* ---------- Gráfico das horas ---------- */
 
 /** Pessoas por hora na área (barras), com o horário de anúncio marcado e a hora escolhida em destaque. */
-function HourChart({ hourly, hora, from, to, onPick }) {
+export function HourChart({ hourly, hora, from, to, onPick, unit = 'pessoas na área', foot }) {
   const [hover, setHover] = useState(null);
   const W = 720; const H = 190; const L = 46; const B = 24; const T = 10;
   const max = Math.max(1, ...hourly);
@@ -39,7 +39,7 @@ function HourChart({ hourly, hora, from, to, onPick }) {
   return (
     <div className="vx-dm-chart">
       <div className="vx-dm-chart-head">
-        <b>{hh(show)}</b> · ≈ {fmt(hourly[show])} pessoas na área{show >= from && show < to ? '' : ' · fora do horário de anúncio'}
+        <b>{hh(show)}</b> · ≈ {fmt(hourly[show])} {unit}{show >= from && show < to ? '' : ' · fora do horário de anúncio'}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Pessoas por hora na área" onMouseLeave={() => setHover(null)}>
         <rect x={L + from * bw} y={T} width={(to - from) * bw} height={H - T - B} className="vx-dm-window" />
@@ -61,7 +61,7 @@ function HourChart({ hourly, hora, from, to, onPick }) {
           );
         })}
       </svg>
-      <div className="vx-dm-chart-foot"><i className="vx-dm-swatch" /> Horário de anúncio ({hh(from)} às {hh(to % 24)}) · clique numa barra para ver o mapa naquela hora</div>
+      <div className="vx-dm-chart-foot"><i className="vx-dm-swatch" /> Horário de anúncio ({hh(from)} às {hh(to % 24)}) · {foot || 'clique numa barra para ver o mapa naquela hora'}</div>
     </div>
   );
 }
@@ -69,7 +69,7 @@ function HourChart({ hourly, hora, from, to, onPick }) {
 /* ---------- Painel de métricas ---------- */
 
 export function DensityMetrics({
-  cells, cfg, bbox, dia, setDia, hora, setHora, units, screens, live, fonte, onFocus, onOpenArea, base, canEdit, userName,
+  cells, cfg, bbox, dia, setDia, hora, setHora, fonte, onFocus, onOpenArea, base, canEdit, userName,
 }) {
   const toast = useToast();
   const [confirm, confirmDialog] = useConfirm();
@@ -77,20 +77,6 @@ export function DensityMetrics({
   const [saving, setSaving] = useState(null);
   const diaBase = dia === 0 || dia === 6 ? dia : 1;
   const m = useMemo(() => areaMetrics(cells, cfg, bbox, diaBase), [cells, cfg, bbox, diaBase]);
-
-  // Movimento em volta de cada unidade marcada no mapa (dentro da área medida).
-  const unitRows = useMemo(() => units.filter((u) => u.geo?.lat != null).map((u) => {
-    const e = pointExposure(cells, u.geo.lat, u.geo.lon, cfg.radiusM, diaBase, hora);
-    if (!e) return null;
-    const n = (screens || []).filter((s) => s.unitId === u.id).length;
-    return { id: u.id, name: u.name, screens: n, lat: u.geo.lat, lng: u.geo.lon, ...e, level: densityLevel(e.pphNow, cfg.levels) };
-  }).filter(Boolean), [units, screens, cells, cfg, diaBase, hora]);
-
-  const vehicleRows = useMemo(() => (screens || []).filter((s) => s.tracking?.on).map((s) => {
-    const d = live[s.id] || {};
-    const pts = d.points || [];
-    return { id: s.id, name: s.vehicle?.plate ? `${s.name} · ${s.vehicle.plate}` : s.name, people: pts.length > 1 ? trackExposure(pts, cells) : null, points: pts.length };
-  }), [screens, live, cells]);
 
   const exportCells = () => downloadCsv(`densidade-quadrados-${new Date().toISOString().slice(0, 10)}.csv`, cells.map((c) => {
     let ph = 0; let pv = 0;
@@ -105,7 +91,6 @@ export function DensityMetrics({
   const exportResumo = () => downloadCsv(`densidade-resumo-${new Date().toISOString().slice(0, 10)}.csv`, [
     ...m.hourly.map((v, h) => ({ a: 'Pessoas por hora', b: hh(h), c: v })),
     ...m.byKind.map((k) => ({ a: 'Origem do movimento', b: k.label, c: k.people })),
-    ...unitRows.map((u) => ({ a: `Unidade (raio de ${cfg.radiusM} m)`, b: u.name, c: u.perDay })),
   ], [{ label: 'Tipo', value: 'a' }, { label: 'Item', value: 'b' }, { label: `Pessoas (${DIAS.find((d) => d.value === diaBase).label.toLowerCase()})`, value: 'c' }]);
 
   const saveArea = async (name) => {
@@ -121,10 +106,10 @@ export function DensityMetrics({
 
   const pior = Math.max(1, ...m.byKind.map((k) => k.people));
   return (
-    <section className="vx-dm" aria-label="Métricas da área">
+    <div className="vx-dm vx-dm-area" aria-label="Métricas da área do mapa">
       <div className="vx-dm-head">
         <div>
-          <h2>Métricas da área</h2>
+          <h3>Área medida no mapa</h3>
           <p className="vx-help">Estimativa pelo que existe no lugar e pela hora do dia{cfg.factor !== 1 ? `, com calibração ×${String(cfg.factor).replace('.', ',')}` : ''}. Quadrados de {cfg.cellM} m.</p>
         </div>
         <div className="vx-dm-actions">
@@ -197,37 +182,6 @@ export function DensityMetrics({
         </Card>
       </div>
 
-      <Card title={`Suas unidades na área (raio de ${cfg.radiusM} m)`} icon="building">
-        {unitRows.length ? (
-          <Table
-            defaultSort={{ key: 'perDay', dir: 'desc' }}
-            onRowClick={(r) => onFocus?.(r)}
-            columns={[
-              { key: 'name', label: 'Unidade', sort: (r) => r.name, render: (r) => <b>{r.name}</b> },
-              { key: 'screens', label: 'Telas', align: 'right', sort: (r) => r.screens },
-              { key: 'perDay', label: 'Pessoas/dia', align: 'right', sort: (r) => r.perDay, sortFirst: 'desc', render: (r) => fmt(r.perDay) },
-              { key: 'now', label: `Às ${hh(hora)}`, align: 'right', sort: (r) => r.pphNow, sortFirst: 'desc', render: (r) => <span className="vx-dm-lv"><i style={{ background: r.level.color }} />{fmt(r.pphNow)}/h</span> },
-              { key: 'peak', label: 'Pico', align: 'right', sort: (r) => r.peakPph, sortFirst: 'desc', render: (r) => `${hh(r.peakHour)} · ${fmt(r.peakPph)}/h` },
-              { key: 'por', label: 'Por tela/dia', align: 'right', sort: (r) => (r.screens ? r.perDay / r.screens : 0), sortFirst: 'desc', render: (r) => (r.screens ? fmt(r.perDay / r.screens) : '—') },
-            ]}
-            rows={unitRows}
-          />
-        ) : <p className="vx-help">Nenhuma unidade marcada dentro da área medida. Meça a área onde ficam as suas lojas.</p>}
-        {vehicleRows.length > 0 && (
-          <>
-            <h4 className="vx-dm-sub">Telas em veículos — pessoas cruzadas hoje</h4>
-            <Table
-              columns={[
-                { key: 'name', label: 'Veículo', render: (r) => <b>{r.name}</b> },
-                { key: 'people', label: 'Pessoas cruzadas', align: 'right', render: (r) => (r.people == null ? <span className="vx-faint">sem trajeto hoje</span> : `≈ ${fmt(r.people)}`) },
-                { key: 'points', label: 'Pontos do trajeto', align: 'right' },
-              ]}
-              rows={vehicleRows}
-            />
-          </>
-        )}
-      </Card>
-
       <Card title="Áreas salvas" icon="map">
         {areas?.length ? (
           <Table
@@ -258,7 +212,7 @@ export function DensityMetrics({
         <Input label="Nome da área" placeholder="Ex.: Boa Viagem — Av. Conselheiro Aguiar" value={saving || ''} maxLength={60} autoFocus onChange={(e) => setSaving(e.target.value)} />
         <p className="vx-help">Guarda o retângulo medido e o resumo de hoje ({fmt(m.perDay.util)} pessoas num dia útil).</p>
       </Modal>
-    </section>
+    </div>
   );
 }
 

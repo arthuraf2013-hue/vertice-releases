@@ -637,6 +637,18 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
       }
 
+      // Movimento estimado de cada tela (fixa: no raio da localização; veículo: pelo trajeto dos
+      // últimos dias). Recalculado pelo painel de quem abrir o mapa; serve aos relatórios.
+      match /densidadeTelas/{sid} {
+        allow read: if isMember(cid);
+        allow create, update: if isMember(cid)
+          && request.resource.data.keys().hasOnly(['kind', 'place', 'perDay', 'peakHour', 'peakPph', 'radiusM', 'days', 'avgPeople', 'avgKm', 'at'])
+          && request.resource.data.kind in ['fixa', 'veiculo']
+          && request.resource.data.get('days', []) is list && request.resource.data.get('days', []).size() <= 14
+          && request.resource.data.at == request.time;
+        allow delete: if hasRole(cid, 'admin');
+      }
+
       // Áreas salvas da densidade, com o resumo da última medição (para comparar).
       match /densidadeAreas/{id} {
         allow read: if isMember(cid);
