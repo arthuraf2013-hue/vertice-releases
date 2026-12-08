@@ -1,0 +1,44 @@
+{
+  "version": "0.3.58",
+  "nativeHash": "e12dac2727a115695c6be2200a4c2ceba99fd6845f36adba29de0216e6c48120",
+  "publishedAt": "2026-12-08T14:28:48.069Z",
+  "notes": "Apps novos: roleta da sorte com cupom, sorteio ao vivo, placar, termometro de meta, proximos onibus, igreja, cardapio do refeitorio, encomendas e visitantes; Operacao Ao vivo; Interacao: fila virtual com WhatsApp, cupom por QR, teste A/B de artes, foto com moldura, totem touch e pesquisa relampago; ",
+  "windows": {
+    "version": "0.3.58",
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.58/Vertice-Player-Setup-0.3.58.exe",
+    "sha512": "y5nuGzpbbB3eprsTDkraJ4ecHKuXNWPyHF27MYIEC/J7C2BUTmwr0q7pZtPMW3I0y6/GiICrNQ2dLCHxpEqMIQ==",
+    "size": 122331984
+  },
+  "android": {
+    "version": "0.3.58",
+    "versionCode": 358,
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.58/Vertice-Player-0.3.58.apk",
+    "sha256": "246d7f1ff3d9347a5018b4c1c6241c4a1ea1329abac60bf30fa12a07814c7fe2",
+    "size": 5781497,
+    "mirrors": [
+      "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/Vertice-Player-0.3.58.apk",
+      "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/Vertice-Player-0.3.58.apk"
+    ]
+  },
+  "web": {
+    "version": "0.3.58",
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.58/vertice-player-web-0.3.58.zip",
+    "sha256": "2d7882763f55835820fe9f731de907745f78234cc1ee5c9e0d57a9aadc7aa464",
+    "size": 1183779,
+    "mirrors": [
+      "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/vertice-player-web-0.3.58.zip",
+      "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/vertice-player-web-0.3.58.zip"
+    ],
+    "minNativeCode": 300
+  },
+  "painel": {
+    "version": "0.3.58",
+    "url": "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.58/Vertice-Painel-Setup-0.3.58.exe",
+    "sha512": "3r71nIAuyy6M0ns494QN3is9qfeCO7jeiZCsZhJpmLZhugNqS+TOfCfBPp6D/eG691coR1oPGotObEeWjTfH+A==",
+    "size": 122685166
+  },
+  "mirrors": [
+    "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/player-update.json",
+    "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/player-update.json"
+  ]
+}

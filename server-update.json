@@ -1,0 +1,13 @@
+{
+  "version": "0.3.58",
+  "file": "vertice-servidor-0.3.58.tgz",
+  "size": 304477,
+  "sha256": "b1284e4b75c2ca3aa3c9938411ff013549a58c108ffc3828cb976b24c6a70cf5",
+  "date": "2026-12-08T14:24:23.922Z",
+  "notes": "release: Apps novos: roleta da sorte com cupom, sorteio ao vivo, placar, termometro de meta, proximos onibus, igreja, cardapio do refeitorio, encomendas e visitantes; Operacao Ao vivo; Interacao: fila virtual com WhatsApp, cupom por QR, teste A/B de artes, foto com moldura, totem touch e pesquisa re",
+  "urls": [
+    "https://github.com/arthuraf2013-hue/vertice-releases/releases/download/v0.3.58/vertice-servidor-0.3.58.tgz",
+    "https://raw.githubusercontent.com/arthuraf2013-hue/vertice-releases/updates/vertice-servidor-0.3.58.tgz",
+    "https://cdn.jsdelivr.net/gh/arthuraf2013-hue/vertice-releases@updates/vertice-servidor-0.3.58.tgz"
+  ]
+}
