@@ -48,10 +48,14 @@ export function OperatorMenu({ state, device, updater, remote, openSignal = 0, i
 
   // Qualquer sinal de gente mexendo mostra o botão.
   useEffect(() => {
-    const atividade = () => {
+    // Dentro do totem touch o toque é do cliente: não mostra o botão do menu (nem rouba as teclas).
+    const doCliente = (e) => !!e?.target?.closest?.('.vxp-kiosk, input, textarea, [contenteditable]');
+    const atividade = (e) => {
+      if (doCliente(e)) return;
       if (!abertoRef.current) mostrarBotao(false);
     };
     const tecla = (e) => {
+      if (!abertoRef.current && doCliente(e)) return;
       if (abertoRef.current) {
         if (e.key === 'Escape' || e.key === 'GoBack' || e.key === 'BrowserBack') {
           e.preventDefault();

@@ -76,6 +76,13 @@ export function Playback({ manifest, cache, cacheVersion, onNowPlaying, onEmpty,
       const max = ((cur.item.durationSec || 600) + 10) * 1000;
       timer.current = setTimeout(next, max);
     }
+    // Totem touch: enquanto alguém mexe na tela, segura este item (o app manda 'vx-hold' a cada toque).
+    const hold = (e) => {
+      if (cur.pinned) return;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(next, Math.max(5000, Math.min(10 * 60_000, Number(e.detail) || 60_000)));
+    };
+    window.addEventListener('vx-hold', hold);
     // Pré-carrega a próxima imagem.
     const n = peek(manifestRef.current, cur);
     if (n?.type === 'image') {
@@ -87,6 +94,7 @@ export function Playback({ manifest, cache, cacheVersion, onNowPlaying, onEmpty,
     const shown = cur;
     return () => {
       clearTimeout(timer.current);
+      window.removeEventListener('vx-hold', hold);
       if (!shown.pinned) onPlayed?.(shown.item, (Date.now() - started) / 1000);
     };
   }, [cur?.n, cur?.pinned]); // eslint-disable-line react-hooks/exhaustive-deps

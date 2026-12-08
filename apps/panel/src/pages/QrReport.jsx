@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { normalizeMediaQr, daysAgoISO, localISODate, toCsv, formatDateTime, timeAgo } from '@vertice/shared';
+import { normalizeMediaQr, daysAgoISO, localISODate, toCsv, formatDateTime, timeAgo, abTest } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol, useById, useNow } from '../data/hooks.js';
 import { api } from '../data/api.js';
@@ -139,7 +139,59 @@ export function QrReport() {
           { key: 't', label: 'Leituras (total)', align: 'right', render: ({ q }) => fmt(q.total) },
         ]} />
       </Card>
+      <AbTest base={base} withQr={withQr} stats={stats} from={from} today={today} />
       <p className="vx-help">Não guardamos IP nem dado pessoal de quem leu (LGPD): só a contagem por mídia, tela, dia e hora. Pré-visualização de link no WhatsApp não conta como leitura.</p>
     </div>
+  );
+}
+
+/**
+ * Teste A/B: duas artes com QR, comparadas pelas leituras a cada 1.000 exibições no período
+ * (exibições dos relatórios, leituras do servidor). Diz se a diferença é confiável.
+ */
+function AbTest({ base, withQr, stats, from, today }) {
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const plays = useCol(`${base}/playStats`, { where: [['date', '>=', from], ['date', '<=', today]] });
+  const ids = withQr.map((m) => m.id);
+  const A = a || ids[0] || ''; const B = b || ids.find((x) => x !== A) || '';
+  const total = (mid) => {
+    let p = 0; for (const d of plays || []) p += Number(d.items?.[mid]?.plays) || 0;
+    let q = 0; for (const [d, n] of Object.entries(stats.media?.[mid]?.days || {})) if (d >= from && d <= today) q += n;
+    return { plays: p, scans: q };
+  };
+  if (withQr.length < 2) return null;
+  const r = plays ? abTest(total(A), total(B)) : null;
+  const name = (id) => withQr.find((m) => m.id === id)?.name || '—';
+  const opts = withQr.map((m) => ({ value: m.id, label: m.name }));
+  return (
+    <Card title="Teste A/B de artes" icon="chart" iconTone="neutral">
+      <p className="vx-help">Coloque duas versões da mesma oferta na playlist, cada uma com o seu QR, e compare qual faz mais gente ler.</p>
+      <div className="vx-form-row">
+        <Select label="Arte A" value={A} onChange={(e) => setA(e.target.value)} options={opts} />
+        <Select label="Arte B" value={B} onChange={(e) => setB(e.target.value)} options={opts} />
+      </div>
+      {!r ? <Loading /> : (
+        <>
+          <div className="vx-ab">
+            {[['A', A, r.a, r.winner === 'a'], ['B', B, r.b, r.winner === 'b']].map(([k, id, x, win]) => (
+              <div key={k} className={`vx-ab-col ${win && r.enough ? 'is-win' : ''}`}>
+                <span className="vx-ab-k">{k}</span>
+                <b className="vx-ellipsis">{name(id)}</b>
+                <div className="vx-ab-rate">{x.per1000.toLocaleString('pt-BR')}<small> leituras a cada 1.000 exibições</small></div>
+                <span className="vx-faint">{fmt(x.scans)} leituras · {fmt(x.plays)} exibições</span>
+              </div>
+            ))}
+          </div>
+          <p className={`vx-help ${r.enough ? '' : 'vx-warn-text'}`}>
+            {r.enough
+              ? `A arte ${r.winner.toUpperCase()} ganha: ${Math.round(r.lift * 100)}% mais leituras por exibição, com ${Math.round(r.confidence * 100)}% de confiança. Pode deixar só ela.`
+              : r.winner
+                ? `Por enquanto a arte ${r.winner.toUpperCase()} está na frente, mas ainda não dá para ter certeza (${Math.round(r.confidence * 100)}% de confiança). Espere mais exibições e leituras.`
+                : 'Ainda sem diferença. Deixe as duas rodando mais uns dias.'}
+          </p>
+        </>
+      )}
+    </Card>
   );
 }

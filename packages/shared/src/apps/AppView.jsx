@@ -15,6 +15,7 @@ import {
   YouTubeFrame,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
+import { CouponView, ReviewsView, KioskView, PulseView } from './PublicoApps.jsx';
 import { WheelView, RaffleView, ScoreboardView, GoalView, BusView, FlightsView, ChurchView, CanteenView, ParcelsView, VisitorsView } from './AoVivoApps.jsx';
 import { compactOf, CompactView, fitText } from './Compact.jsx';
 import { artMask } from './Illustrations.jsx';
@@ -119,6 +120,10 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'canteen' && <CanteenView c={c} now={now} portrait={portrait} />}
           {app.kind === 'parcels' && <ParcelsView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'visitors' && <VisitorsView c={c} d={data} now={now} portrait={portrait} />}
+          {app.kind === 'coupon' && <CouponView c={c} image={image} portrait={portrait} />}
+          {app.kind === 'reviews' && <ReviewsView c={c} d={data} now={now} status={status} portrait={portrait} />}
+          {app.kind === 'kiosk' && <KioskView c={c} image={image} portrait={portrait} />}
+          {app.kind === 'pulse' && <PulseView c={c} d={data} portrait={portrait} />}
           {app.kind === 'timer' && <TimerView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'drive' && <DriveView c={c} d={data} status={status} now={now} />}
           {app.kind === 'lottery' && <LotteryView c={c} d={data} status={status} now={now} portrait={portrait} />}

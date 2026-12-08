@@ -1,7 +1,43 @@
 // Campos do editor dos apps do lote 1: roleta, sorteio, placar, meta, ônibus, voos, igreja,
 // refeitório, encomendas e visitantes.
-import { parsePrizes, parseBusLines, nextDepartures, parseVerses, parseCanteen, sheetCsvUrl, cellRef, WEEK_KEYS } from '@vertice/shared';
-import { Input, Select, Toggle, Segmented } from '../ui/kit.jsx';
+import { useState } from 'react';
+import { parsePrizes, parseBusLines, nextDepartures, parseVerses, parseCanteen, sheetCsvUrl, cellRef, WEEK_KEYS, parseKiosk } from '@vertice/shared';
+import { Input, Select, Toggle, Segmented, Button } from '../ui/kit.jsx';
+import { PhotoField } from './MoreFields.jsx';
+import { api } from '../data/api.js';
+import { useSession } from '../session.jsx';
+
+/** Foto da biblioteca guardada noutro campo (moldura, mapa). */
+const PhotoAs = ({ c, set, field, ...rest }) => <PhotoField c={{ imageMediaId: c[field] || '' }} set={(p) => set({ [field]: p.imageMediaId })} {...rest} />;
+
+function PlaceSearch({ c, set }) {
+  const { companyId } = useSession();
+  const [q, setQ] = useState(c.placeName || '');
+  const [st, setSt] = useState({ busy: false, list: null, err: '' });
+  const search = async () => {
+    setSt({ busy: true, list: null, err: '' });
+    try { setSt({ busy: false, list: (await api.reviewsSearch(companyId, q)).places || [], err: '' }); } catch (e) { setSt({ busy: false, list: null, err: e.message }); }
+  };
+  return (
+    <div className="vx-field">
+      <div className="vx-form-row">
+        <Input label="Sua empresa no Google" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome e bairro, ex.: Padaria Boa Massa Boa Viagem" />
+        <Button onClick={search} loading={st.busy} icon="search" disabled={q.trim().length < 3}>Procurar</Button>
+      </div>
+      {st.err && <span className="vx-help vx-warn-text">{st.err}</span>}
+      {st.list && (st.list.length ? (
+        <div className="vx-place-list">
+          {st.list.map((p) => (
+            <button type="button" key={p.id} className={c.placeId === p.id ? 'is-on' : ''} onClick={() => { set({ placeId: p.id, placeName: p.name }); setSt({ ...st, list: null }); setQ(p.name); }}>
+              <b>{p.name}</b><span>{p.address}</span>{p.rating ? <small>★ {p.rating} · {p.total} avaliações</small> : null}
+            </button>
+          ))}
+        </div>
+      ) : <span className="vx-help">Nada encontrado. Tente com o bairro ou a cidade.</span>)}
+      {c.placeId && !st.list && <span className="vx-help">Escolhido: <b>{c.placeName || c.placeId}</b></span>}
+    </div>
+  );
+}
 
 const Area = ({ label, value, onChange, rows = 5, placeholder, help, max = 4000 }) => (
   <label className="vx-field">
@@ -161,6 +197,67 @@ export function LiveAppFields({ kind, c, set }) {
           <Select label="Nome fica na tela por" value={String(c.showSec)} onChange={(e) => set({ showSec: Number(e.target.value) })} options={[60, 120, 300].map((n) => ({ value: String(n), label: n >= 120 ? `${n / 60} minutos` : '1 minuto' }))} />
         </>
       );
+    case 'queue':
+      return (
+        <>
+          <Toggle label="Senha pelo celular (fila virtual)" help="A TV mostra um QR: a pessoa tira a senha no celular, acompanha quantas faltam e é avisada no WhatsApp quando estiver chegando e quando chamar." checked={!!c.virtual} onChange={(virtual) => set({ virtual })} />
+        </>
+      );
+    case 'photowall':
+      return <PhotoAs c={c} set={set} field="frameMediaId" label="Moldura da marca (opcional)" help="PNG com o meio transparente (ex.: 1080×1350). A foto de quem mandar entra dentro da moldura, e a pessoa pode baixar a foto pronta para postar." />;
+    case 'coupon':
+      return (
+        <>
+          <Input label="Título" value={c.title} maxLength={60} onChange={(e) => set({ title: e.target.value })} />
+          <Input label="Oferta" value={c.offer} maxLength={100} onChange={(e) => set({ offer: e.target.value })} placeholder="Ex.: 10% OFF no bolo de rolo" />
+          <Input label="Regras (opcional)" value={c.terms} maxLength={300} onChange={(e) => set({ terms: e.target.value })} placeholder="Ex.: Válido de segunda a sexta. Não cumulativo." />
+          <div className="vx-form-row">
+            <Select label="Cupom vale por" value={String(c.validDays)} onChange={(e) => set({ validDays: Number(e.target.value) })} options={[1, 3, 7, 15, 30, 60].map((n) => ({ value: String(n), label: `${n} ${n === 1 ? 'dia' : 'dias'}` }))} />
+            <Select label="Cupons por pessoa" value={String(c.perDevice)} onChange={(e) => set({ perDevice: Number(e.target.value) })} options={[1, 2, 3].map((n) => ({ value: String(n), label: String(n) }))} />
+            <Input label="Limite total (0 = sem limite)" type="number" min="0" value={c.maxTotal} onChange={(e) => set({ maxTotal: Number(e.target.value) })} />
+          </div>
+          <PhotoField c={c} set={set} label="Foto de fundo (opcional)" />
+          <Toggle label="Promoção aberta" checked={c.open !== false} onChange={(open) => set({ open })} />
+        </>
+      );
+    case 'reviews':
+      return (
+        <>
+          <Input label="Título" value={c.title} maxLength={60} onChange={(e) => set({ title: e.target.value })} />
+          <PlaceSearch c={c} set={set} />
+          <div className="vx-form-row">
+            <Select label="Mostrar avaliações a partir de" value={String(c.minStars)} onChange={(e) => set({ minStars: Number(e.target.value) })} options={[3, 4, 5].map((n) => ({ value: String(n), label: `${n} estrelas` }))} />
+            <Select label="Trocar a cada" value={String(c.everySec)} onChange={(e) => set({ everySec: Number(e.target.value) })} options={[8, 10, 15, 20].map((n) => ({ value: String(n), label: `${n} segundos` }))} />
+          </div>
+          <p className="vx-help">O Google mostra as 5 avaliações mais relevantes. O nome de quem avaliou aparece abreviado. Precisa da chave GOOGLE_PLACES_KEY no servidor.</p>
+        </>
+      );
+    case 'kiosk': {
+      const secs = parseKiosk(c.sections);
+      return (
+        <>
+          <div className="vx-form-row">
+            <Input label="Título" value={c.title} maxLength={50} onChange={(e) => set({ title: e.target.value })} />
+            <Select label="Volta ao início depois de" value={String(c.idleSec)} onChange={(e) => set({ idleSec: Number(e.target.value) })} options={[30, 60, 120, 300].map((n) => ({ value: String(n), label: n >= 120 ? `${n / 60} minutos` : `${n} segundos` }))} />
+          </div>
+          <Input label="Frase de boas-vindas" value={c.welcome} maxLength={100} onChange={(e) => set({ welcome: e.target.value })} />
+          <Area label="Catálogo" value={c.sections} onChange={(sections) => set({ sections })} rows={10} max={8000}
+            placeholder={'# Pães\nPão francês | R$ 14,90/kg | Sai quentinho a cada hora\nPão de queijo | R$ 3,50\n# Bolos\nBolo de rolo | R$ 45,00 | Goiaba'}
+            help={`"# Seção" abre uma seção; cada item: nome | preço | descrição. ${secs.length ? `${secs.length} seção(ões), ${secs.reduce((a, x) => a + x.items.length, 0)} itens.` : ''}`} />
+          <PhotoField c={c} set={set} label="Mapa da loja (opcional)" help="Uma imagem com a planta da loja ou do shopping." />
+          <Input label="Texto de ajuda (rodapé)" value={c.callText} maxLength={100} onChange={(e) => set({ callText: e.target.value })} />
+          <p className="vx-help">Para TV ou totem com tela de toque. Enquanto alguém mexe, a tela fica neste app; sem toque, segue a playlist.</p>
+        </>
+      );
+    }
+    case 'pulse':
+      return (
+        <>
+          <Input label="Pergunta" value={c.question} maxLength={120} onChange={(e) => set({ question: e.target.value })} />
+          <Input label="Agradecimento" value={c.thanks} maxLength={80} onChange={(e) => set({ thanks: e.target.value })} />
+          <Toggle label="Mostrar o resultado de hoje na TV" checked={c.showToday !== false} onChange={(showToday) => set({ showToday })} />
+        </>
+      );
     default:
       return null;
   }
@@ -174,5 +271,9 @@ export function validateLiveApp(kind, c) {
   if (kind === 'flights' && !/^[A-Z]{3}$/.test(c.airport || '')) return 'Escreva o código do aeroporto (3 letras, ex.: REC).';
   if (kind === 'church' && !parseVerses(c.verses).length && !String(c.notices || '').trim() && !c.pixKey) return 'Escreva versículos, avisos ou a chave Pix.';
   if (kind === 'canteen' && !Object.keys(parseCanteen(c.list)).length) return 'Escreva o cardápio de pelo menos um dia (ex.: seg: Arroz, feijão).';
+  if (kind === 'coupon' && String(c.offer || '').trim().length < 3) return 'Escreva a oferta do cupom.';
+  if (kind === 'reviews' && !c.placeId) return 'Procure e escolha a sua empresa no Google.';
+  if (kind === 'kiosk' && !parseKiosk(c.sections).length) return 'Escreva o catálogo: pelo menos um item.';
+  if (kind === 'pulse' && String(c.question || '').trim().length < 5) return 'Escreva a pergunta.';
   return null;
 }

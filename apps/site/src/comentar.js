@@ -6,6 +6,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import { getFirestore, doc, getDoc, writeBatch, serverTimestamp } from 'firebase/firestore/lite';
 import { cleanComment, nextLimit, COMMENT_LIMITS, firstName } from '@vertice/shared/comments';
+import { coverRect } from '@vertice/shared/publico';
 
 const env = import.meta.env;
 const config = {
@@ -35,11 +36,37 @@ const MEDIA = (env.VITE_MEDIA_SERVER_URL || '').replace(/\/$/, '');
 const photoInput = form.elements.photo;
 const photoPreview = $('[data-photo-preview]');
 
-/** Reduz a foto no próprio celular (até 1600 px, JPEG): envio rápido e leve. */
+let frameUrl = ''; // moldura da marca (PNG com o meio transparente), quando o mural tem
+let framedUrl = ''; // a foto já com a moldura, para a pessoa baixar
+
+/** Foto + moldura num canvas do tamanho da moldura (a foto cobre o quadro). null se não der. */
+async function withFrame(img) {
+  if (!frameUrl) return null;
+  try {
+    const fr = await new Promise((ok, bad) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = bad; i.src = frameUrl; });
+    const W = fr.naturalWidth; const H = fr.naturalHeight;
+    const k = Math.min(1, 1600 / Math.max(W, H));
+    const c = document.createElement('canvas');
+    c.width = Math.round(W * k); c.height = Math.round(H * k);
+    const g = c.getContext('2d');
+    const r = coverRect(img.naturalWidth, img.naturalHeight, c.width, c.height);
+    g.drawImage(img, r.x, r.y, r.w, r.h);
+    g.drawImage(fr, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.88));
+    if (blob) { if (framedUrl) URL.revokeObjectURL(framedUrl); framedUrl = URL.createObjectURL(blob); }
+    return blob;
+  } catch {
+    return null; // moldura não carregou (rede ou permissão): vai sem
+  }
+}
+
+/** Reduz a foto no próprio celular (até 1600 px, JPEG): envio rápido e leve. Com moldura, aplica. */
 async function shrink(file, max = 1600) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const framed = await withFrame(img);
+    if (framed) return framed;
     const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * s);
@@ -95,6 +122,7 @@ async function load() {
   if (!board.open) return closed();
   $('[data-question]').textContent = board.question || board.title || 'Deixe seu comentário';
   photos = board.kind === 'photos';
+  frameUrl = photos && /^https:\/\//.test(board.frameUrl || '') ? board.frameUrl : '';
   songs = board.kind === 'songs';
   if (songs) {
     $('[data-text-label]').textContent = 'Música e artista';
@@ -205,6 +233,8 @@ function done(live) {
   $('[data-count]').textContent = `0 de ${COMMENT_LIMITS.text}`;
   sendBtn.disabled = false;
   sendBtn.textContent = photos ? 'Enviar foto' : songs ? 'Pedir música' : 'Enviar comentário';
+  const dl = $('[data-download]');
+  if (dl) { dl.hidden = !(photos && framedUrl); if (framedUrl) dl.href = framedUrl; }
   show('done');
 }
 $('[data-again]').addEventListener('click', () => show('form'));

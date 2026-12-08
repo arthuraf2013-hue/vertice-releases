@@ -95,3 +95,12 @@ textarea:focus, input:focus { outline: none; border-color: var(--night); backgro
 .rl-coupon { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 12px; padding: 18px; border: 2px dashed currentColor; border-radius: 16px; }
 .rl-coupon b { font-size: 30px; letter-spacing: .08em; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .rl-coupon span { font-size: 14px; opacity: .8; text-align: center; }
+.fl-label { margin: 0; font-size: 15px; opacity: .75; }
+.fl-code { margin: 4px 0 10px; font: 800 64px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; }
+.fl-state { font-size: 20px; font-weight: 800; margin: 0 0 6px; }
+.fl-state.is-soon { color: #C27C00; } .fl-state.is-called { color: #1E8E4E; } .fl-state.is-missed { color: #C0392B; }
+.fl-now { margin: 0; opacity: .8; }
+.op-faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0 8px; }
+.op-faces button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 6px; border-radius: 16px; border: 2px solid rgba(0,0,0,.1); background: #fff; font: 700 15px inherit; cursor: pointer; }
+.op-faces button span { font-size: 46px; line-height: 1; }
+.op-faces button:active { transform: scale(.97); }

@@ -47,3 +47,4 @@ export * from './screenfiles.js';
 export * from './musicvote.js';
 export * from './appstyle.js';
 export * from './aovivo.js';
+export * from './publico.js';

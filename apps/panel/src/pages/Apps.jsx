@@ -7,7 +7,7 @@ import {
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
   liveQuestions, publicQuestions, quizLink, sampleLiveQuiz, liveImages,
   musicTracks, musicVoteLink, nextDuel,
-  fixFeedUrl, wheelPublic,
+  fixFeedUrl, wheelPublic, normalizeCampaign,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -143,8 +143,8 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
     if (e.kind === 'poll') return savePoll(e, data);
     if (e.kind === 'livequiz') return saveLiveQuiz(e, data);
     if (e.kind === 'queue' || e.kind === 'timer') return saveLive(e, data);
-    if (['wheel', 'raffle', 'scoreboard', 'goal', 'visitors'].includes(e.kind)) return saveLiveDoc(e, data);
-    if (e.kind === 'flights') { e = { ...e, config: { ...e.config, server: api.mediaServerUrl || e.config.server || '' } }; data.app = { kind: e.kind, config: e.config }; }
+    if (['wheel', 'raffle', 'scoreboard', 'goal', 'visitors', 'coupon', 'pulse'].includes(e.kind)) return saveLiveDoc(e, data);
+    if (e.kind === 'flights' || e.kind === 'reviews') { e = { ...e, config: { ...e.config, server: api.mediaServerUrl || e.config.server || '' } }; data.app = { kind: e.kind, config: e.config }; }
     if (e.kind === 'survey') return saveSurvey(e, data);
     if (e.kind === 'spotify' && (e.config.vote || e.id)) return saveSpotify(e, data);
     if (e.id) {
@@ -175,6 +175,7 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
         data: {
           title: (c.title || 'Comentários').slice(0, 60), question: (c.question || '').slice(0, 140), autoApprove: !!c.autoApprove,
           companyName: company?.name || '', theme: c.theme || 'brand', kind: e.kind === 'photowall' ? 'photos' : e.kind === 'songs' ? 'songs' : 'comments', updatedAt: api.NOW, ...(e.id ? {} : { open: true }),
+          ...(e.kind === 'photowall' ? { frameUrl: c.frameMediaId ? (await api.getDoc(`${base}/media/${c.frameMediaId}`))?.url || '' : '' } : {}),
         },
       },
       { op: 'set', path: `${base}/commentSettings/${id}`, data: { autoApprove: !!c.autoApprove, words, blockPattern: blockPattern(words) } },
@@ -329,9 +330,10 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
   const saveLive = async (e, data) => {
     const id = e.id || api.newId(`${base}/media`);
     const col = e.kind === 'queue' ? 'queues' : 'timers';
-    const config = { ...e.config, ...(e.kind === 'queue' ? { ...normalizeQueueConfig(e.config), queueId: id } : { timerId: id }) };
+    const virtualLink = `${siteBase().replace(/\/$/, '')}/fila?e=${encodeURIComponent(companyId)}&f=${id}`;
+    const config = { ...e.config, ...(e.kind === 'queue' ? { ...normalizeQueueConfig(e.config), queueId: id, virtualLink } : { timerId: id }) };
     const live = e.kind === 'queue'
-      ? { title: config.title, types: config.types, counters: config.counters, digits: config.digits, updatedAt: api.NOW }
+      ? { title: config.title, types: config.types, counters: config.counters, digits: config.digits, virtual: !!config.virtual, companyName: company?.name || '', updatedAt: api.NOW }
       : { title: config.title || '', updatedAt: api.NOW };
     const ops = [
       e.id
@@ -361,10 +363,12 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
       raffle: { col: 'raffles', key: 'raffleId', link: `${site}/sorteio?e=${cid}&s=${id}`, doc: { title: String(c.title || 'Sorteio').slice(0, 60), prize: String(c.prize || '').slice(0, 80), allowJoin: c.allowJoin !== false, companyName: company?.name || '' } },
       scoreboard: { col: 'scoreboards', key: 'scoreId', doc: { title: c.title || '', teamA: c.teamA || 'Time A', teamB: c.teamB || 'Time B' } },
       goal: { col: 'goals', key: 'goalId', doc: { title: c.title || '', target: Number(c.target) || 0 } },
+      coupon: { col: 'couponCampaigns', key: 'campaignId', link: `${site}/cupom?e=${cid}&c=${id}`, doc: { ...normalizeCampaign(c), companyName: company?.name || '', theme: c.theme || 'brand' } },
+      pulse: { col: 'pulses', key: 'pulseId', link: `${site}/opiniao?e=${cid}&p=${id}`, doc: { question: String(c.question || '').slice(0, 120), thanks: String(c.thanks || '').slice(0, 80), open: true, companyName: company?.name || '', theme: c.theme || 'brand' } },
       visitors: { col: 'visitorDesks', key: 'deskId', link: `${site}/visita?e=${cid}&v=${id}`, doc: { title: c.title || 'Check-in', companyName: company?.name || '', hosts: String(c.hosts || '').split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean).slice(0, 40), open: true } },
     }[e.kind];
     const config = { ...c, [spec.key]: id, ...(spec.link ? { link: spec.link } : {}) };
-    const fresh = { scoreboard: { scoreA: 0, scoreB: 0, period: 1, running: false, startedAt: null, elapsedMs: 0 }, goal: { current: 0 }, raffle: { state: { phase: 'idle', winners: [] } } }[e.kind] || {};
+    const fresh = { scoreboard: { scoreA: 0, scoreB: 0, period: 1, running: false, startedAt: null, elapsedMs: 0 }, goal: { current: 0 }, raffle: { state: { phase: 'idle', winners: [] } }, coupon: { issued: 0 } }[e.kind] || {};
     const ops = [
       e.id
         ? { op: 'update', path: `${base}/media/${id}`, data: { ...data, app: { kind: e.kind, config } } }
@@ -375,7 +379,7 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
     ];
     await api.batch(ops);
     if (usage.has(id)) await rebuildManifests(companyId);
-    const where = { wheel: 'Os cupons aparecem em Operação › Ao vivo › Cupons.', raffle: 'Sorteie em Operação › Ao vivo › Sorteio.', scoreboard: 'Comande o placar em Operação › Ao vivo › Placar.', goal: c.source === 'sheet' ? 'O valor vem da planilha.' : 'Atualize o valor em Operação › Ao vivo › Meta.', visitors: 'Imprima o QR e veja quem chegou em Operação › Ao vivo › Visitantes.' }[e.kind];
+    const where = { coupon: 'Os cupons e a conversão aparecem em Operação › Ao vivo › Cupons.', pulse: 'O resultado aparece em Operação › Ao vivo › Opinião.', wheel: 'Os cupons aparecem em Operação › Ao vivo › Cupons.', raffle: 'Sorteie em Operação › Ao vivo › Sorteio.', scoreboard: 'Comande o placar em Operação › Ao vivo › Placar.', goal: c.source === 'sheet' ? 'O valor vem da planilha.' : 'Atualize o valor em Operação › Ao vivo › Meta.', visitors: 'Imprima o QR e veja quem chegou em Operação › Ao vivo › Visitantes.' }[e.kind];
     toast(e.id ? 'Aplicativo salvo.' : `Aplicativo criado. Coloque numa playlist. ${where}`);
     setEdit(null);
   };

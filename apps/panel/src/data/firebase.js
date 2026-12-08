@@ -408,6 +408,14 @@ export function createFirebaseBackend(config, { emulator = false, mediaServerUrl
       return done;
     },
 
+    /** Procura a empresa no Google (avaliações): pelo servidor de mídias. */
+    async reviewsSearch(companyId, q) {
+      if (!mediaBase) throw new Error('Sem servidor de mídias configurado.');
+      const res = await mfetch(`${mediaBase}/v1/avaliacoes/${companyId}?q=${encodeURIComponent(q)}`, { headers: { Authorization: `Bearer ${await idToken()}` } });
+      if (!res.ok) throw new Error(await mediaError(res));
+      return res.json();
+    },
+
     /** Densidade de pessoas de uma área, pelo servidor de mídias (com cache e outros servidores do OSM). */
     async densityMeasure(companyId, bbox, { signal } = {}) {
       if (!mediaBase) throw new Error('Sem servidor de mídias configurado.');

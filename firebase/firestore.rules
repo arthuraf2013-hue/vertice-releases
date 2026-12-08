@@ -390,12 +390,60 @@ service cloud.firestore {
       }
       // Cupons (roleta, campanhas): criados pelo serviço; a equipe confere e dá baixa no caixa.
       match /coupons/{code} {
-        allow read: if isMember(cid);
-        allow update: if isMember(cid) && changesOnly(['status', 'redeemedAt', 'redeemedBy'])
+        allow read: if isMember(cid) || isIntegration(cid);
+        allow update: if (isMember(cid) || isIntegration(cid)) && changesOnly(['status', 'redeemedAt', 'redeemedBy'])
           && request.resource.data.status in ['redeemed', 'active']
           && request.resource.data.redeemedAt == request.time;
         allow create, delete: if hasRole(cid, 'admin');
       }
+      // Campanhas de cupom por QR: a página pública lê a oferta; o serviço da Vetta emite os cupons.
+      match /couponCampaigns/{kid} {
+        allow get: if true;
+        allow list: if isMember(cid);
+        allow create, update: if hasRole(cid, 'editor')
+          && request.resource.data.keys().hasOnly(['title', 'offer', 'terms', 'validDays', 'perDevice', 'maxTotal', 'open', 'issued', 'companyName', 'theme', 'updatedAt'])
+          && (resource == null ? request.resource.data.get('issued', 0) == 0 : request.resource.data.get('issued', 0) == resource.data.get('issued', 0));
+        allow delete: if hasRole(cid, 'editor');
+        match /devices/{uid} { allow read: if isMember(cid); }
+      }
+      // Pesquisa relâmpago: uma resposta por aparelho por dia; o placar do dia sobe 1 no mesmo lote.
+      match /pulses/{pid} {
+        allow get: if true;
+        allow list: if isMember(cid);
+        allow create, update: if hasRole(cid, 'editor')
+          && request.resource.data.keys().hasOnly(['question', 'thanks', 'open', 'companyName', 'theme', 'updatedAt']);
+        allow delete: if hasRole(cid, 'editor');
+        match /votes/{vid} {
+          function tallyPath(day) { return /databases/$(database)/documents/companies/$(cid)/pulseTallies/$(pid + '_' + day); }
+          allow read: if isMember(cid);
+          allow create: if signedIn()
+            && vid == request.resource.data.day + '_' + uid()
+            && request.resource.data.keys().hasOnly(['option', 'day', 'at'])
+            && request.resource.data.option in [0, 1, 2]
+            && request.resource.data.day is string && request.resource.data.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && request.resource.data.at == request.time
+            && get(/databases/$(database)/documents/companies/$(cid)/pulses/$(pid)).data.get('open', true) == true
+            && getAfter(tallyPath(request.resource.data.day)).data.get('total', 0) == (exists(tallyPath(request.resource.data.day)) ? get(tallyPath(request.resource.data.day)).data.get('total', 0) : 0) + 1
+            && licensed(cid);
+        }
+      }
+      match /pulseTallies/{tid} {
+        allow read: if isMember(cid) || (isAnyScreen(cid) && licensed(cid));
+        // Só junto com o voto (o voto confere que o total subiu 1); campos fixos.
+        function pulseOk() {
+          return signedIn()
+            && tid == request.resource.data.pulseId + '_' + request.resource.data.day
+            && request.resource.data.keys().hasOnly(['pulseId', 'day', 'o0', 'o1', 'o2', 'total'])
+            && request.resource.data.total == request.resource.data.get('o0', 0) + request.resource.data.get('o1', 0) + request.resource.data.get('o2', 0)
+            && existsAfter(/databases/$(database)/documents/companies/$(cid)/pulses/$(request.resource.data.pulseId)/votes/$(request.resource.data.day + '_' + uid()));
+        }
+        allow create: if pulseOk() && request.resource.data.total == 1;
+        allow update: if pulseOk() && request.resource.data.total == resource.data.total + 1
+          && request.resource.data.get('o0', 0) >= resource.data.get('o0', 0)
+          && request.resource.data.get('o1', 0) >= resource.data.get('o1', 0)
+          && request.resource.data.get('o2', 0) >= resource.data.get('o2', 0);
+      }
+
       // Sorteio ao vivo: o público se inscreve com um nome (um por aparelho); quem apresenta sorteia.
       match /raffles/{rid} {
         allow get: if true;
@@ -861,7 +909,7 @@ service cloud.firestore {
         allow get: if true;
         allow list: if isMember(cid);
         allow create, update: if hasRole(cid, 'editor')
-          && request.resource.data.keys().hasOnly(['title', 'question', 'open', 'autoApprove', 'companyName', 'theme', 'kind', 'updatedAt'])
+          && request.resource.data.keys().hasOnly(['title', 'question', 'open', 'autoApprove', 'companyName', 'theme', 'kind', 'frameUrl', 'updatedAt'])
           && request.resource.data.get('kind', 'comments') in ['comments', 'photos', 'songs']
           && request.resource.data.title is string && request.resource.data.title.size() <= 60
           && request.resource.data.question is string && request.resource.data.question.size() <= 140

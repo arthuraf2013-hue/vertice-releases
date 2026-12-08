@@ -106,6 +106,7 @@ export function seedDemo({ set: put }) {
       storagePath: `companies/demo/media/${id}`, createdAt: now - (i + 1) * 1440 * MIN * 2, createdBy: 'Cristina Albuquerque',
       ...({ m2: { advertiserId: 'adv1' }, m5: { advertiserId: 'adv2' } }[id] || {}),
       // QR na tela rastreável (leituras de exemplo em Relatórios › Leituras de QR).
+      ...(id === 'm1' ? { qr: { enabled: true, kind: 'whatsapp', target: '81999990000', message: 'Oi! Vi o pão na TV.', label: 'Encomende pelo WhatsApp', position: 'br', size: 'm', link: 'https://midias.vettasistemas.com.br/q/demo/m1' } } : {}),
       ...(id === 'm3' ? { qr: { enabled: true, kind: 'whatsapp', target: '81999990000', message: 'Oi! Vi o bolo de rolo na TV e quero encomendar.', label: 'Encomende pelo WhatsApp', position: 'br', size: 'm', link: 'https://midias.vettasistemas.com.br/q/demo/m3' } } : {}),
       ...(id === 'm4' ? { daypart: { days: [1, 2, 3, 4, 5, 6], start: '06:00', end: '10:00' } } : {}),
     });

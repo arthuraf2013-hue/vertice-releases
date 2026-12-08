@@ -1115,3 +1115,36 @@ test('lote 1: roleta, cupons, sorteio, placar, meta, encomendas e visitantes', a
   await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `companies/${CID}/visitorDesks/d1`), { open: false }));
   await assertFails(setDoc(doc(as('vis3'), `companies/${CID}/visitors/2026-12-08_vis3`), v));
 });
+
+test('lote 2: campanhas de cupom, pesquisa relâmpago, moldura e baixa pelo GerenciaAI', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `companies/${CID}/couponCampaigns/k1`), { title: 'Promo', offer: '10%', issued: 5, open: true });
+    await setDoc(doc(db, `companies/${CID}/pulses/p1`), { question: 'Como foi?', open: true });
+    await setDoc(doc(db, `companies/${CID}/coupons/VX-CCCC-CC`), { code: 'VX-CCCC-CC', status: 'active' });
+  });
+  await assertSucceeds(getDoc(doc(anon(), `companies/${CID}/couponCampaigns/k1`)));
+  await assertSucceeds(updateDoc(doc(as('editor'), `companies/${CID}/couponCampaigns/k1`), { offer: '15%', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('editor'), `companies/${CID}/couponCampaigns/k1`), { issued: 0 }));
+  // Pesquisa relâmpago: voto + placar no mesmo lote; uma vez por dia.
+  const vote = (u, option, patch = {}) => {
+    const db = as(u);
+    const b = writeBatch(db);
+    b.set(doc(db, `companies/${CID}/pulses/p1/votes/2026-12-08_${u}`), { option, day: '2026-12-08', at: serverTimestamp() });
+    b.set(doc(db, `companies/${CID}/pulseTallies/p1_2026-12-08`), { pulseId: 'p1', day: '2026-12-08', o0: 0, o1: 0, o2: 0, total: 0, ...patch }, { merge: false });
+    return b.commit();
+  };
+  await assertSucceeds(vote('a1', 2, { o2: 1, total: 1 }));
+  await assertFails(vote('a1', 2, { o2: 2, total: 2 })); // mesmo aparelho no mesmo dia
+  await assertSucceeds(vote('a2', 0, { o0: 1, o2: 1, total: 2 }));
+  await assertFails(vote('a3', 1, { o0: 0, o1: 2, o2: 1, total: 3 })); // tira de uma opção para pôr noutra
+  await assertFails(vote('a4', 1, { o0: 1, o1: 5, o2: 1, total: 7 })); // soma mais de 1
+  // Moldura no mural.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `companies/${CID}/commentBoards/b1`), { title: 'Fotos', question: '', open: true, kind: 'photos' }));
+  await assertSucceeds(updateDoc(doc(as('editor'), `companies/${CID}/commentBoards/b1`), { frameUrl: 'https://x/m/f.png', title: 'Fotos', question: '', open: true }));
+  // Cupom: o caixa (GerenciaAI, aparelho de integração) dá baixa.
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'devices/ger1'), { companyId: CID, kind: 'integration', targetId: 'ger1' }));
+  await assertSucceeds(getDoc(doc(as('ger1'), `companies/${CID}/coupons/VX-CCCC-CC`)));
+  await assertSucceeds(updateDoc(doc(as('ger1'), `companies/${CID}/coupons/VX-CCCC-CC`), { status: 'redeemed', redeemedAt: serverTimestamp(), redeemedBy: 'Caixa 1' }));
+});

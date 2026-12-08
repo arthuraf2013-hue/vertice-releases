@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Sua opinião</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+</head>
+<body class="cm">
+  <main class="cm-main" aria-live="polite">
+    <p class="cm-store" data-store>Carregando…</p>
+    <section class="cm-card" data-view="form" hidden>
+      <h1 class="cm-q" data-title>Como foi sua experiência hoje?</h1>
+      <div class="op-faces" data-faces></div>
+      <p class="cm-error" data-error hidden></p>
+      <p class="cm-legal">Anônimo: não pedimos nome nem contato. <a href="/privacidade">Política de privacidade</a></p>
+    </section>
+    <section class="cm-card cm-done" data-view="done" hidden>
+      <h1 data-thanks>Obrigado pela opinião!</h1>
+      <p>Sua resposta já conta no resultado de hoje.</p>
+    </section>
+    <section class="cm-card cm-done" data-view="closed" hidden>
+      <h1 data-closed-title>Fechado agora</h1>
+      <p data-closed-text></p>
+    </section>
+  </main>
+  <footer class="cm-foot">Feito com o <a href="/">Vértice</a></footer>
+  <script type="module" src="/src/opiniao.js"></script>
+</body>
+</html>

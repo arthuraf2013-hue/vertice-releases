@@ -275,6 +275,7 @@ export function createDemoBackend() {
       const [title, artist] = list[Math.floor(Date.now() / 180_000) % list.length];
       return sessionStorage.getItem(`demo-st-${cid}`) ? { connected: true, now: { title, artist, image: null, zone } } : { connected: false, now: null };
     },
+    async reviewsSearch() { return { places: [{ id: 'ChIJdemoBoaMassa0001', name: 'Padaria Boa Massa', address: 'Av. Conselheiro Aguiar, 1000 - Boa Viagem, Recife - PE', rating: 4.8, total: 1243 }, { id: 'ChIJdemoBoaMassa0002', name: 'Boa Massa Casa Forte', address: 'Estrada do Encanamento, 300 - Casa Forte, Recife - PE', rating: 4.6, total: 512 }] }; },
     async densityMeasure() { throw new Error('Sem servidor de mídias na demonstração.'); },
     async audienceEstimate(cid, input) { await new Promise((r) => setTimeout(r, 900)); return demoAudience(input); },
     /** IA na demonstração: três sugestões fixas, montadas com o que foi digitado. */
