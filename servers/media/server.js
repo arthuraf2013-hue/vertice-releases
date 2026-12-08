@@ -1100,6 +1100,41 @@ async function handleFlights(req, res, cid, iata) {
   }
 }
 
+/* ---------------- Avaliações do Google ----------------
+ * Places API (New) com a chave GOOGLE_PLACES_KEY guardada aqui. Busca do lugar (painel) e as
+ * avaliações (painel e TVs), com cache de 6 h por lugar: o plano do Google cobra por consulta.
+ */
+const reviewsCache = new Map();
+async function handleReviews(req, res, cid, url) {
+  if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
+  const member = await authorize(req, cid, MEMBERS);
+  const search = url.searchParams.get('q');
+  if (member.error && (search || !(await screenOf(req, cid)))) return send(res, member.status || 403, { error: member.error || 'Sem permissão.' });
+  const key = process.env.GOOGLE_PLACES_KEY || '';
+  if (!key) return send(res, 503, { error: 'Avaliações do Google desligadas neste servidor (falta GOOGLE_PLACES_KEY).' });
+  try {
+    if (search) {
+      const j = await getJson('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount' },
+        body: JSON.stringify({ textQuery: String(search).slice(0, 120), languageCode: 'pt-BR', regionCode: 'BR' }),
+      }, 15000);
+      return send(res, 200, { places: (j.places || []).slice(0, 8).map((x) => ({ id: x.id, name: x.displayName?.text || '', address: x.formattedAddress || '', rating: x.rating || null, total: x.userRatingCount || 0 })) });
+    }
+    const place = url.searchParams.get('place') || '';
+    if (!/^[\w-]{10,300}$/.test(place)) return send(res, 400, { error: 'Lugar inválido.' });
+    const hit = reviewsCache.get(place);
+    if (hit && hit.until > Date.now()) return send(res, 200, hit.data);
+    const j = await getJson(`https://places.googleapis.com/v1/places/${encodeURIComponent(place)}?languageCode=pt-BR`, {
+      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'displayName,rating,userRatingCount,reviews' },
+    }, 15000);
+    reviewsCache.set(place, { until: Date.now() + 6 * 3600_000, data: j });
+    return send(res, 200, j);
+  } catch (e) {
+    log('avaliacoes-erro', cid, e.message);
+    return send(res, 502, { error: 'O Google não respondeu agora.' });
+  }
+}
+
 function log(...a) {
   console.log(new Date().toISOString(), ...a);
 }
@@ -1128,6 +1163,9 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/ai\/([^/]+)\/agente$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAgent(req, res, m[1]);
+
+    m = /^\/v1\/avaliacoes\/([^/]+)$/.exec(pathname);
+    if (m && req.method === 'GET') return await handleReviews(req, res, m[1], new URL(req.url, 'http://x'));
 
     m = /^\/v1\/voos\/([^/]+)\/([A-Za-z]{3})$/.exec(pathname);
     if (m && req.method === 'GET') return await handleFlights(req, res, m[1], m[2].toUpperCase());

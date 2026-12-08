@@ -57,7 +57,7 @@ export function Shell() {
   const { isVetta, vettaRole, company, companyId, base, user, member } = useSession();
   useEffect(() => setAuditActor({ uid: user?.uid || null, name: member?.name || user?.name || user?.email || '', companyId }), [user?.uid, member?.name, companyId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Atalhos de operação (senha, cronômetro) só para quem tem o aplicativo.
-  const liveApps = useCol(base ? `${base}/media` : null, { where: [['app.kind', 'in', ['queue', 'timer', 'scoreboard', 'raffle', 'goal', 'visitors', 'wheel', 'parcels']]] });
+  const liveApps = useCol(base ? `${base}/media` : null, { where: [['app.kind', 'in', ['queue', 'timer', 'scoreboard', 'raffle', 'goal', 'visitors', 'wheel', 'parcels', 'coupon', 'pulse']]] });
   const kinds = new Set((liveApps || []).map((m) => m.app?.kind));
   if ([...kinds].some((k) => !['queue', 'timer'].includes(k))) kinds.add('aovivo');
   // Ordem das páginas dentro de cada grupo: alfabética (padrão) ou a ordem de configuração

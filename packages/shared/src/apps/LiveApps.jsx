@@ -61,6 +61,12 @@ export function QueueView({ c, d, portrait }) {
             <b>{h.code}</b><span>{h.counter}</span><small>{hhmm(h.at)}</small>
           </div>
         )) : <div className="vxa-muted vxa-queue-none">Nenhuma ainda</div>}
+        {c.virtual && c.virtualLink && (
+          <div className="vxa-queue-virtual">
+            <Qr text={c.virtualLink} size={portrait ? 220 : 200} />
+            <span>Tire a senha pelo celular e seja avisado no WhatsApp</span>
+          </div>
+        )}
       </aside>
     </div>
   );

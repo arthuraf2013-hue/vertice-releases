@@ -210,7 +210,7 @@ export const APP_KINDS = {
     defaultSec: 60,
     defaults: {
       title: 'Acompanhe sua senha', types: [{ prefix: 'A', label: 'Normal' }, { prefix: 'P', label: 'Preferencial' }],
-      counters: ['Guichê 1', 'Guichê 2'], digits: 3, voice: true, sound: true, queueId: '', theme: 'brand',
+      counters: ['Guichê 1', 'Guichê 2'], digits: 3, voice: true, sound: true, queueId: '', virtual: false, virtualLink: '', theme: 'brand',
     },
   },
   timer: {
@@ -515,6 +515,38 @@ export const APP_KINDS = {
     desc: 'O visitante faz check-in pelo QR da recepção e a TV mostra "Bem-vindo, Fulano". Você vê a lista em Operação › Ao vivo.',
     defaultSec: 20,
     defaults: { title: 'Seja bem-vindo', subtitle: 'Faça seu check-in pelo QR Code', showSec: 120, hosts: '', deskId: '', link: '', theme: 'brand' },
+  },
+  coupon: {
+    label: 'Cupom por QR',
+    icon: 'tag',
+    group: 'Vendas',
+    desc: 'Uma oferta na TV com QR: cada celular ganha um cupom único, resgatado no caixa (Ao vivo › Cupons ou GerenciaAI). Mostra quantas vendas a arte gerou.',
+    defaultSec: 15,
+    defaults: { title: 'Ganhe um cupom', offer: '10% de desconto na próxima compra', terms: '', validDays: 7, perDevice: 1, maxTotal: 0, open: true, campaignId: '', link: '', imageMediaId: '', theme: 'brand' },
+  },
+  reviews: {
+    label: 'Avaliações do Google',
+    icon: 'sparkles',
+    group: 'Vendas',
+    desc: 'As melhores avaliações reais da sua empresa no Google, com a nota e o total, trocando sozinhas.',
+    defaultSec: 20,
+    defaults: { title: 'O que dizem da gente', placeId: '', placeName: '', minStars: 4, everySec: 10, server: '', theme: 'light' },
+  },
+  kiosk: {
+    label: 'Totem touch',
+    icon: 'grip',
+    group: 'Vendas',
+    desc: 'Catálogo para tocar na tela: seções, produtos com preço, busca e o mapa da loja. Volta ao início sozinho quando ninguém mexe.',
+    defaultSec: 60,
+    defaults: { title: 'Toque para ver', welcome: 'Toque na tela para começar', sections: '', imageMediaId: '', idleSec: 60, callText: 'Precisa de ajuda? Fale com um atendente.', theme: 'light' },
+  },
+  pulse: {
+    label: 'Pesquisa relâmpago',
+    icon: 'question',
+    group: 'Interação',
+    desc: 'Uma pergunta só, respondida com 3 carinhas pelo QR. O resultado do dia aparece no painel.',
+    defaultSec: 15,
+    defaults: { question: 'Como foi sua experiência hoje?', thanks: 'Obrigado pela opinião!', showToday: true, pulseId: '', link: '', theme: 'brand' },
   },
   price: {
     label: 'Tabela de preços',

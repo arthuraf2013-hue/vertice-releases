@@ -143,6 +143,7 @@ export function demoQrStats(now = Date.now()) {
   const k = total / hours.reduce((a, b) => a + b, 0);
   return {
     media: {
+      m1: { total: Math.round(total * 0.4), unique: Math.round(total * 0.35), last: now - 40 * 60_000, days: Object.fromEntries(Object.entries(days).map(([d, n]) => [d, Math.round(n * 0.4)])), hours: hours.map((h) => Math.round(h * k * 0.4)), screens: { s1: { n: Math.round(total * 0.4), last: now - 40 * 60_000 } } },
       m3: {
         total, unique: Math.round(total * 0.82), last: now - 7 * 60_000, days, hours: hours.map((h) => Math.round(h * k)),
         screens: { s1: { n: Math.round(total * 0.48), last: now - 7 * 60_000 }, s2: { n: Math.round(total * 0.34), last: now - 52 * 60_000 }, s6: { n: total - Math.round(total * 0.48) - Math.round(total * 0.34), last: now - 5 * 3600_000 } },

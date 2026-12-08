@@ -177,6 +177,28 @@ export function useAppData(app) {
       const t = setInterval(() => { if (dayKey() !== day) { day = dayKey(); listen(); } }, 60_000);
       return () => { alive = false; off(); clearInterval(t); };
     }
+    // Lote 2: avaliações do Google (pelo servidor) e o placar do dia da pesquisa relâmpago.
+    if (kind === 'reviews') {
+      if (demo) {
+        done({ data: { place: { displayName: { text: 'Padaria Boa Massa' }, rating: 4.8, userRatingCount: 1243, reviews: [
+          { rating: 5, originalText: { text: 'O melhor bolo de rolo do Recife! Atendimento rápido e sempre tudo fresquinho. Virou parada obrigatória no café da manhã.' }, authorAttribution: { displayName: 'Mariana Costa' }, relativePublishTimeDescription: 'há 2 semanas' },
+          { rating: 5, originalText: { text: 'Pão francês quentinho a toda hora e o café é excelente.' }, authorAttribution: { displayName: 'Paulo Henrique' }, relativePublishTimeDescription: 'há 1 mês' },
+        ] } }, status: null });
+        return () => { alive = false; };
+      }
+      const load = () => loadReviews(app.config).then((place) => done({ data: { place }, status: null }), () => done({ status: 'error' }));
+      load();
+      const t = setInterval(load, 3 * 3600_000);
+      return () => { alive = false; clearInterval(t); };
+    }
+    if (kind === 'pulse') {
+      if (demo) { done({ data: { tally: { o0: 3, o1: 9, o2: 41, total: 53 } }, status: null }); return () => { alive = false; }; }
+      let day = dayKey(); let off = () => {};
+      const listen = () => { off(); off = watchLive('pulseTallies', `${app.config.pulseId}_${day}`, (tally) => done({ data: { tally: tally || {} }, status: null })); };
+      listen();
+      const t = setInterval(() => { if (dayKey() !== day) { day = dayKey(); listen(); } }, 60_000);
+      return () => { alive = false; off(); clearInterval(t); };
+    }
     if (kind === 'nowplaying') {
       if (demo) { done({ data: { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }, status: null }); return () => { alive = false; }; }
       const load = () => loadNowPlaying(app.config).then((data) => done({ data, status: null }), () => done({ status: 'error' }));
@@ -271,5 +293,19 @@ async function loadFlights(c) {
     const res = await fetch(`${server.replace(/\/$/, '')}/v1/voos/${encodeURIComponent(companyId)}/${iata}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     if (!res.ok) throw new Error(String(res.status));
     return parseFlights(await res.json(), c.direction === 'arrivals' ? 'arrivals' : 'departures');
+  });
+}
+
+/** Avaliações do Google pelo servidor de mídias (a chave do Google fica lá). */
+async function loadReviews(c) {
+  const server = safeHttpUrl(c.server);
+  const companyId = local.get('pairing')?.companyId;
+  if (!server || !c.placeId || !companyId || !hasFirebase) throw new Error('sem configuração');
+  return cached(`app:reviews:${c.placeId}`, 3 * 3600_000, async () => {
+    const user = fb().auth.currentUser;
+    const token = user ? await user.getIdToken() : '';
+    const res = await fetch(`${server.replace(/\/$/, '')}/v1/avaliacoes/${encodeURIComponent(companyId)}?place=${encodeURIComponent(c.placeId)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
   });
 }

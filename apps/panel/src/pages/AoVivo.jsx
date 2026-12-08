@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   raffleNames, drawWinner, scoreClock, mmss, goalProgress, formatAmount, normalizeParcel, dayKey, qrMatrix, qrPath,
+  pulseScore, PULSE_FACES,
 } from '@vertice/shared';
 import { useSession } from '../session.jsx';
 import { useCol, useDoc } from '../data/hooks.js';
@@ -261,8 +262,25 @@ function Cupons({ base, member }) {
     setQ('');
   };
   const used = list.filter((c) => c.status === 'redeemed').length;
+  const bySource = new Map();
+  for (const c of list) {
+    const k = c.sourceId || c.source || '—';
+    const x = bySource.get(k) || { k, label: c.source === 'roleta' ? 'Roleta' : c.label, source: c.source, issued: 0, used: 0 };
+    x.issued++; if (c.status === 'redeemed') x.used++;
+    bySource.set(k, x);
+  }
   return (
     <div className="vx-av">
+      {bySource.size > 0 && (
+        <Card title="Conversão por campanha" icon="chart">
+          <Table rowKey={(r) => r.k} columns={[
+            { key: 'label', label: 'Campanha', render: (r) => <b>{r.source === 'roleta' ? `Roleta da sorte` : r.label}</b> },
+            { key: 'issued', label: 'Cupons', align: 'right' },
+            { key: 'used', label: 'Usados no caixa', align: 'right' },
+            { key: 'conv', label: 'Conversão', align: 'right', render: (r) => <b>{Math.round((r.used / r.issued) * 100)}%</b> },
+          ]} rows={[...bySource.values()].sort((a, b) => b.issued - a.issued)} />
+        </Card>
+      )}
       <Card title="Dar baixa no caixa" icon="receipt">
         <div className="vx-av-row">
           <Input label="Código do cupom ou nome" value={q} onChange={(e) => setQ(e.target.value)} placeholder="VX-7KQ2-M9" autoFocus />
@@ -285,22 +303,64 @@ function Cupons({ base, member }) {
   );
 }
 
+/* ---------------- Pesquisa relâmpago ---------------- */
+
+function Opiniao({ base, apps, can }) {
+  const [id, setId] = useState('');
+  const app = apps.find((a) => a.id === id) || apps[0];
+  const days = useMemo(() => Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - i); return dayKey(d); }), []);
+  const tallies = useCol(app ? `${base}/pulseTallies` : null, app ? { where: [['pulseId', '==', app.id], ['day', '>=', days[days.length - 1]]] } : undefined);
+  if (!app) return <Empty icon="question" title="Nenhuma pesquisa relâmpago" text='Crie o app "Pesquisa relâmpago" e coloque na playlist da TV.' can={can} />;
+  if (tallies === undefined) return <Loading />;
+  const byDay = new Map(tallies.map((t) => [t.day, t]));
+  const total = tallies.reduce((a, t) => ({ o0: a.o0 + (t.o0 || 0), o1: a.o1 + (t.o1 || 0), o2: a.o2 + (t.o2 || 0) }), { o0: 0, o1: 0, o2: 0 });
+  const all = pulseScore(total);
+  const today = pulseScore(byDay.get(days[0]) || {});
+  const rows = days.filter((d) => byDay.has(d)).map((d) => ({ day: d, ...pulseScore(byDay.get(d)) }));
+  return (
+    <div className="vx-av">
+      <Pick apps={apps} value={app.id} onChange={setId} label="Pesquisa" />
+      <div className="vx-av-pulse">
+        <Card title="Hoje">
+          <div className="vx-av-big"><b>{today.score == null ? '—' : today.score}</b><span>nota de hoje · {today.total} {today.total === 1 ? 'resposta' : 'respostas'}</span></div>
+          <div className="vx-av-faces">{PULSE_FACES.map((f, i) => <span key={f.key}><i>{f.emoji}</i>{today.pct[i]}%</span>)}</div>
+        </Card>
+        <Card title="Últimos 30 dias">
+          <div className="vx-av-big"><b>{all.score == null ? '—' : all.score}</b><span>nota · {all.total} respostas</span></div>
+          <div className="vx-av-faces">{PULSE_FACES.map((f, i) => <span key={f.key}><i>{f.emoji}</i>{all.pct[i]}%</span>)}</div>
+        </Card>
+      </div>
+      <p className="vx-help">Nota = % de “Ótima” menos % de “Ruim” (de −100 a 100), como um NPS simples.</p>
+      {rows.length > 0 && (
+        <Card title="Por dia">
+          <Table rowKey={(r) => r.day} columns={[
+            { key: 'day', label: 'Dia', render: (r) => r.day.split('-').reverse().slice(0, 2).join('/') },
+            { key: 'total', label: 'Respostas', align: 'right' },
+            ...PULSE_FACES.map((f, i) => ({ key: f.key, label: `${f.emoji} ${f.label}`, align: 'right', render: (r) => `${r.pct[i]}%` })),
+            { key: 'score', label: 'Nota', align: 'right', render: (r) => <b>{r.score}</b> },
+          ]} rows={rows} />
+        </Card>
+      )}
+    </div>
+  );
+}
+
 /* ---------------- Página ---------------- */
 
 export function AoVivo() {
   const { base, can, member } = useSession();
-  const apps = useCol(`${base}/media`, { where: [['app.kind', 'in', ['scoreboard', 'raffle', 'goal', 'visitors', 'wheel', 'parcels']]] });
+  const apps = useCol(`${base}/media`, { where: [['app.kind', 'in', ['scoreboard', 'raffle', 'goal', 'visitors', 'wheel', 'parcels', 'coupon', 'pulse']]] });
   const [tab, setTab] = useState(() => new URLSearchParams(location.hash.split('?')[1] || '').get('aba') || 'placar');
   if (!apps) return <Loading />;
   const of = (k) => apps.filter((a) => a.app?.kind === k);
   const TABS = [
     { id: 'placar', label: 'Placar' }, { id: 'sorteio', label: 'Sorteio' }, { id: 'meta', label: 'Meta' },
-    { id: 'encomendas', label: 'Encomendas' }, { id: 'visitantes', label: 'Visitantes' }, { id: 'cupons', label: 'Cupons' },
+    { id: 'encomendas', label: 'Encomendas' }, { id: 'visitantes', label: 'Visitantes' }, { id: 'cupons', label: 'Cupons' }, { id: 'opiniao', label: 'Opinião' },
   ];
   const editor = can('editor');
   return (
     <div className="vx-page">
-      <PageHeader overline="OPERAÇÃO" title="Ao vivo" subtitle="Placar, sorteio, meta, encomendas, visitantes e cupons, comandados pelo celular. As TVs mudam na hora." />
+      <PageHeader overline="OPERAÇÃO" title="Ao vivo" subtitle="Placar, sorteio, meta, encomendas, visitantes, cupons e opinião dos clientes, pelo celular. As TVs mudam na hora." />
       <Tabs tabs={TABS} value={tab} onChange={setTab} />
       {tab === 'placar' && <Placar base={base} apps={of(KINDS.placar)} can={editor} />}
       {tab === 'sorteio' && <Sorteio base={base} apps={of(KINDS.sorteio)} can={editor} />}
@@ -308,6 +368,7 @@ export function AoVivo() {
       {tab === 'encomendas' && <Encomendas base={base} member={member} />}
       {tab === 'visitantes' && <Visitantes base={base} apps={of(KINDS.visitantes)} can={editor} />}
       {tab === 'cupons' && <Cupons base={base} member={member} />}
+      {tab === 'opiniao' && <Opiniao base={base} apps={of('pulse')} can={editor} />}
     </div>
   );
 }

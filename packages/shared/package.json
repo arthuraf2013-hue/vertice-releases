@@ -21,7 +21,8 @@
     "./livequiz": "./src/livequiz.js",
     "./musicvote": "./src/musicvote.js",
     "./aovivo": "./src/aovivo.js",
-    "./qr": "./src/qr.js"
+    "./qr": "./src/qr.js",
+    "./publico": "./src/publico.js"
   },
   "scripts": {
     "test": "vitest run"
