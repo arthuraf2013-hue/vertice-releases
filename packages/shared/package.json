@@ -19,7 +19,9 @@
     "./llm": "./src/llm.js",
     "./soundtrack": "./src/soundtrack.js",
     "./livequiz": "./src/livequiz.js",
-    "./musicvote": "./src/musicvote.js"
+    "./musicvote": "./src/musicvote.js",
+    "./aovivo": "./src/aovivo.js",
+    "./qr": "./src/qr.js"
   },
   "scripts": {
     "test": "vitest run"

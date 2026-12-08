@@ -12,6 +12,7 @@ import { watchLive, watchList } from './live.js';
 import { clockOffset } from './clock.js';
 import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig, sampleLiveQuiz, sampleMusicVote } from '@vertice/shared';
 import { dingDong, speak } from './speak.js';
+import { parseFlights, dayKey, cellRef, parseAmount, sheetCsvUrl as sheetCsv } from '@vertice/shared';
 
 // Open-Meteo pede chave para uso comercial (servidor "customer-"). Vem do PLAYER_ENV na publicação.
 const OPEN_METEO_KEY = import.meta.env.VITE_OPEN_METEO_KEY || '';
@@ -120,6 +121,62 @@ export function useAppData(app) {
       });
       return () => { alive = false; offQ(); offP(); offA(); };
     }
+    // Lote 1: roleta, sorteio, placar, meta, voos, encomendas e visitantes.
+    if (kind === 'wheel') {
+      if (demo) { done({ data: { wheel: { last: { at: Date.now() - 9000, idx: 1, label: 'Café grátis', name: 'Marina', coupon: true } } }, status: null }); return () => { alive = false; }; }
+      const off = watchLive('wheels', app.config.wheelId, (wheel) => done({ data: { wheel }, status: null }));
+      return () => { alive = false; off(); };
+    }
+    if (kind === 'raffle') {
+      if (demo) { done({ data: { raffle: { state: { phase: 'idle' } }, entries: ['Ana', 'Bruno', 'Carla', 'Diego', 'Elisa'].map((name) => ({ name })) }, status: null }); return () => { alive = false; }; }
+      const id = app.config.raffleId;
+      let raffle = null; let entries = [];
+      const push = () => done({ data: { raffle, entries }, status: null });
+      const offA = watchLive('raffles', id, (x) => { raffle = x; push(); });
+      const offB = app.config.allowJoin !== false ? watchList(['raffles', id, 'entries'], [], (l) => { entries = l; push(); }) : () => {};
+      return () => { alive = false; offA(); offB(); };
+    }
+    if (kind === 'scoreboard') {
+      if (demo) { done({ data: { score: { scoreA: 2, scoreB: 1, period: 2, running: true, startedAt: Date.now() - 754_000, elapsedMs: 0 } }, status: null }); return () => { alive = false; }; }
+      const off = watchLive('scoreboards', app.config.scoreId, (score) => done({ data: { score: score || {}, offset: clockOffset() }, status: null }));
+      return () => { alive = false; off(); };
+    }
+    if (kind === 'goal') {
+      if (demo) { done({ data: { current: 7340 }, status: null }); return () => { alive = false; }; }
+      if (app.config.source === 'sheet') {
+        const load = () => loadGoalCell(app.config).then((current) => done({ data: { current }, status: null }), () => done({ status: 'error' }));
+        load();
+        const t = setInterval(load, 5 * 60_000);
+        return () => { alive = false; clearInterval(t); };
+      }
+      const off = watchLive('goals', app.config.goalId, (goal) => done({ data: { goal: goal || {} }, status: null }));
+      return () => { alive = false; off(); };
+    }
+    if (kind === 'flights') {
+      if (demo) {
+        const t = (m) => { const d = new Date(Date.now() + m * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+        done({ data: { flights: [['G3 1650', 'São Paulo', 'GRU', 'Embarcando', '7', 12], ['AD 4512', 'Campinas', 'VCP', 'Previsto', '', 35], ['LA 3311', 'Brasília', 'BSB', 'Atrasado', '3', 50], ['G3 1890', 'Rio de Janeiro', 'GIG', 'Previsto', '', 80], ['AD 2766', 'Salvador', 'SSA', 'Cancelado', '', 95], ['TP 012', 'Lisboa', 'LIS', 'Previsto', '1', 140]].map(([number, city, code, status, gate, m]) => ({ number, city, code, status, gate, time: t(m), sched: t(m) })) }, status: null });
+        return () => { alive = false; };
+      }
+      const load = () => loadFlights(app.config).then((flights) => done({ data: { flights }, status: null }), () => done({ status: 'error' }));
+      load();
+      const t = setInterval(load, 5 * 60_000);
+      return () => { alive = false; clearInterval(t); };
+    }
+    if (kind === 'parcels') {
+      if (demo) { const n = Date.now(); done({ data: { list: [['302', 'Ana Souza', 'Correios'], ['1104', 'Bruno Lima', 'Mercado Livre'], ['501', 'Carla Melo', 'Amazon'], ['207', 'Diego Rocha', 'Shopee'], ['903', 'Elisa Prado', '']].map(([unit, name, carrier], i) => ({ id: String(i), unit, name, carrier, status: 'waiting', at: n - i * 3_600_000 })) }, status: null }); return () => { alive = false; }; }
+      const off = watchList(['parcels'], [['status', '==', 'waiting']], (list) => done({ data: { list }, status: null }));
+      return () => { alive = false; off(); };
+    }
+    if (kind === 'visitors') {
+      if (demo) { done({ data: { list: [{ id: 'v', name: 'Mariana Costa', company: 'Construtora Recife', host: 'Paulo', at: Date.now() - 20_000 }] }, status: null }); return () => { alive = false; }; }
+      let day = dayKey(); let off = () => {};
+      const listen = () => { off(); off = watchList(['visitors'], [['day', '==', day], ['deskId', '==', app.config.deskId || '']], (list) => done({ data: { list }, status: null })); };
+      listen();
+      // Virou o dia: escuta a lista nova.
+      const t = setInterval(() => { if (dayKey() !== day) { day = dayKey(); listen(); } }, 60_000);
+      return () => { alive = false; off(); clearInterval(t); };
+    }
     if (kind === 'nowplaying') {
       if (demo) { done({ data: { now: { title: 'Águas de Março', artist: 'Elis Regina & Tom Jobim', image: null } }, status: null }); return () => { alive = false; }; }
       const load = () => loadNowPlaying(app.config).then((data) => done({ data, status: null }), () => done({ status: 'error' }));
@@ -187,4 +244,32 @@ async function loadNowPlaying(c) {
   if (!res.ok) throw new Error(String(res.status));
   const body = await res.json();
   return { now: body.now || null };
+}
+
+/** Valor de uma célula da planilha do Google (termômetro de meta). */
+async function loadGoalCell(c) {
+  const url = sheetCsv(c.sheetUrl);
+  const ref = cellRef(c.cell || 'B2');
+  if (!url || !ref) throw new Error('planilha ou célula inválida');
+  return cached(`app:goal:${url}:${c.cell}`, 5 * 60_000, async () => {
+    const rows = (await host.fetchText(url)).split(/\r?\n/).map((l) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map((x) => x.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')) || []);
+    const v = parseAmount(rows[ref.row]?.[ref.col]);
+    if (v == null) throw new Error('célula sem número');
+    return v;
+  });
+}
+
+/** Voos pelo servidor de mídias (a chave da API fica lá), com a identidade da TV. */
+async function loadFlights(c) {
+  const server = safeHttpUrl(c.server);
+  const companyId = local.get('pairing')?.companyId;
+  const iata = String(c.airport || '').toUpperCase();
+  if (!server || !/^[A-Z]{3}$/.test(iata) || !companyId || !hasFirebase) throw new Error('sem configuração');
+  return cached(`app:voos:${iata}:${c.direction}`, 5 * 60_000, async () => {
+    const user = fb().auth.currentUser;
+    const token = user ? await user.getIdToken() : '';
+    const res = await fetch(`${server.replace(/\/$/, '')}/v1/voos/${encodeURIComponent(companyId)}/${iata}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error(String(res.status));
+    return parseFlights(await res.json(), c.direction === 'arrivals' ? 'arrivals' : 'departures');
+  });
 }

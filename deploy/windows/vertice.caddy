@@ -10,6 +10,10 @@
 	handle /v1/financeiro/* {
 		reverse_proxy 127.0.0.1:8788
 	}
+	# Serviços do público e integrações (roleta, cupons, webhooks): serviço de alertas, porta 8791.
+	handle /v1/x/* {
+		reverse_proxy 127.0.0.1:8791
+	}
 	# Assistente de IA pelo ChatGPT/Claude (servidor MCP no serviço de alertas, porta 8789).
 	handle /v1/mcp* {
 		reverse_proxy 127.0.0.1:8789

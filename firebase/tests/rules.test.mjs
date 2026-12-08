@@ -1067,3 +1067,51 @@ test('densidade por tela: a equipe guarda o resumo de cada tela', async () => {
   await assertFails(setDoc(d('viewer'), { ...v, extra: 1 }));
   await assertFails(setDoc(d('viewer'), { ...v, days: new Array(15).fill({}) }));
 });
+
+test('lote 1: roleta, cupons, sorteio, placar, meta, encomendas e visitantes', async () => {
+  await seedCompany();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `companies/${CID}/wheels/w1`), { title: 'Roleta', prizes: [{ label: 'A', weight: 1 }], open: true });
+    await setDoc(doc(db, `companies/${CID}/coupons/VX-AAAA-AA`), { code: 'VX-AAAA-AA', label: 'A', status: 'active' });
+    await setDoc(doc(db, `companies/${CID}/raffles/r1`), { title: 'Sorteio', allowJoin: true, state: { phase: 'idle' } });
+    await setDoc(doc(db, `companies/${CID}/raffles/r2`), { title: 'Fechado', allowJoin: false });
+    await setDoc(doc(db, `companies/${CID}/visitorDesks/d1`), { title: 'Recepção', open: true });
+  });
+  // Roleta: público lê; só editor configura; ninguém grava "last" pelo cliente sem ser editor.
+  await assertSucceeds(getDoc(doc(anon(), `companies/${CID}/wheels/w1`)));
+  await assertFails(updateDoc(doc(as('viewer'), `companies/${CID}/wheels/w1`), { title: 'x' }));
+  await assertSucceeds(updateDoc(doc(as('editor'), `companies/${CID}/wheels/w1`), { title: 'Nova', updatedAt: serverTimestamp() }));
+  // Cupom: equipe dá baixa só mudando a situação; ninguém cria pelo cliente (só admin).
+  await assertSucceeds(updateDoc(doc(as('viewer'), `companies/${CID}/coupons/VX-AAAA-AA`), { status: 'redeemed', redeemedAt: serverTimestamp(), redeemedBy: 'Caixa' }));
+  await assertFails(updateDoc(doc(as('viewer'), `companies/${CID}/coupons/VX-AAAA-AA`), { label: 'Prêmio maior' }));
+  await assertFails(setDoc(doc(as('editor'), `companies/${CID}/coupons/VX-BBBB-BB`), { code: 'VX-BBBB-BB', status: 'active' }));
+  await assertFails(getDoc(doc(as('u9'), `companies/${CID}/coupons/VX-AAAA-AA`)));
+  // Sorteio: inscrição com o próprio uid, uma vez; fechado não aceita; quem apresenta muda o estado.
+  await assertSucceeds(setDoc(doc(as('p1'), `companies/${CID}/raffles/r1/entries/p1`), { name: 'Ana', at: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('p1'), `companies/${CID}/raffles/r1/entries/p2`), { name: 'Outro', at: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('p3'), `companies/${CID}/raffles/r2/entries/p3`), { name: 'Bia', at: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('p4'), `companies/${CID}/raffles/r1/entries/p4`), { name: 'B', at: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(as('viewer'), `companies/${CID}/raffles/r1`), { state: { phase: 'drawing', winner: 'Ana' }, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('viewer'), `companies/${CID}/raffles/r1`), { title: 'x' }));
+  // Placar e meta: qualquer membro atualiza; meta só com número.
+  await assertSucceeds(setDoc(doc(as('editor'), `companies/${CID}/scoreboards/s1`), { scoreA: 0, scoreB: 0 }));
+  await assertSucceeds(updateDoc(doc(as('viewer'), `companies/${CID}/scoreboards/s1`), { scoreA: 1 }));
+  await assertSucceeds(setDoc(doc(as('editor'), `companies/${CID}/goals/g1`), { current: 0, target: 100 }));
+  await assertSucceeds(updateDoc(doc(as('viewer'), `companies/${CID}/goals/g1`), { current: 50 }));
+  await assertFails(updateDoc(doc(as('viewer'), `companies/${CID}/goals/g1`), { current: 'muito' }));
+  await assertFails(getDoc(doc(as('u9'), `companies/${CID}/goals/g1`)));
+  // Encomendas: portaria (visualizador) registra e dá baixa; campos limitados.
+  await assertSucceeds(setDoc(doc(as('viewer'), `companies/${CID}/parcels/p1`), { unit: '302', name: 'Ana', carrier: 'Correios', status: 'waiting', at: serverTimestamp(), by: 'Porteiro' }));
+  await assertSucceeds(updateDoc(doc(as('viewer'), `companies/${CID}/parcels/p1`), { status: 'picked', pickedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(as('viewer'), `companies/${CID}/parcels/p2`), { unit: '', status: 'waiting' }));
+  await assertFails(setDoc(doc(as('u9'), `companies/${CID}/parcels/p3`), { unit: '101', status: 'waiting' }));
+  // Visitantes: check-in com o dia e o próprio uid, uma vez por dia; ponto fechado não aceita.
+  const v = { name: 'Mariana', company: 'X', host: 'Paulo', day: '2026-12-08', deskId: 'd1', at: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(as('vis1'), `companies/${CID}/visitors/2026-12-08_vis1`), v));
+  await assertFails(setDoc(doc(as('vis1'), `companies/${CID}/visitors/2026-12-08_vis1`), v));
+  await assertFails(setDoc(doc(as('vis2'), `companies/${CID}/visitors/2026-12-08_outro`), v));
+  await assertFails(getDoc(doc(as('vis1'), `companies/${CID}/visitors/2026-12-08_vis1`)));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `companies/${CID}/visitorDesks/d1`), { open: false }));
+  await assertFails(setDoc(doc(as('vis3'), `companies/${CID}/visitors/2026-12-08_vis3`), v));
+});

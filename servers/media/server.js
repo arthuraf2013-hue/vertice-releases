@@ -1071,6 +1071,35 @@ async function handleSoundtrackNow(req, res, cid, zone) {
   }
 }
 
+/* ---------------- Painel de voos ----------------
+ * Partidas e chegadas pelo AeroDataBox (RapidAPI). A chave fica só aqui (AERODATABOX_KEY); uma
+ * consulta por aeroporto a cada 5 min serve todas as TVs e o painel (o plano grátis tem poucas).
+ */
+const flightsCache = new Map();
+async function handleFlights(req, res, cid, iata) {
+  if (!ID.test(cid) || !/^[A-Z]{3}$/.test(iata)) return send(res, 400, { error: 'Pedido inválido.' });
+  const member = await authorize(req, cid, MEMBERS);
+  if (member.error && !(await screenOf(req, cid))) return send(res, member.status || 403, { error: member.error || 'Sem permissão.' });
+  const key = process.env.AERODATABOX_KEY || '';
+  if (!key) return send(res, 503, { error: 'Painel de voos desligado neste servidor (falta AERODATABOX_KEY).' });
+  const hit = flightsCache.get(iata);
+  if (hit && hit.until > Date.now()) return send(res, 200, hit.data);
+  try {
+    const host = process.env.AERODATABOX_HOST || 'aerodatabox.p.rapidapi.com';
+    const now = new Date(Date.now() - 3 * 3600_000); // hora local de Brasília
+    const iso = (d) => d.toISOString().slice(0, 16);
+    const url = `https://${host}/flights/airports/iata/${iata}/${iso(new Date(now.getTime() - 60 * 60_000))}/${iso(new Date(now.getTime() + 11 * 3600_000))}?withLeg=true&direction=Both&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false`;
+    const data = await getJson(url, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': host } }, 20000);
+    const slim = { departures: (data.departures || []).slice(0, 60), arrivals: (data.arrivals || []).slice(0, 60) };
+    flightsCache.set(iata, { until: Date.now() + 5 * 60_000, data: slim });
+    return send(res, 200, slim);
+  } catch (e) {
+    if (hit) return send(res, 200, hit.data);
+    log('voos-erro', iata, e.message);
+    return send(res, 502, { error: 'Os dados de voos não responderam agora.' });
+  }
+}
+
 function log(...a) {
   console.log(new Date().toISOString(), ...a);
 }
@@ -1099,6 +1128,9 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/ai\/([^/]+)\/agente$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAgent(req, res, m[1]);
+
+    m = /^\/v1\/voos\/([^/]+)\/([A-Za-z]{3})$/.exec(pathname);
+    if (m && req.method === 'GET') return await handleFlights(req, res, m[1], m[2].toUpperCase());
 
     m = /^\/v1\/musica\/([^/]+)\/soundtrack$/.exec(pathname);
     if (m) return await handleSoundtrack(req, res, m[1]);
