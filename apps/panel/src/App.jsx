@@ -33,6 +33,7 @@ import { Alert } from './pages/Alert.jsx';
 import { QueueDesk } from './pages/QueueDesk.jsx';
 import { TimerDesk } from './pages/TimerDesk.jsx';
 import { AoVivo } from './pages/AoVivo.jsx';
+import { Spots } from './pages/Spots.jsx';
 import { ScreenMap } from './pages/ScreenMap.jsx';
 import { IndoorMedia } from './pages/IndoorMedia.jsx';
 import { QrReport } from './pages/QrReport.jsx';
@@ -94,6 +95,7 @@ function Gate() {
         <Route path="senhas" element={<QueueDesk />} />
         <Route path="cronometro" element={<TimerDesk />} />
         <Route path="aovivo" element={<AoVivo />} />
+        <Route path="spots" element={<Spots />} />
         <Route path="mapa" element={<ScreenMap />} />
         <Route path="midia-indoor" element={<IndoorMedia />} />
         <Route path="leituras-qr" element={<QrReport />} />

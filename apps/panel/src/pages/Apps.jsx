@@ -144,7 +144,6 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
     if (e.kind === 'livequiz') return saveLiveQuiz(e, data);
     if (e.kind === 'queue' || e.kind === 'timer') return saveLive(e, data);
     if (['wheel', 'raffle', 'scoreboard', 'goal', 'visitors', 'coupon', 'pulse'].includes(e.kind)) return saveLiveDoc(e, data);
-    if (e.kind === 'flights' || e.kind === 'reviews') { e = { ...e, config: { ...e.config, server: api.mediaServerUrl || e.config.server || '' } }; data.app = { kind: e.kind, config: e.config }; }
     if (e.kind === 'survey') return saveSurvey(e, data);
     if (e.kind === 'spotify' && (e.config.vote || e.id)) return saveSpotify(e, data);
     if (e.id) {

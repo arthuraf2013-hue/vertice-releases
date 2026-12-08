@@ -7,6 +7,7 @@ import { api } from '../data/api.js';
 import { rebuildManifests } from '../data/manifests.js';
 import { syncQrLink } from '@vertice/shared';
 import { PageHeader, Button, Card, MediaThumb, Loading, EmptyState, useToast, useConfirm, IconButton, Segmented, Modal, Input, Select } from '../ui/kit.jsx';
+import { VideoFotosModal } from './VideoFotos.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { MediaSettings } from './MediaSettings.jsx';
 import { MediaWhere } from './MediaWhere.jsx';
@@ -57,6 +58,7 @@ async function pdfPages(file, onPage) {
 export function Media() {
   const { base, companyId, company, can, member, user } = useSession();
   const toast = useToast();
+  const [videoFotos, setVideoFotos] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   const allMedia = useCol(`${base}/media`, { orderBy: ['createdAt', 'desc'] });
   const advertisers = useCol(`${base}/advertisers`, { orderBy: ['name', 'asc'] });
@@ -345,7 +347,8 @@ export function Media() {
     <div className="vx-page" onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); setDrag(true); }} onDragLeave={(e) => e.currentTarget === e.target && setDrag(false)}
       onDrop={(e) => { if (!e.dataTransfer.files?.length) return; e.preventDefault(); setDrag(false); handleFiles(e.dataTransfer.files); }}>
       <PageHeader overline="CONTEÚDO" title="Mídias" subtitle="Imagens, vídeos e PDF (cada página vira uma imagem). As TVs baixam só o que está na programação delas."
-        actions={can('editor') && <Button variant="primary" icon="upload" data-guide="media-upload" onClick={() => inputRef.current?.click()}>{current ? `Enviar para "${current.name}"` : 'Enviar mídias'}</Button>} />
+        actions={can('editor') && <><Button icon="video" onClick={() => setVideoFotos(true)}>Vídeo com fotos</Button><Button variant="primary" icon="upload" data-guide="media-upload" onClick={() => inputRef.current?.click()}>{current ? `Enviar para "${current.name}"` : 'Enviar mídias'}</Button></>} />
+      {videoFotos && <VideoFotosModal images={(media || []).filter((m) => m.type === 'image')} onClose={() => setVideoFotos(false)} onDone={(up) => { setVideoFotos(false); toast(`Vídeo "${up.name}" criado em Mídias. Coloque numa playlist para passar nas TVs.`); }} />}
       <input ref={inputRef} type="file" multiple accept={PICK} hidden onChange={(e) => { handleFiles(e.target.files); e.target.value = ''; }} />
 
       <Card className="vx-storage">

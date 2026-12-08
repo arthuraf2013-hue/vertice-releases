@@ -377,6 +377,9 @@ export function createDevice(onChange) {
   let home = null;
   let homeKey = '';
   let homePending = false;
+  let vitals = null;
+  let vitalsKey = '';
+  let vitalsPending = false;
   // Mídias já baixadas e as que faltam (Telas › Mídias desta tela): só quando a lista muda.
   let files = null;
   let filesKey = '';
@@ -414,16 +417,19 @@ export function createDevice(onChange) {
         // Apps do aparelho para escolher nas tarefas (só quando a lista muda).
         ...(appsPending ? { apps } : {}),
         ...(homePending ? { home } : {}),
+        ...(vitalsPending ? { vitals } : {}),
         ...(filesPending ? { files } : {}),
       });
       appsPending = false;
       homePending = false;
+      vitalsPending = false;
       filesPending = false;
       // A medida do relógio só faz falta no Video wall; nas outras telas economiza uma leitura.
       if (state.manifest?.wall) measureClock(ref, t0);
     } catch (e) {
       console.warn('[vx] heartbeat', e.code || e);
       // Regras ainda sem o campo novo "home": deixa de mandar e segue com o sinal de vida normal.
+      if (e.code === 'permission-denied' && vitalsPending) { vitalsPending = false; vitals = null; vitalsKey = 'off'; return heartbeat(); }
       if (e.code === 'permission-denied' && homePending) { homePending = false; home = null; homeKey = 'off'; return heartbeat(); }
       if (e.code === 'permission-denied' && filesPending) { filesPending = false; files = null; filesKey = 'off'; return heartbeat(); }
       if (e.code === 'permission-denied' || e.code === 'not-found') verifyPairing();
@@ -461,6 +467,15 @@ export function createDevice(onChange) {
       homeKey = key;
       homePending = true;
       heartbeat();
+    },
+    /** Saúde do aparelho (a cada 15 min): o painel calcula o risco de falha com ela. */
+    setVitals(v) {
+      if (vitalsKey === 'off' || !v) return;
+      const key = JSON.stringify({ ...v, at: 0, memAvailMB: Math.round((v.memAvailMB || 0) / 50) });
+      if (key === vitalsKey) return;
+      vitals = v;
+      vitalsKey = key;
+      vitalsPending = true;
     },
     setApps(list) {
       const key = JSON.stringify(list || []);

@@ -1,9 +1,10 @@
 // Video wall: esta TV mostra só o seu pedaço da imagem.
+import { resolveHere } from '../services/gatilhos.js';
 // O que tocar sai do relógio (hora do servidor), igual em todas as TVs do wall:
 // não precisa de uma TV "mestre" nem de rede entre elas. Rodízio, cascata e passeio também
 // saem do relógio: cada TV calcula sozinha onde as coisas estão.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { resolveNow, wallPosition, wallCrop, pieceCrop, wallStep, ringIndex, travelPosition } from '@vertice/shared';
+import { wallPosition, wallCrop, pieceCrop, wallStep, ringIndex, travelPosition } from '@vertice/shared';
 import { AppItem } from './Playback.jsx';
 
 export function WallPlayback({ manifest, cache, cacheVersion, clockOffset = 0, onNowPlaying, onPlayed, onEmpty }) {
@@ -22,7 +23,7 @@ export function WallPlayback({ manifest, cache, cacheVersion, clockOffset = 0, o
   const live = wall.live && Number(wall.live.until) > t ? wall.live : null;
 
   // Itens válidos agora (validade de/até continua valendo no wall).
-  const items = resolveNow(manifest, new Date(t))?.items || [];
+  const items = resolveHere(manifest, new Date(t))?.items || [];
   const view = pickView({ wall, live, items, tvNow, step, slot });
   const key = view ? view.key : 'none';
 

@@ -476,14 +476,6 @@ export const APP_KINDS = {
     defaultSec: 20,
     defaults: { title: 'Próximos ônibus', stop: '', list: '', show: 6, theme: 'night' },
   },
-  flights: {
-    label: 'Painel de voos',
-    icon: 'send',
-    group: 'Informação',
-    desc: 'Partidas ou chegadas de um aeroporto, com horário, destino e situação. Para hotéis e escritórios.',
-    defaultSec: 20,
-    defaults: { title: '', airport: 'REC', direction: 'departures', show: 8, theme: 'night' },
-  },
   church: {
     label: 'Igreja',
     icon: 'heart',
@@ -523,14 +515,6 @@ export const APP_KINDS = {
     desc: 'Uma oferta na TV com QR: cada celular ganha um cupom único, resgatado no caixa (Ao vivo › Cupons ou GerenciaAI). Mostra quantas vendas a arte gerou.',
     defaultSec: 15,
     defaults: { title: 'Ganhe um cupom', offer: '10% de desconto na próxima compra', terms: '', validDays: 7, perDevice: 1, maxTotal: 0, open: true, campaignId: '', link: '', imageMediaId: '', theme: 'brand' },
-  },
-  reviews: {
-    label: 'Avaliações do Google',
-    icon: 'sparkles',
-    group: 'Vendas',
-    desc: 'As melhores avaliações reais da sua empresa no Google, com a nota e o total, trocando sozinhas.',
-    defaultSec: 20,
-    defaults: { title: 'O que dizem da gente', placeId: '', placeName: '', minStars: 4, everySec: 10, server: '', theme: 'light' },
   },
   kiosk: {
     label: 'Totem touch',

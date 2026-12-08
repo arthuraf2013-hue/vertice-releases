@@ -1,6 +1,9 @@
 import { shouldAddPoint, trackPoint, appendPoint } from '@vertice/shared';
 import { local } from './platform.js';
 
+/** Última posição do GPS (os gatilhos "veículo dentro de uma área" usam). */
+export let lastPosition = null;
+
 /**
  * Localização em tempo real (tela em veículo). Acompanha o GPS do aparelho e:
  *  - a cada `sec` segundos manda a posição atual (live/position);
@@ -30,6 +33,7 @@ export function startTracking({ sec = 15, writePosition, writeTrack }) {
     const c = p.coords;
     last = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy || 0), speed: c.speed != null && c.speed >= 0 ? Math.round(c.speed * 10) / 10 : null, heading: c.heading != null && !Number.isNaN(c.heading) ? Math.round(c.heading) : null, t: Date.now() };
     lastErr = null;
+    lastPosition = { lat: last.lat, lng: last.lng, t: last.t };
     if (today() !== date) { date = today(); points = []; }
     if (shouldAddPoint(points[points.length - 1], last)) {
       points = appendPoint(points, trackPoint(last));

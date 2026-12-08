@@ -112,23 +112,6 @@ export function normalCdf(z) {
   return z > 0 ? 1 - p : p;
 }
 
-/* ---------------- Avaliações do Google ---------------- */
-
-export const REVIEWS_DEFAULTS = { title: 'O que dizem da gente', placeId: '', placeName: '', minStars: 4, everySec: 10, server: '', theme: 'light' };
-
-/** Resposta do Places API (New) → { name, rating, total, reviews[] } com as notas mínimas. */
-export function parseReviews(j = {}, minStars = 4) {
-  const reviews = (j.reviews || []).map((r) => ({
-    stars: Number(r.rating) || 0,
-    text: str(r.originalText?.text || r.text?.text || '', 420),
-    author: str(r.authorAttribution?.displayName || '', 40),
-    photo: r.authorAttribution?.photoUri || '',
-    when: r.relativePublishTimeDescription || '',
-  })).filter((r) => r.stars >= minStars && r.text);
-  return { name: j.displayName?.text || '', rating: Number(j.rating) || 0, total: Number(j.userRatingCount) || 0, reviews };
-}
-/** "Ana Souza" → "Ana S." (privacidade de quem avaliou). */
-export const reviewerName = (n = '') => { const w = String(n).trim().split(/\s+/).filter(Boolean); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0] || 'Cliente'; };
 
 /* ---------------- Foto com moldura ---------------- */
 

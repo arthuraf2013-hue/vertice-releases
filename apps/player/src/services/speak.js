@@ -48,3 +48,29 @@ export function speak(text, rate = 0.95) {
     console.warn('[vx] voz', e);
   }
 }
+
+/**
+ * Fala e avisa quando terminou (spots de voz). Sem voz no aparelho, termina na hora.
+ * Tempo-limite pelo tamanho do texto, porque alguns Android não disparam o fim da fala.
+ */
+export function speakAndWait(text, rate = 0.95) {
+  return new Promise((done) => {
+    try {
+      const s = window.speechSynthesis;
+      if (!s || !text) { done(false); return; }
+      s.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'pt-BR';
+      u.rate = rate;
+      const v = s.getVoices().find((x) => /^pt(-|_)BR/i.test(x.lang)) || s.getVoices().find((x) => /^pt/i.test(x.lang));
+      if (v) u.voice = v;
+      const limit = setTimeout(() => done(true), 4000 + text.length * 120);
+      const end = () => { clearTimeout(limit); done(true); };
+      u.onend = end;
+      u.onerror = end;
+      s.speak(u);
+    } catch {
+      done(false);
+    }
+  });
+}

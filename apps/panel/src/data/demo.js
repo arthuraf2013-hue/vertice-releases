@@ -11,6 +11,28 @@ const NOW = Symbol('now');
 const DELETE = Symbol('delete');
 const INC = (n) => ({ __inc: n });
 
+/** Campanha de exemplo montada com o que foi digitado (a IA de verdade fica no servidor). */
+function demoCampaign(input) {
+  const lines = String(input.products || 'Pão francês | 0,90\nBolo de rolo | 38,00\nCafé coado | 5,00').split(/\n/).map((l) => l.split('|').map((x) => x.trim())).filter((x) => x[0]).slice(0, 3);
+  const goal = String(input.goal || 'Vender mais no café da manhã').trim();
+  return {
+    left: 57,
+    name: `Campanha: ${goal}`.slice(0, 60),
+    ticker: `${goal} · Peça no balcão · Aceitamos Pix`.slice(0, 90),
+    slots: [{ days: [1, 2, 3, 4, 5, 6], start: '06:00', end: '10:00' }, { days: [0], start: '07:00', end: '11:00' }],
+    pieces: [
+      { template: 'welcome', seconds: 10, fields: { overline: 'BOM DIA', title: input.store || 'Padaria Boa Massa', text: goal } },
+      ...lines.map(([name, price], i) => ({ template: 'offer', seconds: 12, fields: { badge: i ? 'APROVEITE' : 'SÓ HOJE', product: name, detail: 'Fresquinho, feito aqui', price: price || '', unit: '', footnote: 'Enquanto durar o estoque' } })),
+      { template: 'notice', seconds: 10, fields: { icon: 'clock', overline: 'HORÁRIO', title: input.hours || 'Todo dia das 6h às 20h', text: 'Peça pelo WhatsApp e retire sem fila.' } },
+    ],
+  };
+}
+function demoTranslate(input) {
+  const dict = { en: { 'SÓ HOJE': 'TODAY ONLY', OFERTA: 'DEAL', 'BOM DIA': 'GOOD MORNING', 'SEJA BEM-VINDO': 'WELCOME' }, es: { 'SÓ HOJE': 'SOLO HOY', OFERTA: 'OFERTA', 'BOM DIA': 'BUENOS DÍAS', 'SEJA BEM-VINDO': 'BIENVENIDO' } };
+  const out = {};
+  for (const l of input.langs || []) out[l] = Object.fromEntries(Object.entries(input.texts || {}).map(([k, v]) => [k, dict[l]?.[v] || `${v} (${l.toUpperCase()})`]));
+  return { left: 56, translations: out };
+}
 export function createDemoBackend() {
   /** path → objeto */
   const store = new Map();
@@ -275,7 +297,6 @@ export function createDemoBackend() {
       const [title, artist] = list[Math.floor(Date.now() / 180_000) % list.length];
       return sessionStorage.getItem(`demo-st-${cid}`) ? { connected: true, now: { title, artist, image: null, zone } } : { connected: false, now: null };
     },
-    async reviewsSearch() { return { places: [{ id: 'ChIJdemoBoaMassa0001', name: 'Padaria Boa Massa', address: 'Av. Conselheiro Aguiar, 1000 - Boa Viagem, Recife - PE', rating: 4.8, total: 1243 }, { id: 'ChIJdemoBoaMassa0002', name: 'Boa Massa Casa Forte', address: 'Estrada do Encanamento, 300 - Casa Forte, Recife - PE', rating: 4.6, total: 512 }] }; },
     async densityMeasure() { throw new Error('Sem servidor de mídias na demonstração.'); },
     async audienceEstimate(cid, input) { await new Promise((r) => setTimeout(r, 900)); return demoAudience(input); },
     /** IA na demonstração: três sugestões fixas, montadas com o que foi digitado. */
@@ -288,6 +309,8 @@ export function createDemoBackend() {
           [`(Exemplo sobre ${t}) Qual cor resulta de azul com amarelo?`, 'Verde', 'Roxo', 'Laranja', 'Marrom'],
         ] };
       }
+      if (input.mode === 'campaign') return demoCampaign(input);
+      if (input.mode === 'translate') return demoTranslate(input);
       if (input.mode === 'help') {
         return { left: 58, answer: 'Na demonstração o assistente responde com um exemplo.\nPara a TV desligar às 22h, vá em Empresa › Horário, ligue o horário de funcionamento e coloque o fechamento às 22:00. Fora do horário a tela fica preta e nada toca.' };
       }

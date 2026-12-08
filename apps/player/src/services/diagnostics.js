@@ -95,6 +95,26 @@ export async function collectDiagnostics(state, extra = {}) {
   };
 }
 
+/** Saúde resumida para o sinal de vida (a cada 15 min): o painel calcula o risco de falha. */
+export async function collectVitals() {
+  const [storage, nativo] = await Promise.all([host.storage().catch(() => ({})), host.nativeInfo().catch(() => null)]);
+  const reload = local.get('reload:last') || local.get('watchdog:last') || null;
+  const out = {
+    freeMB: num(storage.freeBytes) != null ? Math.round(storage.freeBytes / 1048576) : null,
+    totalMB: num(storage.totalBytes) != null ? Math.round(storage.totalBytes / 1048576) : null,
+    memAvailMB: nativo?.memory?.availBytes ? Math.round(nativo.memory.availBytes / 1048576) : null,
+    memTotalMB: nativo?.memory?.totalBytes ? Math.round(nativo.memory.totalBytes / 1048576) : null,
+    memLow: nativo?.memory?.low ?? null,
+    tempC: Number.isFinite(Number(nativo?.tempC)) ? Math.round(Number(nativo.tempC)) : null,
+    crashAt: nativo?.lastCrash?.at || null,
+    crashHour: nativo?.lastCrash?.lastHour ?? null,
+    reloadAt: Number(reload?.at || reload) || null,
+    errors: recentErrors().length,
+    at: Date.now(),
+  };
+  return out;
+}
+
 const num = (v) => (Number.isFinite(Number(v)) && v !== null && v !== undefined ? Number(v) : null);
 
 /** "1,2 GB" */

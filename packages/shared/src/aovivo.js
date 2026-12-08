@@ -190,34 +190,6 @@ export function nextDepartures(lines = [], now = new Date(), max = 8) {
   return all.sort((a, b) => a.inMin - b.inMin).slice(0, max).map((d) => ({ name: d.name, dest: d.dest, time: `${pad(Math.floor(d.at / 60))}:${pad(d.at % 60)}`, inMin: d.inMin, tomorrow: d.tomorrow }));
 }
 
-/* ---------------- Painel de voos ---------------- */
-
-export const FLIGHTS_DEFAULTS = { title: '', airport: 'REC', direction: 'departures', show: 8, theme: 'night' };
-
-const STATUS_PT = {
-  expected: 'Previsto', scheduled: 'Previsto', boarding: 'Embarcando', gateclosed: 'Portão fechado', departed: 'Partiu',
-  enroute: 'Em voo', approaching: 'Aproximando', arrived: 'Pousou', landed: 'Pousou', delayed: 'Atrasado', canceled: 'Cancelado',
-  cancelled: 'Cancelado', diverted: 'Desviado', checkin: 'Check-in', unknown: '—',
-};
-export const flightStatus = (s = '') => STATUS_PT[String(s).toLowerCase().replace(/[^a-z]/g, '')] || s || '—';
-
-/** Resposta do AeroDataBox (/flights/airports/iata/{X}) → lista simples. */
-export function parseFlights(j = {}, direction = 'departures') {
-  const list = (direction === 'arrivals' ? j.arrivals : j.departures) || [];
-  return list.map((f) => {
-    const mov = direction === 'arrivals' ? f.arrival || f.movement : f.departure || f.movement;
-    const other = direction === 'arrivals' ? f.departure : f.arrival;
-    const t = mov?.revisedTime?.local || mov?.scheduledTime?.local || mov?.scheduledTimeLocal || '';
-    return {
-      number: f.number || '', airline: f.airline?.name || '',
-      city: other?.airport?.municipalityName || other?.airport?.name || f.movement?.airport?.name || '',
-      code: other?.airport?.iata || f.movement?.airport?.iata || '',
-      time: (/(\d{2}:\d{2})/.exec(t) || [])[1] || '', sched: (/(\d{2}:\d{2})/.exec(mov?.scheduledTime?.local || '') || [])[1] || '',
-      status: flightStatus(f.status), gate: mov?.gate || '', terminal: mov?.terminal || '',
-    };
-  }).filter((f) => f.number).sort((a, b) => a.time.localeCompare(b.time));
-}
-
 /* ---------------- Igreja ---------------- */
 
 export const CHURCH_DEFAULTS = { title: 'Seja bem-vindo', verses: '', notices: '', everySec: 12, pixKey: '', pixName: '', pixCity: '', pixLabel: 'Dízimos e ofertas', theme: 'night' };

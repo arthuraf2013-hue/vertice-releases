@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { qrMatrix, qrPath } from '../qr.js';
-import { parseReviews, reviewerName, parseKiosk, kioskSearch, pulseScore, PULSE_FACES } from '../publico.js';
+import { parseKiosk, kioskSearch, pulseScore, PULSE_FACES } from '../publico.js';
 import { useNow, Waiting } from './DataApps.jsx';
 
 /** Lote 2: cupom por QR, avaliações do Google, totem touch e pesquisa relâmpago. */
@@ -33,41 +33,6 @@ export function CouponView({ c, image, portrait }) {
         {c.terms && <small className="vxp-terms">{c.terms}</small>}
       </div>
       {c.link && <Qr text={c.link} size={portrait ? 320 : 340} label="Cupom único para você" />}
-    </div>
-  );
-}
-
-/* ---------------- Avaliações do Google ---------------- */
-
-function Stars({ n, size = 44 }) {
-  return (
-    <span className="vxp-stars" style={{ fontSize: size }} aria-label={`${n} estrelas`}>
-      {[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= Math.round(n) ? 'is-on' : ''}>★</i>)}
-    </span>
-  );
-}
-
-export function ReviewsView({ c, d, now, status, portrait }) {
-  const t = useNow(1000, now);
-  const r = useMemo(() => parseReviews(d?.place || {}, Number(c.minStars) || 4), [d?.place, c.minStars]);
-  if (!d?.place) return <Waiting title={c.title || 'Avaliações'} status={status || 'loading'} hint={d?.error || 'Sem as avaliações do Google agora.'} />;
-  const list = r.reviews;
-  const cur = list.length ? list[Math.floor(t / 1000 / (Number(c.everySec) || 10)) % list.length] : null;
-  return (
-    <div className={`vxp-reviews ${portrait ? 'is-v' : ''}`}>
-      <header className="vxp-rev-head">
-        <div>
-          <div className="vxl-over">{c.title || 'O que dizem da gente'}</div>
-          <div className="vxp-rev-score"><b>{r.rating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</b><Stars n={r.rating} /><span>{r.total.toLocaleString('pt-BR')} avaliações no Google</span></div>
-        </div>
-      </header>
-      {cur ? (
-        <blockquote className="vxp-rev-quote" key={cur.text}>
-          <Stars n={cur.stars} size={36} />
-          <p>“{cur.text}”</p>
-          <cite>{reviewerName(cur.author)}{cur.when ? ` · ${cur.when}` : ''}</cite>
-        </blockquote>
-      ) : <div className="vxa-center"><div className="vxa-dx-wait vxa-muted">Avalie a gente no Google!</div></div>}
     </div>
   );
 }

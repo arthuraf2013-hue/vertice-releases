@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { networkSummary, screenStatus, STATUS_LABEL, timeAgo, formatTime, compareVersions, PLAYER_MIN_VERSION } from '@vertice/shared';
+import { networkSummary, screenStatus, STATUS_LABEL, timeAgo, formatTime, compareVersions, PLAYER_MIN_VERSION, screenRisk } from '@vertice/shared';
 import { useSession, useUnitFilter } from '../session.jsx';
 import { useCol, useNow, useById } from '../data/hooks.js';
 import { PageHeader, Button, Card, Table, ScreenStatus, MetricCard, Loading, EmptyState, StatusBadge, Wordmark } from '../ui/kit.jsx';
@@ -38,6 +38,10 @@ export function Monitoring() {
     .filter((s) => filter === 'all' || s._st.key === filter || (filter === 'online' && s._st.key === 'sync'))
     .sort((a, b) => ORDER[a._st.key] - ORDER[b._st.key] || a.code.localeCompare(b.code));
   const outdated = screens.filter((s) => s.appVersion && compareVersions(s.appVersion, PLAYER_MIN_VERSION) < 0).length;
+  // Previsão de falha: pelo que a TV conta da própria saúde (espaço, memória, temperatura, quedas).
+  const latest = screens.map((s) => s.appVersion).filter(Boolean).sort(compareVersions).pop() || '';
+  const riskOf = new Map(screens.map((s) => [s.id, screenRisk(s, { latestVersion: latest, now })]));
+  const atRisk = screens.filter((s) => ['alto', 'medio'].includes(riskOf.get(s.id).level)).sort((a, b) => riskOf.get(b.id).score - riskOf.get(a.id).score);
 
   if (control) return <ControlRoom screens={screens} summary={summary} unitById={unitById} now={now} onExit={() => setControl(false)} />;
 
@@ -51,6 +55,22 @@ export function Monitoring() {
         <MetricCard icon="xCircle" label="Offline" value={summary.offline} dot="offline" note="Sem contato há mais de 60 min" />
         <MetricCard icon="clock" label="Aguardando" value={summary.idle} dot="idle" note="Pareadas, mas a TV ainda não ligou" />
       </div>
+      {atRisk.length > 0 && (
+        <Card title="Previsão de falha" icon="alert">
+          <p className="vx-help" style={{ marginTop: 0 }}>TVs com sinais de que podem travar ou desligar em breve (espaço, memória, temperatura, quedas). Resolva antes de o cliente reclamar.</p>
+          <div className="vx-risk-list">
+            {atRisk.slice(0, 8).map((s) => {
+              const r = riskOf.get(s.id);
+              return (
+                <div key={s.id} className="vx-risk-item">
+                  <span className={`vx-risk is-${r.level}`}>{r.level === 'alto' ? 'Risco alto' : 'Risco médio'} · {r.score}</span>
+                  <div><b>{s.name}</b><span className="vx-faint">{r.reasons.join(' · ')}</span></div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
       <Card pad={false}>
         <div className="vx-filter-bar">
           {[['all', 'Todas'], ['online', 'Online'], ['warn', 'Atenção'], ['offline', 'Offline']].map(([k, l]) => (
@@ -68,6 +88,7 @@ export function Monitoring() {
             { key: 'st', label: 'Situação', render: (s) => <ScreenStatus screen={s} now={now} withReason /> },
             { key: 'seen', label: 'Último contato', render: (s) => s.lastSeen ? <span title={new Date(s.lastSeen).toLocaleString('pt-BR')}>{timeAgo(s.lastSeen, now)}</span> : <span className="vx-faint">nunca</span> },
             { key: 'np', label: 'No ar agora', render: (s) => s.orderBoard?.mode === 'full' ? 'Painel de pedidos' : s.nowPlaying?.name || <span className="vx-faint">—</span> },
+            { key: 'risk', label: 'Risco', width: 110, sort: (s) => riskOf.get(s.id)?.score ?? -1, render: (s) => { const r = riskOf.get(s.id); return r.level === 'sem-dados' ? <span className="vx-faint" title="Atualize o player para mandar a saúde do aparelho">—</span> : <span className={`vx-risk is-${r.level}`} title={r.reasons.join('\n') || 'Tudo em ordem'}>{{ alto: 'Alto', medio: 'Médio', baixo: 'Baixo' }[r.level]}</span>; } },
             { key: 'v', label: 'App', width: 90, render: (s) => <span className="vx-mono">{s.appVersion ? `v${s.appVersion}` : '—'}</span> },
           ]} />
       </Card>

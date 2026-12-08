@@ -332,6 +332,11 @@ service cloud.firestore {
         allow read: if isMember(cid);
         allow write: if hasRole(cid, 'editor');
       }
+      // Spots de voz (MP3 no servidor de mídias) que tocam no som ambiente de tempos em tempos.
+      match /voiceSpots/{id} {
+        allow read: if isMember(cid);
+        allow write: if hasRole(cid, 'editor');
+      }
       // Tarefas agendadas do launcher (TV, app em horário, manutenção): mudam o aparelho, só admin.
       match /deviceTasks/{id} {
         allow read: if isMember(cid);
@@ -846,12 +851,14 @@ service cloud.firestore {
         // A TV só atualiza o próprio sinal de vida, com o horário do servidor.
         allow update: if hasRole(cid, 'admin')
           || (isScreen(cid, sid)
-              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health', 'away', 'apps', 'home', 'files'])
+              && changesOnly(['lastSeen', 'appVersion', 'platform', 'model', 'resolution', 'nowPlaying', 'syncState', 'health', 'away', 'apps', 'home', 'files', 'vitals'])
               && request.resource.data.lastSeen == request.time
               // Períodos fora do player (tarefas agendadas) e apps do aparelho: listas curtas.
               && (!('away' in request.resource.data) || (request.resource.data.away is list && request.resource.data.away.size() <= 8))
               && (!('apps' in request.resource.data) || (request.resource.data.apps is list && request.resource.data.apps.size() <= 150))
               && (!('home' in request.resource.data) || request.resource.data.home == null || (request.resource.data.home is map && request.resource.data.home.size() <= 6))
+              // Saúde do aparelho (espaço, memória, temperatura, quedas): para prever falha.
+              && (!('vitals' in request.resource.data) || request.resource.data.vitals == null || (request.resource.data.vitals is map && request.resource.data.vitals.size() <= 12))
               // Mídias baixadas e as que faltam (Telas › Mídias desta tela).
               && (!('files' in request.resource.data) || request.resource.data.files == null || (request.resource.data.files is map
                   && request.resource.data.files.keys().hasOnly(['ready', 'pending', 'status', 'at'])

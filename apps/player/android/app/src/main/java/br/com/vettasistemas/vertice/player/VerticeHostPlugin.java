@@ -152,7 +152,41 @@ public class VerticeHostPlugin extends Plugin {
         JSArray ruins = new JSArray();
         for (String v : p.getStringSet("badWeb", new HashSet<>())) ruins.put(v);
         r.put("badWeb", ruins);
+        // Memória e temperatura (previsão de falha no painel).
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            JSObject mem = new JSObject();
+            mem.put("availBytes", mi.availMem);
+            mem.put("totalBytes", mi.totalMem);
+            mem.put("low", mi.lowMemory);
+            r.put("memory", mem);
+        } catch (Exception ignored) { }
+        Double temp = temperatura();
+        if (temp != null) r.put("tempC", temp);
         call.resolve(r);
+    }
+
+    /** Temperatura do processador (thermal_zone) ou da bateria; null se o aparelho não informa. */
+    private Double temperatura() {
+        for (int i = 0; i < 4; i++) {
+            File f = new File("/sys/class/thermal/thermal_zone" + i + "/temp");
+            if (!f.canRead()) continue;
+            try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(f))) {
+                String l = br.readLine();
+                if (l == null) continue;
+                double v = Double.parseDouble(l.trim());
+                if (v > 1000) v = v / 1000.0;
+                if (v > 5 && v < 130) return v;
+            } catch (Exception ignored) { }
+        }
+        try {
+            Intent b = getContext().registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int t = b != null ? b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) : -1;
+            if (t > 0) return t / 10.0;
+        } catch (Exception ignored) { }
+        return null;
     }
 
     @PluginMethod
