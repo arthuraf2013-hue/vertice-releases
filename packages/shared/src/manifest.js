@@ -8,6 +8,7 @@ import { tasksForScreen, normalizeStayFront } from './launcher.js';
 import { normalizeTracking } from './tracking.js';
 import { audioKind } from './more.js';
 import { linkSyncPlan, linkedFollowers } from './clone.js';
+import { normalizeTrigger, triggerMatches, boostItems, normalizeSpot } from './inteligencia.js';
 
 /**
  * O MANIFESTO é o que deixa o player leve: em vez de a TV ouvir telas, grades,
@@ -174,9 +175,24 @@ function expandApp(playlist, it, idx, m, priceById, mediaById) {
   };
 }
 
+/** Spots de voz que valem para a tela (todas, ou unidades, grupos e telas escolhidos). */
+function spotsForScreen(spots = [], screen) {
+  return (spots || []).filter((s) => {
+    if (!s?.text || s.active === false) return false;
+    if (s.allScreens !== false) return true;
+    return (s.screenIds || []).includes(screen.id) || (!!screen.unitId && (s.unitIds || []).includes(screen.unitId))
+      || (s.groupIds || []).some((g) => (screen.groupIds || []).includes(g));
+  }).slice(0, 20).map((s) => ({ id: s.id, name: String(s.name || '').slice(0, 60), ...normalizeSpot(s) }));
+}
+const placeOf = (screen, unit) => {
+  const g = screen?.geo?.lat != null ? screen.geo : unit?.geo;
+  return g?.lat != null ? { lat: Number(g.lat), lng: Number(g.lon ?? g.lng) } : null;
+};
 const dayp = (m) => {
   const d = normalizeDaypart(m.daypart);
-  return d ? { daypart: d } : {};
+  // Gatilhos (clima, planilha, área do veículo, pico) e "mais vezes no pico" seguem junto com a mídia.
+  const when = (Array.isArray(m.when) ? m.when : []).map(normalizeTrigger).filter(Boolean).slice(0, 4);
+  return { ...(d ? { daypart: d } : {}), ...(when.length ? { when, whenMode: m.whenMode === 'any' ? 'any' : 'all' } : {}), ...(m.boost ? { boost: true } : {}) };
 };
 
 /* ---------------- Dias e horários da mídia ---------------- */
@@ -294,7 +310,7 @@ export function mediaAllowedOn(media, screen) {
     || (screen.groupIds || []).some((g) => o.groupIds.includes(g));
 }
 
-export function buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks }) {
+export function buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks, spots }) {
   const mediaById = new Map((media || []).map((m) => [m.id, m]));
   const priceById = new Map((priceLists || []).map((l) => [l.id, l]));
   const playlistById = new Map((playlists || []).map((p) => [p.id, p]));
@@ -460,6 +476,10 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
       calibrateUntil: Number(screen.calibrateUntil) || 0,
       // Mídia fixada na TV enquanto alguém ajusta pelo painel: { mediaId, until }.
       pin: screen.pin?.mediaId && Number(screen.pin.until) > 0 ? { mediaId: screen.pin.mediaId, until: Number(screen.pin.until) } : null,
+      // Onde a tela fica (para o clima dos gatilhos) e as horas de mais movimento (da Densidade).
+      geo: placeOf(screen, unit),
+      peakHours: (Array.isArray(screen.peakHours) ? screen.peakHours : []).map(Number).filter((h) => h >= 0 && h <= 23).slice(0, 8),
+      tracking: !!screen.tracking?.on,
     },
     company: { name: company?.name || '' },
     orderBoard: { ...ORDER_BOARD_DEFAULTS, ...(screen.orderBoard || {}) },
@@ -475,6 +495,8 @@ export function buildManifest({ screen, schedules, playlists, media, company, pr
     ambient,
     // Camadas por cima de tudo e tarefas agendadas do launcher (Android).
     overlays: overlayLayers,
+    // Spots de voz desta tela (tocam por cima do som ambiente).
+    spots: spotsForScreen(spots, screen),
     tasks: tasksForScreen(tasks || [], screen),
     // Voltar sozinho para a frente quando alguém sai do player (Android e Windows).
     stayFront: normalizeStayFront(screen.stayFront),
@@ -512,11 +534,16 @@ export function slotMatches(slot, date = new Date()) {
   return (slot.days.includes(day) && min >= start) || (slot.days.includes(yesterday) && min < end);
 }
 
-export function itemIsValid(item, date = new Date()) {
+export function itemIsValid(item, date = new Date(), ctx = null) {
   const today = localISODate(date);
   if (item.validFrom && today < item.validFrom) return false;
   if (item.validTo && today > item.validTo) return false;
   if (item.daypart && !slotMatches(item.daypart, date)) return false;
+  if (item.when?.length) {
+    const c = { hour: date.getHours(), ...(ctx || {}) };
+    const ok = item.when.map((t) => triggerMatches(t, c));
+    if (item.whenMode === 'any' ? !ok.some(Boolean) : !ok.every(Boolean)) return false;
+  }
   return true;
 }
 
@@ -524,15 +551,17 @@ export function itemIsValid(item, date = new Date()) {
  * O que a tela deve tocar agora.
  * @returns {{ source: 'slot'|'fallback'|'empty', slotId: string|null, items: object[] }}
  */
-export function resolveNow(manifest, date = new Date()) {
+export function resolveNow(manifest, date = new Date(), ctx = null) {
   if (!manifest) return { source: 'empty', slotId: null, items: [] };
+  const c = { peakHours: manifest.screen?.peakHours || [], ...(ctx || {}) };
+  const peak = c.peakHours.includes(date.getHours());
   const candidates = (manifest.slots || []).filter((s) => slotMatches(s, date));
   for (const slot of candidates.sort((a, b) => b.priority - a.priority)) {
-    const items = slot.items.filter((it) => itemIsValid(it, date));
-    if (items.length) return { source: 'slot', slotId: slot.id, items };
+    const items = slot.items.filter((it) => itemIsValid(it, date, c));
+    if (items.length) return { source: 'slot', slotId: slot.id, items: boostItems(items, peak) };
   }
-  const fb = (manifest.fallback || []).filter((it) => itemIsValid(it, date));
-  if (fb.length) return { source: 'fallback', slotId: 'fallback', items: fb };
+  const fb = (manifest.fallback || []).filter((it) => itemIsValid(it, date, c));
+  if (fb.length) return { source: 'fallback', slotId: 'fallback', items: boostItems(fb, peak) };
   return { source: 'empty', slotId: null, items: [] };
 }
 
@@ -558,7 +587,7 @@ export function formatDuration(sec = 0) {
  */
 export async function rebuildManifestsWith(store, cid, { screenIds = null, now = null, licenseBlocked = () => false } = {}) {
   const base = `companies/${cid}`;
-  const [company, screens, schedules, playlists, media, priceLists, walls, layouts, units, overlays, tasks] = await Promise.all([
+  const [company, screens, schedules, playlists, media, priceLists, walls, layouts, units, overlays, tasks, spots] = await Promise.all([
     store.getDoc(base),
     store.getCol(`${base}/screens`),
     store.getCol(`${base}/schedules`, { where: [['status', '==', 'published']] }),
@@ -570,6 +599,7 @@ export async function rebuildManifestsWith(store, cid, { screenIds = null, now =
     store.getCol(`${base}/units`),
     store.getCol(`${base}/overlays`),
     store.getCol(`${base}/deviceTasks`),
+    store.getCol(`${base}/voiceSpots`).catch(() => []),
   ]);
   if (licenseBlocked(company)) return 0;
   // Telas vinculadas: antes de compilar, ficam iguais à tela modelo (grava só o que mudou).
@@ -593,7 +623,7 @@ export async function rebuildManifestsWith(store, cid, { screenIds = null, now =
   const ops = targets.map((screen) => ({
     op: 'set',
     path: `${base}/manifests/${screen.id}`,
-    data: { ...buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks }), generatedAt: now ?? Date.now() },
+    data: { ...buildManifest({ screen, schedules, playlists, media, company, priceLists, walls, layouts, units, overlays, tasks, spots }), generatedAt: now ?? Date.now() },
   }));
   for (let i = 0; i < ops.length; i += 400) await store.batch(ops.slice(i, i + 400));
   return ops.length;

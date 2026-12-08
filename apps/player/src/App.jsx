@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ORDER_BOARD_DEFAULTS, screenDisplay, ROTATIONS, isOpen, volumeAt, alertFor, handoffNow } from '@vertice/shared';
+import { ORDER_BOARD_DEFAULTS, screenDisplay, ROTATIONS, isOpen, volumeAt, alertFor, handoffNow, dueSpot, SPOT_RATE } from '@vertice/shared';
+import { local } from './services/platform.js';
 import { LayoutGrid, ClosedScreen, AlertScreen, useAudio } from '@vertice/shared/apps';
 import { setClockOffset, clockOffset } from './services/clock.js';
-import { alarm, speak } from './services/speak.js';
+import { alarm, speak, speakAndWait, dingDong } from './services/speak.js';
 import { createDevice } from './services/device.js';
 import { hasFirebase } from './services/firebase.js';
 import { SystemScreen } from './ui/SystemScreen.jsx';
@@ -21,6 +22,8 @@ import { startTasks } from './services/tasks.js';
 import { OverlayLayer } from './ui/Overlay.jsx';
 import { usePermissions, PermissionsScreen } from './ui/Permissions.jsx';
 import { startTracking } from './services/location.js';
+import { watchTriggers } from './services/gatilhos.js';
+import { collectVitals } from './services/diagnostics.js';
 import { permissionList } from './services/permissions.js';
 import { demoState, demoReady } from './demo.js';
 
@@ -124,6 +127,18 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
       writeTrack: (date, points) => device.writeTrack(date, points),
     });
   }, [trackKey, device]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Saúde do aparelho a cada 15 min (espaço, memória, temperatura, quedas): previsão de falha no painel.
+  useEffect(() => {
+    if (!device || phase !== 'paired') return undefined;
+    const run = () => collectVitals().then((v) => device.setVitals?.(v)).catch(() => {});
+    const first = setTimeout(run, 60_000);
+    const t = setInterval(run, 15 * 60_000);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, [device, phase]);
+  // Gatilhos da programação (clima, planilha, área do veículo): busca o que as mídias usam.
+  const manifestNow = useRef(manifest);
+  manifestNow.current = manifest;
+  useEffect(() => watchTriggers(() => manifestNow.current), []);
   // Tela inicial padrão: confere ao abrir, a cada 10 min e quando o player volta para a frente.
   useEffect(() => {
     if (!device || phase !== 'paired' || !can.launcher) return undefined;
@@ -138,7 +153,9 @@ function Screen({ state, device, updater, remote, stats, health, tasks, signals 
   const showOverlay = phase === 'paired' && !!manifest?.overlays?.length && !state.licenseBlocked && open && config.mode !== 'full';
   // Som ambiente: no expediente, ou 24 h se a tela estiver configurada para tocar sempre.
   const ambientOn = (open || !!manifest?.ambient?.always) && !alert && !state.licenseBlocked && phase !== 'pairing';
-  useAmbient(manifest?.ambient, { enabled: ambientOn, duck: open && hasSound(nowItem), volume });
+  // Spots de voz: tocam de tempos em tempos (o som ambiente abaixa enquanto falam).
+  const spotOn = useSpots(manifest?.spots, { enabled: open && !alert && !state.licenseBlocked && phase === 'paired', volume });
+  useAmbient(manifest?.ambient, { enabled: ambientOn, duck: (open && hasSound(nowItem)) || spotOn, volume });
 
   let body;
   const sair = { detail: state.errorDetail, onRetry: () => device?.retry(), onReset: () => device?.resetData() };
@@ -293,6 +310,42 @@ function hasSound(it) {
 function useAmbient(ambient, { enabled, duck, volume }) {
   const level = ((ambient?.volume || 40) / 100) * (volume ?? 1);
   useAudio(enabled ? ambient?.url : null, { enabled: !!(enabled && ambient?.url), volume: duck ? 0 : level, muted: duck });
+}
+
+/** Fala o spot da vez (o mais atrasado) com a voz do aparelho, um de cada vez. Devolve se está falando. */
+function useSpots(spots, { enabled, volume }) {
+  const [on, setOn] = useState(false);
+  const key = (spots || []).map((s) => `${s.id}:${s.text}:${s.everyMin}:${s.start}-${s.end}:${s.days.join('')}:${s.speed}:${s.chime}`).join('|');
+  const volRef = useRef(volume);
+  volRef.current = volume;
+  useEffect(() => {
+    if (!enabled || !spots?.length) return undefined;
+    const last = local.get('spots:last') || {};
+    // Spot novo: conta a partir de agora (não fala tudo de uma vez ao ligar).
+    for (const s of spots) if (!last[s.id]) last[s.id] = Date.now();
+    local.set('spots:last', last);
+    let busy = false;
+    let alive = true;
+    const tick = async () => {
+      if (busy || (volRef.current ?? 1) <= 0) return;
+      const s = dueSpot(spots, last, Date.now());
+      if (!s) return;
+      busy = true;
+      last[s.id] = Date.now();
+      local.set('spots:last', last);
+      setOn(true);
+      try {
+        if (s.chime) { dingDong(Math.min(0.6, volRef.current ?? 0.6)); await new Promise((r) => setTimeout(r, 1400)); }
+        await speakAndWait(s.text, SPOT_RATE[s.speed] || 0.95);
+      } finally {
+        busy = false;
+        if (alive) setOn(false);
+      }
+    };
+    const id = setInterval(tick, 15_000);
+    return () => { alive = false; clearInterval(id); try { window.speechSynthesis?.cancel(); } catch { /* sem voz */ } setOn(false); };
+  }, [enabled, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return on;
 }
 
 function useAlertSound(alert) {

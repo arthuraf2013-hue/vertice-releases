@@ -1,9 +1,10 @@
 // Vigia da imagem (alerta de tela parada): a cada minuto confere se a TV mostra o que devia.
+import { resolveHere } from './gatilhos.js';
 //  - Foto da tela reduzida a 32×18 em tons de cinza → tela preta e "impressão digital" da imagem.
 //  - Vídeo: confere se o tempo do vídeo anda (no Android a foto não pega o vídeo).
 //  - Outro aplicativo por cima: o player sai da frente (visibilidade da página e pausa do app).
 // O diagnóstico vai no sinal de vida; quem decide avisar é o serviço de alertas da Vetta.
-import { createHealthTracker, frameStats, frameHash, resolveNow } from '@vertice/shared';
+import { createHealthTracker, frameStats, frameHash } from '@vertice/shared';
 import { can, host } from './host.js';
 
 const EVERY_MS = 60_000;
@@ -57,7 +58,7 @@ export function startHealth({ device, isActive }) {
     try {
       const active = isActive();
       const manifest = device.getState().manifest;
-      const multi = active && manifest ? resolveNow(manifest).items.length > 1 : false;
+      const multi = active && manifest ? resolveHere(manifest).items.length > 1 : false;
       const frame = active && visible ? await grabFrame() : null;
       const issue = tracker.observe({ at: Date.now(), active, visible, item, multi, frame, video: videoProbe() });
       device.setHealth(issue);

@@ -471,13 +471,45 @@ async function handleAi(req, res, cid) {
   const used = aiUse.get(key) || 0;
   if (used >= AI_DAILY) return send(res, 429, { error: `Limite de ${AI_DAILY} sugestões por dia atingido. Amanhã libera de novo.` });
   let input;
-  try { input = await readJson(req); } catch { return send(res, 400, { error: 'Pedido inválido.' }); }
+  try { input = await readJson(req, 24576); } catch { return send(res, 400, { error: 'Pedido inválido.' }); }
   const clip = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
-  // Três usos: textos de peça (padrão), perguntas de quiz e o assistente de ajuda da Academia.
-  const mode = ['quiz', 'help'].includes(input.mode) ? input.mode : 'text';
+  // Usos: textos de peça (padrão), quiz, ajuda da Academia, campanha inteira e tradução.
+  const mode = ['quiz', 'help', 'campaign', 'translate'].includes(input.mode) ? input.mode : 'text';
   let prompt;
   let maxTokens = 600;
-  if (mode === 'quiz') {
+  if (mode === 'campaign') {
+    maxTokens = 1800;
+    const brief = {
+      objetivo: clip(input.goal, 200), loja: clip(input.store, 60), segmento: clip(input.segment, 40),
+      produtos: clip(input.products, 600), periodo: clip(input.period, 80), tom: clip(input.tone, 30), horario: clip(input.hours, 60),
+    };
+    prompt = [
+      'Você monta campanhas para TVs de lojas pequenas no Brasil (digital signage), lidas de longe em poucos segundos.',
+      'Monte uma campanha em português do Brasil, sem emojis e sem exagero. Não invente preço, desconto, prazo ou condição: use só o que estiver no pedido; se faltar preço, deixe o preço vazio.',
+      'Peças (3 a 5) usam um destes modelos e campos:',
+      'offer: badge (até 16), product (até 40), detail (até 60), oldPrice e price (só números com vírgula, ex.: 38,00), unit (até 10), footnote (até 60)',
+      'notice: icon (clock, info, star, heart, gift, alert), overline (até 24), title (até 50), text (até 160)',
+      'event: overline (até 24), title (até 50), date (até 30), time (até 30), place (até 40)',
+      'welcome: overline (até 30), title (até 40), text (até 120)',
+      'Também: um nome curto para a campanha, uma frase para a faixa de letreiro (até 90) e as faixas de horário em que ela deve passar (dias 0=dom … 6=sáb, horas HH:MM).',
+      'Responda só com JSON: {"name":"","ticker":"","slots":[{"days":[1,2,3,4,5],"start":"08:00","end":"18:00"}],"pieces":[{"template":"offer","seconds":12,"fields":{}}]}.',
+      `Pedido: ${JSON.stringify(brief)}`,
+    ].join('\n');
+  } else if (mode === 'translate') {
+    maxTokens = 1800;
+    const langs = (Array.isArray(input.langs) ? input.langs : []).filter((l) => ['en', 'es', 'fr', 'it', 'de'].includes(l)).slice(0, 3);
+    const texts = Object.fromEntries(Object.entries(input.texts || {}).slice(0, 20).map(([k, v]) => [clip(k, 30), clip(v, 300)]).filter(([, v]) => v.trim()));
+    if (!langs.length || !Object.keys(texts).length) return send(res, 400, { error: 'Nada para traduzir.' });
+    input._langs = langs;
+    input._keys = Object.keys(texts);
+    prompt = [
+      'Traduza os textos curtos de uma TV de loja (digital signage) do português do Brasil para os idiomas pedidos.',
+      'Mantenha o sentido e o tamanho parecido; preços, números, horários e nomes próprios ficam iguais. Sem emojis.',
+      `Idiomas: ${langs.join(', ')}.`,
+      'Responda só com JSON: {"en":{"chave":"texto"},"es":{"chave":"texto"}} (as mesmas chaves do pedido).',
+      `Textos: ${JSON.stringify(texts)}`,
+    ].join('\n');
+  } else if (mode === 'quiz') {
     const count = Math.max(3, Math.min(15, Number(input.count) || 10));
     maxTokens = 1500;
     prompt = [
@@ -525,6 +557,41 @@ async function handleAi(req, res, cid) {
     if (!answer) return send(res, 502, { error: 'O assistente não respondeu agora. Tente de novo.' });
     log('ia-ajuda', cid, auth.uid, used + 1);
     return send(res, 200, { answer, left: AI_DAILY - used - 1 });
+  }
+  const asJson = () => { try { return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch { return null; } };
+  if (mode === 'campaign') {
+    const j = asJson() || {};
+    const LIMITS = {
+      offer: { badge: 16, product: 40, detail: 60, oldPrice: 12, price: 12, unit: 10, footnote: 60 },
+      notice: { icon: 12, overline: 24, title: 50, text: 160 },
+      event: { overline: 24, title: 50, date: 30, time: 30, place: 40 },
+      welcome: { overline: 30, title: 40, text: 120 },
+    };
+    const pieces = (Array.isArray(j.pieces) ? j.pieces : []).slice(0, 5).map((p) => {
+      const t = LIMITS[p?.template] ? p.template : null;
+      if (!t) return null;
+      const fields = Object.fromEntries(Object.entries(LIMITS[t]).map(([k, n]) => [k, clip(p.fields?.[k], n)]).filter(([, v]) => v));
+      return { template: t, seconds: Math.max(6, Math.min(30, Number(p.seconds) || 12)), fields };
+    }).filter((p) => p && Object.keys(p.fields).length);
+    const hhmm = (v, d) => (/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(v) ? v : d);
+    const slots = (Array.isArray(j.slots) ? j.slots : []).slice(0, 4).map((x) => ({
+      days: [...new Set((Array.isArray(x?.days) ? x.days : []).map(Number).filter((d) => d >= 0 && d <= 6))].sort(),
+      start: hhmm(x?.start, '08:00'), end: hhmm(x?.end, '18:00'),
+    })).filter((x) => x.days.length && x.start < x.end);
+    if (!pieces.length) return send(res, 502, { error: 'A IA respondeu fora do formato. Tente de novo.' });
+    log('ia-campanha', cid, auth.uid, used + 1);
+    return send(res, 200, { name: clip(j.name, 60) || 'Campanha', ticker: clip(j.ticker, 90), slots: slots.length ? slots : [{ days: [1, 2, 3, 4, 5, 6], start: '08:00', end: '18:00' }], pieces, left: AI_DAILY - used - 1 });
+  }
+  if (mode === 'translate') {
+    const j = asJson() || {};
+    const out = {};
+    for (const l of input._langs) {
+      const t = j[l] && typeof j[l] === 'object' ? j[l] : null;
+      if (t) out[l] = Object.fromEntries(input._keys.map((k) => [k, clip(t[k], 300)]).filter(([, v]) => v));
+    }
+    if (!Object.keys(out).length) return send(res, 502, { error: 'A IA respondeu fora do formato. Tente de novo.' });
+    log('ia-traducao', cid, auth.uid, used + 1);
+    return send(res, 200, { translations: out, left: AI_DAILY - used - 1 });
   }
   if (mode === 'quiz') {
     let qs = [];
@@ -1071,70 +1138,6 @@ async function handleSoundtrackNow(req, res, cid, zone) {
   }
 }
 
-/* ---------------- Painel de voos ----------------
- * Partidas e chegadas pelo AeroDataBox (RapidAPI). A chave fica só aqui (AERODATABOX_KEY); uma
- * consulta por aeroporto a cada 5 min serve todas as TVs e o painel (o plano grátis tem poucas).
- */
-const flightsCache = new Map();
-async function handleFlights(req, res, cid, iata) {
-  if (!ID.test(cid) || !/^[A-Z]{3}$/.test(iata)) return send(res, 400, { error: 'Pedido inválido.' });
-  const member = await authorize(req, cid, MEMBERS);
-  if (member.error && !(await screenOf(req, cid))) return send(res, member.status || 403, { error: member.error || 'Sem permissão.' });
-  const key = process.env.AERODATABOX_KEY || '';
-  if (!key) return send(res, 503, { error: 'Painel de voos desligado neste servidor (falta AERODATABOX_KEY).' });
-  const hit = flightsCache.get(iata);
-  if (hit && hit.until > Date.now()) return send(res, 200, hit.data);
-  try {
-    const host = process.env.AERODATABOX_HOST || 'aerodatabox.p.rapidapi.com';
-    const now = new Date(Date.now() - 3 * 3600_000); // hora local de Brasília
-    const iso = (d) => d.toISOString().slice(0, 16);
-    const url = `https://${host}/flights/airports/iata/${iata}/${iso(new Date(now.getTime() - 60 * 60_000))}/${iso(new Date(now.getTime() + 11 * 3600_000))}?withLeg=true&direction=Both&withCancelled=true&withCodeshared=false&withCargo=false&withPrivate=false`;
-    const data = await getJson(url, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': host } }, 20000);
-    const slim = { departures: (data.departures || []).slice(0, 60), arrivals: (data.arrivals || []).slice(0, 60) };
-    flightsCache.set(iata, { until: Date.now() + 5 * 60_000, data: slim });
-    return send(res, 200, slim);
-  } catch (e) {
-    if (hit) return send(res, 200, hit.data);
-    log('voos-erro', iata, e.message);
-    return send(res, 502, { error: 'Os dados de voos não responderam agora.' });
-  }
-}
-
-/* ---------------- Avaliações do Google ----------------
- * Places API (New) com a chave GOOGLE_PLACES_KEY guardada aqui. Busca do lugar (painel) e as
- * avaliações (painel e TVs), com cache de 6 h por lugar: o plano do Google cobra por consulta.
- */
-const reviewsCache = new Map();
-async function handleReviews(req, res, cid, url) {
-  if (!ID.test(cid)) return send(res, 400, { error: 'Empresa inválida.' });
-  const member = await authorize(req, cid, MEMBERS);
-  const search = url.searchParams.get('q');
-  if (member.error && (search || !(await screenOf(req, cid)))) return send(res, member.status || 403, { error: member.error || 'Sem permissão.' });
-  const key = process.env.GOOGLE_PLACES_KEY || '';
-  if (!key) return send(res, 503, { error: 'Avaliações do Google desligadas neste servidor (falta GOOGLE_PLACES_KEY).' });
-  try {
-    if (search) {
-      const j = await getJson('https://places.googleapis.com/v1/places:searchText', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount' },
-        body: JSON.stringify({ textQuery: String(search).slice(0, 120), languageCode: 'pt-BR', regionCode: 'BR' }),
-      }, 15000);
-      return send(res, 200, { places: (j.places || []).slice(0, 8).map((x) => ({ id: x.id, name: x.displayName?.text || '', address: x.formattedAddress || '', rating: x.rating || null, total: x.userRatingCount || 0 })) });
-    }
-    const place = url.searchParams.get('place') || '';
-    if (!/^[\w-]{10,300}$/.test(place)) return send(res, 400, { error: 'Lugar inválido.' });
-    const hit = reviewsCache.get(place);
-    if (hit && hit.until > Date.now()) return send(res, 200, hit.data);
-    const j = await getJson(`https://places.googleapis.com/v1/places/${encodeURIComponent(place)}?languageCode=pt-BR`, {
-      headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'displayName,rating,userRatingCount,reviews' },
-    }, 15000);
-    reviewsCache.set(place, { until: Date.now() + 6 * 3600_000, data: j });
-    return send(res, 200, j);
-  } catch (e) {
-    log('avaliacoes-erro', cid, e.message);
-    return send(res, 502, { error: 'O Google não respondeu agora.' });
-  }
-}
-
 function log(...a) {
   console.log(new Date().toISOString(), ...a);
 }
@@ -1163,12 +1166,6 @@ const server = http.createServer(async (req, res) => {
 
     m = /^\/v1\/ai\/([^/]+)\/agente$/.exec(pathname);
     if (m && req.method === 'POST') return await handleAgent(req, res, m[1]);
-
-    m = /^\/v1\/avaliacoes\/([^/]+)$/.exec(pathname);
-    if (m && req.method === 'GET') return await handleReviews(req, res, m[1], new URL(req.url, 'http://x'));
-
-    m = /^\/v1\/voos\/([^/]+)\/([A-Za-z]{3})$/.exec(pathname);
-    if (m && req.method === 'GET') return await handleFlights(req, res, m[1], m[2].toUpperCase());
 
     m = /^\/v1\/musica\/([^/]+)\/soundtrack$/.exec(pathname);
     if (m) return await handleSoundtrack(req, res, m[1]);

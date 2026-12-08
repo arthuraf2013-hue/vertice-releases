@@ -4,6 +4,7 @@ import {
 } from '../apps.js';
 import { qrMatrix, qrPath, qrContent } from '../qr.js';
 import { studioFields, studioLines, studioColors } from '../studio.js';
+import { langOfMoment, LANG_FLAG } from '../inteligencia.js';
 import {
   Rain, Air, SunMoon, Matches, Standings, Headlines, Currency, Indicators, Holidays, Agenda, Countdown, Birthdays,
   OnThisDay, WorldClock, Quote, Comments, Songs,
@@ -15,8 +16,8 @@ import {
   YouTubeFrame,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
-import { CouponView, ReviewsView, KioskView, PulseView } from './PublicoApps.jsx';
-import { WheelView, RaffleView, ScoreboardView, GoalView, BusView, FlightsView, ChurchView, CanteenView, ParcelsView, VisitorsView } from './AoVivoApps.jsx';
+import { CouponView, KioskView, PulseView } from './PublicoApps.jsx';
+import { WheelView, RaffleView, ScoreboardView, GoalView, BusView, ChurchView, CanteenView, ParcelsView, VisitorsView } from './AoVivoApps.jsx';
 import { compactOf, CompactView, fitText } from './Compact.jsx';
 import { artMask } from './Illustrations.jsx';
 import { normalizeStyle, styleColors, APP_FONTS } from '../appstyle.js';
@@ -88,7 +89,7 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'price' && <Price data={app.data} portrait={portrait} />}
           {app.kind === 'qr' && <Qr c={c} portrait={portrait} />}
           {app.kind === 'sheet' && <Sheet c={c} table={table} status={status} portrait={portrait} />}
-          {app.kind === 'studio' && <Studio c={c} image={image} portrait={portrait} />}
+          {app.kind === 'studio' && <Studio c={c} image={image} portrait={portrait} now={now} />}
           {app.kind === 'rain' && <Rain c={c} d={data} status={status} portrait={portrait} />}
           {app.kind === 'air' && <Air c={c} d={data} status={status} portrait={portrait} />}
           {app.kind === 'sunmoon' && <SunMoon c={c} d={data} status={status} portrait={portrait} />}
@@ -115,13 +116,11 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'scoreboard' && <ScoreboardView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'goal' && <GoalView c={c} d={data} status={status} portrait={portrait} />}
           {app.kind === 'bus' && <BusView c={c} now={now} portrait={portrait} />}
-          {app.kind === 'flights' && <FlightsView c={c} d={data} status={status} portrait={portrait} />}
           {app.kind === 'church' && <ChurchView c={c} now={now} portrait={portrait} />}
           {app.kind === 'canteen' && <CanteenView c={c} now={now} portrait={portrait} />}
           {app.kind === 'parcels' && <ParcelsView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'visitors' && <VisitorsView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'coupon' && <CouponView c={c} image={image} portrait={portrait} />}
-          {app.kind === 'reviews' && <ReviewsView c={c} d={data} now={now} status={status} portrait={portrait} />}
           {app.kind === 'kiosk' && <KioskView c={c} image={image} portrait={portrait} />}
           {app.kind === 'pulse' && <PulseView c={c} d={data} portrait={portrait} />}
           {app.kind === 'timer' && <TimerView c={c} d={data} now={now} portrait={portrait} />}
@@ -674,10 +673,34 @@ function StudioIcon({ name, size = 200 }) {
   );
 }
 
+/** Idioma da vez da peça (português e as traduções se revezam). */
+function useStudioLang(c) {
+  const langs = Array.isArray(c.langs) ? c.langs.filter((l) => c.i18n?.[l]) : [];
+  const every = Math.max(5, Number(c.langSec) || 15);
+  const [t, setT] = useState(() => Date.now());
+  useEffect(() => {
+    if (!langs.length) return undefined;
+    const id = setInterval(() => setT(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [langs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  return langs.length ? langOfMoment(langs, t, every) : 'pt';
+}
+
 function Studio({ c, image, portrait }) {
-  const f = studioFields(c.template, c.fields);
+  const lang = useStudioLang(c);
+  const f = studioFields(c.template, lang === 'pt' ? c.fields : { ...c.fields, ...c.i18n[lang] });
+  const multi = (c.langs || []).some((l) => c.i18n?.[l]);
+  return (
+    <>
+      <StudioBody c={c} f={f} image={image} portrait={portrait} key={multi ? lang : 'pt'} />
+      {multi && <div className="vxa-lang" key={`f-${lang}`}>{LANG_FLAG[lang]}</div>}
+    </>
+  );
+}
+
+function StudioBody({ c, f, image, portrait }) {
   const tpl = c.template || 'offer';
-  const img = image ? <div className={`vxa-studio-img ${tpl === 'welcome' ? 'is-logo' : ''}`}><img src={image} alt="" /></div> : null;
+  const img = image ? <div className={`vxa-studio-img ${tpl === 'welcome' ? 'is-logo' : ''} ${c.imageCutout ? 'is-cutout' : ''}`}><img src={image} alt="" /></div> : null;
   const layout = `vxa-studio vxa-studio-${tpl} ${img ? 'has-img' : ''} ${portrait ? 'col' : ''}`;
 
   if (tpl === 'notice') {

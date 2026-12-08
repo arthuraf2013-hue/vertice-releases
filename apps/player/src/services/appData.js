@@ -12,7 +12,7 @@ import { watchLive, watchList } from './live.js';
 import { clockOffset } from './clock.js';
 import { sampleQueue, sampleTally, samplePhotos, spokenTicket, normalizeQueueConfig, sampleLiveQuiz, sampleMusicVote } from '@vertice/shared';
 import { dingDong, speak } from './speak.js';
-import { parseFlights, dayKey, cellRef, parseAmount, sheetCsvUrl as sheetCsv } from '@vertice/shared';
+import { dayKey, cellRef, parseAmount, sheetCsvUrl as sheetCsv } from '@vertice/shared';
 
 // Open-Meteo pede chave para uso comercial (servidor "customer-"). Vem do PLAYER_ENV na publicação.
 const OPEN_METEO_KEY = import.meta.env.VITE_OPEN_METEO_KEY || '';
@@ -152,17 +152,6 @@ export function useAppData(app) {
       const off = watchLive('goals', app.config.goalId, (goal) => done({ data: { goal: goal || {} }, status: null }));
       return () => { alive = false; off(); };
     }
-    if (kind === 'flights') {
-      if (demo) {
-        const t = (m) => { const d = new Date(Date.now() + m * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-        done({ data: { flights: [['G3 1650', 'São Paulo', 'GRU', 'Embarcando', '7', 12], ['AD 4512', 'Campinas', 'VCP', 'Previsto', '', 35], ['LA 3311', 'Brasília', 'BSB', 'Atrasado', '3', 50], ['G3 1890', 'Rio de Janeiro', 'GIG', 'Previsto', '', 80], ['AD 2766', 'Salvador', 'SSA', 'Cancelado', '', 95], ['TP 012', 'Lisboa', 'LIS', 'Previsto', '1', 140]].map(([number, city, code, status, gate, m]) => ({ number, city, code, status, gate, time: t(m), sched: t(m) })) }, status: null });
-        return () => { alive = false; };
-      }
-      const load = () => loadFlights(app.config).then((flights) => done({ data: { flights }, status: null }), () => done({ status: 'error' }));
-      load();
-      const t = setInterval(load, 5 * 60_000);
-      return () => { alive = false; clearInterval(t); };
-    }
     if (kind === 'parcels') {
       if (demo) { const n = Date.now(); done({ data: { list: [['302', 'Ana Souza', 'Correios'], ['1104', 'Bruno Lima', 'Mercado Livre'], ['501', 'Carla Melo', 'Amazon'], ['207', 'Diego Rocha', 'Shopee'], ['903', 'Elisa Prado', '']].map(([unit, name, carrier], i) => ({ id: String(i), unit, name, carrier, status: 'waiting', at: n - i * 3_600_000 })) }, status: null }); return () => { alive = false; }; }
       const off = watchList(['parcels'], [['status', '==', 'waiting']], (list) => done({ data: { list }, status: null }));
@@ -176,20 +165,6 @@ export function useAppData(app) {
       // Virou o dia: escuta a lista nova.
       const t = setInterval(() => { if (dayKey() !== day) { day = dayKey(); listen(); } }, 60_000);
       return () => { alive = false; off(); clearInterval(t); };
-    }
-    // Lote 2: avaliações do Google (pelo servidor) e o placar do dia da pesquisa relâmpago.
-    if (kind === 'reviews') {
-      if (demo) {
-        done({ data: { place: { displayName: { text: 'Padaria Boa Massa' }, rating: 4.8, userRatingCount: 1243, reviews: [
-          { rating: 5, originalText: { text: 'O melhor bolo de rolo do Recife! Atendimento rápido e sempre tudo fresquinho. Virou parada obrigatória no café da manhã.' }, authorAttribution: { displayName: 'Mariana Costa' }, relativePublishTimeDescription: 'há 2 semanas' },
-          { rating: 5, originalText: { text: 'Pão francês quentinho a toda hora e o café é excelente.' }, authorAttribution: { displayName: 'Paulo Henrique' }, relativePublishTimeDescription: 'há 1 mês' },
-        ] } }, status: null });
-        return () => { alive = false; };
-      }
-      const load = () => loadReviews(app.config).then((place) => done({ data: { place }, status: null }), () => done({ status: 'error' }));
-      load();
-      const t = setInterval(load, 3 * 3600_000);
-      return () => { alive = false; clearInterval(t); };
     }
     if (kind === 'pulse') {
       if (demo) { done({ data: { tally: { o0: 3, o1: 9, o2: 41, total: 53 } }, status: null }); return () => { alive = false; }; }
@@ -281,31 +256,3 @@ async function loadGoalCell(c) {
   });
 }
 
-/** Voos pelo servidor de mídias (a chave da API fica lá), com a identidade da TV. */
-async function loadFlights(c) {
-  const server = safeHttpUrl(c.server);
-  const companyId = local.get('pairing')?.companyId;
-  const iata = String(c.airport || '').toUpperCase();
-  if (!server || !/^[A-Z]{3}$/.test(iata) || !companyId || !hasFirebase) throw new Error('sem configuração');
-  return cached(`app:voos:${iata}:${c.direction}`, 5 * 60_000, async () => {
-    const user = fb().auth.currentUser;
-    const token = user ? await user.getIdToken() : '';
-    const res = await fetch(`${server.replace(/\/$/, '')}/v1/voos/${encodeURIComponent(companyId)}/${iata}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-    if (!res.ok) throw new Error(String(res.status));
-    return parseFlights(await res.json(), c.direction === 'arrivals' ? 'arrivals' : 'departures');
-  });
-}
-
-/** Avaliações do Google pelo servidor de mídias (a chave do Google fica lá). */
-async function loadReviews(c) {
-  const server = safeHttpUrl(c.server);
-  const companyId = local.get('pairing')?.companyId;
-  if (!server || !c.placeId || !companyId || !hasFirebase) throw new Error('sem configuração');
-  return cached(`app:reviews:${c.placeId}`, 3 * 3600_000, async () => {
-    const user = fb().auth.currentUser;
-    const token = user ? await user.getIdToken() : '';
-    const res = await fetch(`${server.replace(/\/$/, '')}/v1/avaliacoes/${encodeURIComponent(companyId)}?place=${encodeURIComponent(c.placeId)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-    if (!res.ok) throw new Error(String(res.status));
-    return res.json();
-  });
-}

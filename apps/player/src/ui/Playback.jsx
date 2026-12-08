@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { resolveNow, timerAt, timerElapsed } from '@vertice/shared';
+import { resolveHere } from '../services/gatilhos.js';
+import { timerAt, timerElapsed } from '@vertice/shared';
 import { beep } from '../services/speak.js';
 import { clockOffset } from '../services/clock.js';
 import { AppView, MediaQr } from '@vertice/shared/apps';
@@ -26,7 +27,7 @@ export function Playback({ manifest, cache, cacheVersion, onNowPlaying, onEmpty,
       const pinned = pinnedItem(manifest);
       if (pinned) return c && c.pinned && c.item.mediaId === pinned.mediaId ? { ...c, item: pinned } : { item: pinned, slotId: 'pin', n: ++counter, pinned: true };
       if (c?.pinned) return pick(manifest, null);
-      const r = resolveNow(manifest);
+      const r = resolveHere(manifest);
       const fresh = c && r.items.find((it) => it.key === c.item.key);
       if (fresh) return { ...c, item: fresh };
       if (!c || !r.items.some((it) => it.mediaId === c.item.mediaId)) return pick(manifest, null);
@@ -46,7 +47,7 @@ export function Playback({ manifest, cache, cacheVersion, onNowPlaying, onEmpty,
   useEffect(() => {
     const t = setInterval(() => {
       setCur((c) => {
-        const r = resolveNow(manifestRef.current);
+        const r = resolveHere(manifestRef.current);
         if (c?.pinned) return c;
         if (c && r.slotId !== c.slotId && timed(c.item)) return pick(manifestRef.current, null);
         if (!c && r.items.length) return pick(manifestRef.current, null);
@@ -170,7 +171,7 @@ function pinnedItem(manifest) {
 }
 /** Próximo item: continua a sequência se a faixa é a mesma; recomeça se mudou. */
 function pick(manifest, cur) {
-  const r = resolveNow(manifest, new Date());
+  const r = resolveHere(manifest, new Date());
   if (!r.items.length) return null;
   let i = 0;
   if (cur && cur.slotId === r.slotId) {
@@ -180,7 +181,7 @@ function pick(manifest, cur) {
   return { item: r.items[i], slotId: r.slotId, n: ++counter };
 }
 function peek(manifest, cur) {
-  const r = resolveNow(manifest, new Date());
+  const r = resolveHere(manifest, new Date());
   if (!r.items.length) return null;
   const at = r.items.findIndex((it) => it.key === cur.item.key);
   return r.items[(at + 1) % r.items.length];

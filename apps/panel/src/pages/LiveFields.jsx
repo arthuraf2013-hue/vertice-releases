@@ -1,43 +1,11 @@
-// Campos do editor dos apps do lote 1: roleta, sorteio, placar, meta, ônibus, voos, igreja,
+// Campos do editor dos apps do lote 1: roleta, sorteio, placar, meta, ônibus, igreja,
 // refeitório, encomendas e visitantes.
-import { useState } from 'react';
 import { parsePrizes, parseBusLines, nextDepartures, parseVerses, parseCanteen, sheetCsvUrl, cellRef, WEEK_KEYS, parseKiosk } from '@vertice/shared';
-import { Input, Select, Toggle, Segmented, Button } from '../ui/kit.jsx';
+import { Input, Select, Toggle, Segmented } from '../ui/kit.jsx';
 import { PhotoField } from './MoreFields.jsx';
-import { api } from '../data/api.js';
-import { useSession } from '../session.jsx';
 
 /** Foto da biblioteca guardada noutro campo (moldura, mapa). */
 const PhotoAs = ({ c, set, field, ...rest }) => <PhotoField c={{ imageMediaId: c[field] || '' }} set={(p) => set({ [field]: p.imageMediaId })} {...rest} />;
-
-function PlaceSearch({ c, set }) {
-  const { companyId } = useSession();
-  const [q, setQ] = useState(c.placeName || '');
-  const [st, setSt] = useState({ busy: false, list: null, err: '' });
-  const search = async () => {
-    setSt({ busy: true, list: null, err: '' });
-    try { setSt({ busy: false, list: (await api.reviewsSearch(companyId, q)).places || [], err: '' }); } catch (e) { setSt({ busy: false, list: null, err: e.message }); }
-  };
-  return (
-    <div className="vx-field">
-      <div className="vx-form-row">
-        <Input label="Sua empresa no Google" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome e bairro, ex.: Padaria Boa Massa Boa Viagem" />
-        <Button onClick={search} loading={st.busy} icon="search" disabled={q.trim().length < 3}>Procurar</Button>
-      </div>
-      {st.err && <span className="vx-help vx-warn-text">{st.err}</span>}
-      {st.list && (st.list.length ? (
-        <div className="vx-place-list">
-          {st.list.map((p) => (
-            <button type="button" key={p.id} className={c.placeId === p.id ? 'is-on' : ''} onClick={() => { set({ placeId: p.id, placeName: p.name }); setSt({ ...st, list: null }); setQ(p.name); }}>
-              <b>{p.name}</b><span>{p.address}</span>{p.rating ? <small>★ {p.rating} · {p.total} avaliações</small> : null}
-            </button>
-          ))}
-        </div>
-      ) : <span className="vx-help">Nada encontrado. Tente com o bairro ou a cidade.</span>)}
-      {c.placeId && !st.list && <span className="vx-help">Escolhido: <b>{c.placeName || c.placeId}</b></span>}
-    </div>
-  );
-}
 
 const Area = ({ label, value, onChange, rows = 5, placeholder, help, max = 4000 }) => (
   <label className="vx-field">
@@ -132,17 +100,6 @@ export function LiveAppFields({ kind, c, set }) {
         </>
       );
     }
-    case 'flights':
-      return (
-        <>
-          <div className="vx-form-row">
-            <Input label="Aeroporto (código IATA)" value={c.airport} maxLength={3} onChange={(e) => set({ airport: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') })} help="Ex.: REC (Recife), GRU, BSB, SSA." />
-            <Segmented label="Mostrar" value={c.direction} onChange={(direction) => set({ direction })} options={[{ value: 'departures', label: 'Partidas' }, { value: 'arrivals', label: 'Chegadas' }]} />
-          </div>
-          <Input label="Título (opcional)" value={c.title} maxLength={40} onChange={(e) => set({ title: e.target.value })} />
-          <p className="vx-help">Os dados vêm do AeroDataBox pelo servidor do Vértice (atualiza a cada 5 minutos). Precisa da chave AERODATABOX_KEY no servidor.</p>
-        </>
-      );
     case 'church': {
       const v = parseVerses(c.verses);
       return (
@@ -220,18 +177,6 @@ export function LiveAppFields({ kind, c, set }) {
           <Toggle label="Promoção aberta" checked={c.open !== false} onChange={(open) => set({ open })} />
         </>
       );
-    case 'reviews':
-      return (
-        <>
-          <Input label="Título" value={c.title} maxLength={60} onChange={(e) => set({ title: e.target.value })} />
-          <PlaceSearch c={c} set={set} />
-          <div className="vx-form-row">
-            <Select label="Mostrar avaliações a partir de" value={String(c.minStars)} onChange={(e) => set({ minStars: Number(e.target.value) })} options={[3, 4, 5].map((n) => ({ value: String(n), label: `${n} estrelas` }))} />
-            <Select label="Trocar a cada" value={String(c.everySec)} onChange={(e) => set({ everySec: Number(e.target.value) })} options={[8, 10, 15, 20].map((n) => ({ value: String(n), label: `${n} segundos` }))} />
-          </div>
-          <p className="vx-help">O Google mostra as 5 avaliações mais relevantes. O nome de quem avaliou aparece abreviado. Precisa da chave GOOGLE_PLACES_KEY no servidor.</p>
-        </>
-      );
     case 'kiosk': {
       const secs = parseKiosk(c.sections);
       return (
@@ -268,11 +213,9 @@ export function validateLiveApp(kind, c) {
   if (kind === 'goal' && !(Number(c.target) > 0)) return 'Escreva a meta.';
   if (kind === 'goal' && c.source === 'sheet' && (!sheetCsvUrl(c.sheetUrl) || !cellRef(c.cell))) return 'Cole o link da planilha publicada e a célula (ex.: B2).';
   if (kind === 'bus' && !parseBusLines(c.list).length) return 'Escreva pelo menos uma linha com horários.';
-  if (kind === 'flights' && !/^[A-Z]{3}$/.test(c.airport || '')) return 'Escreva o código do aeroporto (3 letras, ex.: REC).';
   if (kind === 'church' && !parseVerses(c.verses).length && !String(c.notices || '').trim() && !c.pixKey) return 'Escreva versículos, avisos ou a chave Pix.';
   if (kind === 'canteen' && !Object.keys(parseCanteen(c.list)).length) return 'Escreva o cardápio de pelo menos um dia (ex.: seg: Arroz, feijão).';
   if (kind === 'coupon' && String(c.offer || '').trim().length < 3) return 'Escreva a oferta do cupom.';
-  if (kind === 'reviews' && !c.placeId) return 'Procure e escolha a sua empresa no Google.';
   if (kind === 'kiosk' && !parseKiosk(c.sections).length) return 'Escreva o catálogo: pelo menos um item.';
   if (kind === 'pulse' && String(c.question || '').trim().length < 5) return 'Escreva a pergunta.';
   return null;

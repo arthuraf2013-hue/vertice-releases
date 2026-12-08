@@ -52,7 +52,7 @@ const KIND_ART = {
   qr: 'qr', price: 'tag', studio: 'sparkle', tribute: 'heart', safety: 'shield', highlight: 'star',
   fitness: 'dumbbell', classes: 'dumbbell', queue: 'ticket', room: 'door', drive: 'folder', sheet: 'table',
   horoscope: 'moon', cinema: 'film', notices: 'bell', quote: 'chat', ticker: 'news',
-  wheel: 'star', raffle: 'sparkle', scoreboard: 'trophy', goal: 'chart', bus: 'globe', flights: 'globe', church: 'heart', canteen: 'calendar', parcels: 'bell', visitors: 'star', coupon: 'tag', reviews: 'star', kiosk: 'sparkle', pulse: 'poll',
+  wheel: 'star', raffle: 'sparkle', scoreboard: 'trophy', goal: 'chart', bus: 'globe', church: 'heart', canteen: 'calendar', parcels: 'bell', visitors: 'star', coupon: 'tag', kiosk: 'sparkle', pulse: 'poll',
 };
 
 export const artOf = (kind) => ART[kind] || ART[KIND_ART[kind]] || ART.sparkle;

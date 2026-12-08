@@ -3,11 +3,12 @@
 // reservas do mapa) e guarda o resumo de cada tela em companies/{c}/densidadeTelas/{id}.
 import { useEffect, useMemo, useState } from 'react';
 import {
-  DENSITY_KINDS, densityGrid, tilesFor, unionBbox, screenPlace, screenSummary, vehicleDay, cellIndex, densityLevel, trackKm,
+  DENSITY_KINDS, densityGrid, tilesFor, unionBbox, screenPlace, screenSummary, vehicleDay, cellIndex, densityLevel, trackKm, peakHoursOf,
 } from '@vertice/shared';
+import { rebuildManifests } from '../data/manifests.js';
 import { api } from '../data/api.js';
 import { useCol } from '../data/hooks.js';
-import { Button, Card, Table, Segmented } from '../ui/kit.jsx';
+import { Button, Card, Table, Segmented, useToast } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { downloadCsv } from '../ui/download.js';
 import { medirBlocos } from './densidadeFonte.js';
@@ -58,6 +59,38 @@ function guardar(base, saved, id, data) {
   const fresh = old?.at && Date.now() - (typeof old.at === 'number' ? old.at : old.at?.toMillis?.() || 0) < 6 * 3600_000;
   if (same && fresh) return;
   api.set(`${base}/densidadeTelas/${id}`, { ...data, at: api.NOW }).catch(() => {});
+}
+
+/* ---------- Horário de pico da tela (programação por densidade) ---------- */
+
+/** Grava as 4 horas de mais movimento na tela: as mídias "mais vezes no pico" e o gatilho de pico usam. */
+function PicoDaTela({ base, cid, screen, hourly }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!screen) return null;
+  const sug = peakHoursOf(hourly, 4);
+  const atual = screen.peakHours || [];
+  const igual = atual.length === sug.length && atual.every((h, i) => h === sug[i]);
+  const salvar = async (horas) => {
+    setBusy(true);
+    try {
+      await api.update(`${base}/screens/${screen.id}`, { peakHours: horas, updatedAt: api.NOW });
+      await rebuildManifests(cid, [screen.id]);
+      toast(horas.length ? `Pico de ${screen.name}: ${horas.map(hh).join(', ')}. As mídias marcadas passam mais vezes nessas horas.` : 'Horário de pico tirado desta tela.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="vx-sd-pico">
+      <div>
+        <b><Icon name="bolt" /> Programação pelo movimento</b>
+        <small>{atual.length ? `Pico em uso: ${atual.map(hh).join(', ')}` : 'Sem horário de pico definido nesta tela.'}{!igual && sug.length ? ` · Sugerido: ${sug.map(hh).join(', ')}` : ''}</small>
+      </div>
+      {!igual && sug.length > 0 && <Button size="sm" variant="primary" icon="check" loading={busy} onClick={() => salvar(sug)}>Usar como horário de pico</Button>}
+      {igual && atual.length > 0 && <Button size="sm" variant="ghost" loading={busy} onClick={() => salvar([])}>Tirar</Button>}
+    </div>
+  );
 }
 
 /* ---------- Telas fixas ---------- */
@@ -143,6 +176,7 @@ function TelasFixas({ base, cid, cfg, screens, units, hora, setHora, dia, setDia
               ))}
             </ol>
             <p className="vx-help">Pessoas que passam a até {cfg.radiusM} m da tela ({SOURCE[cur.place.source]}). O raio muda em Configurar.</p>
+            <PicoDaTela base={base} cid={cid} screen={(screens || []).find((x) => x.id === cur.id)} hourly={cur.r.hourly.util} />
           </Card>
         </div>
       )}

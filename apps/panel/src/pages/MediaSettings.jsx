@@ -4,6 +4,7 @@ import { CompositePreview } from '../ui/PieceImage.jsx';
 import { MediaQr } from '@vertice/shared/apps';
 import { Modal, Button, Input, Select, Toggle, Field, PillGroup, Segmented } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
+import { TriggerFields, triggersInitial, triggersProblem, triggersPatch } from './Gatilhos.jsx';
 
 const WEEK = [['1', 'Seg'], ['2', 'Ter'], ['3', 'Qua'], ['4', 'Qui'], ['5', 'Sex'], ['6', 'Sáb'], ['0', 'Dom']];
 
@@ -48,6 +49,8 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
     qrSize: single?.qr?.size || 'm',
     // Arte feita para várias TVs (só numa mídia por vez).
     ...compositeInitial(single),
+    // Gatilhos (clima, planilha, área do veículo, pico) e "mais vezes no pico".
+    ...triggersInitial(single),
   }), [items]); // eslint-disable-line react-hooks/exhaustive-deps
   const [f, setF] = useState(initial);
   const [applyToPlaylists, setApplyToPlaylists] = useState(true);
@@ -58,12 +61,13 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
   const DP = ['dpOn', 'dpDays', 'dpStart', 'dpEnd'];
   const QR = ['qrOn', 'qrKind', 'qrTarget', 'qrMessage', 'qrLabel', 'qrPos', 'qrSize'];
   const COMP = ['compOn', 'compCols', 'compRows', 'compGaps'];
+  const GAT = ['when', 'whenMode', 'boost'];
   const changedAny = (keys) => keys.some((k) => JSON.stringify(f[k]) !== JSON.stringify(initial[k]));
   const canComp = single && (single.type === 'image' || single.type === 'video');
   const compParts = normalizeComposite(single?.composite)?.parts || null;
   const compDraft = f.compOn ? normalizeComposite({ cols: f.compCols, rows: f.compRows, gaps: f.compGaps, ...(compParts ? { parts: compParts } : {}) }) : null;
   const guess = canComp ? detectComposite(single) : null;
-  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId', 'notes'].some(changed) || (single && (changedAny(DP) || changedAny(QR) || changedAny(COMP)));
+  const dirty = ['name', 'duration', 'fit', 'muted', 'validFrom', 'validTo', 'advertiserId', 'notes'].some(changed) || (single && (changedAny(DP) || changedAny(QR) || changedAny(COMP) || changedAny(GAT)));
   const qrDraft = { enabled: f.qrOn, kind: f.qrKind, target: f.qrTarget, message: f.qrMessage, label: f.qrLabel, position: f.qrPos, size: f.qrSize };
   const qrOk = !f.qrOn || !!normalizeMediaQr(qrDraft);
 
@@ -75,6 +79,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
     }
     if (single && f.dpOn && (!f.dpDays.length || f.dpStart === f.dpEnd)) { setErr('Escolha os dias e um horário de início diferente do fim.'); return; }
     if (single && f.compOn && !compDraft) { setErr(compParts ? `Esta arte tem ${compParts.length} arquivos: colunas × linhas precisa dar ${compParts.length}.` : 'Escolha pelo menos 2 telas (até 16).'); return; }
+    if (single && triggersProblem(f)) { setErr(triggersProblem(f)); return; }
     if (single && !qrOk) { setErr(f.qrKind === 'whatsapp' ? 'WhatsApp do QR: use DDD + número.' : 'Link do QR inválido.'); return; }
     const dur = f.duration === '' ? null : Number(f.duration);
     if (changed('duration') && dur !== null && (!Number.isFinite(dur) || dur < 2 || dur > 600)) {
@@ -92,6 +97,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
       if (changed('advertiserId')) p.advertiserId = f.advertiserId || null;
       if (single && changed('notes')) p.notes = f.notes.trim().slice(0, 500) || null;
       if (single && changedAny(DP)) p.daypart = f.dpOn ? normalizeDaypart({ days: f.dpDays.map(Number), start: f.dpStart, end: f.dpEnd }) : null;
+      if (single && changedAny(GAT)) Object.assign(p, triggersPatch(f));
       if (single && changedAny(QR)) p.qr = { ...(single.qr || {}), ...qrDraft };
       if (canComp && changedAny(COMP)) { p.composite = compDraft; p.compositeChecked = true; }
       return p;
@@ -183,6 +189,7 @@ export function MediaSettings({ items, onClose, onSave, readOnly, advertisers = 
               )}
             </div>
           )}
+          {single && <TriggerFields f={f} set={set} />}
           {single && (
             <div className="vx-mset-block">
               <Toggle label="QR na tela (rastreável)" help="A TV desenha um QR por cima da mídia. Cada leitura conta, por tela e por horário, em Relatórios › Leituras de QR." checked={f.qrOn} onChange={(v) => set({ qrOn: v })} />

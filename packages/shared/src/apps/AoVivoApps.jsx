@@ -200,31 +200,6 @@ export function BusView({ c, now, portrait }) {
   );
 }
 
-/* ---------------- Voos ---------------- */
-
-export function FlightsView({ c, d, status, portrait }) {
-  const list = (d?.flights || []).slice(0, Number(c.show) || 8);
-  const arr = c.direction === 'arrivals';
-  if (!d && status) return <Waiting title={c.title || (arr ? 'Chegadas' : 'Partidas')} status={status} hint={d?.error || 'Sem dados dos voos agora.'} />;
-  return (
-    <div className="vxa-dx">
-      <header className="vxa-dx-head"><div><div className="vxa-over">Aeroporto {String(c.airport || '').toUpperCase()}</div><div className="vxa-dx-title">{c.title || (arr ? 'Chegadas' : 'Partidas')}</div></div></header>
-      {list.length ? (
-        <ul className={`vxl-board vxl-flights ${portrait ? 'is-v' : ''}`}>
-          {list.map((f, i) => (
-            <li key={i}>
-              <span className="vxl-board-time">{f.time}{f.sched && f.sched !== f.time ? <s>{f.sched}</s> : null}</span>
-              <span className="vxl-board-dest">{f.city}{f.code ? <small> {f.code}</small> : null}</span>
-              <b className="vxl-board-line">{f.number}</b>
-              <span className={`vxl-board-in vxl-st-${/cancel/i.test(f.status) ? 'bad' : /atras|embarc/i.test(f.status) ? 'warn' : 'ok'}`}>{f.status}{f.gate ? ` · portão ${f.gate}` : ''}</span>
-            </li>
-          ))}
-        </ul>
-      ) : <div className="vxa-center"><div className="vxa-dx-wait vxa-muted">Nenhum voo nas próximas horas.</div></div>}
-    </div>
-  );
-}
-
 /* ---------------- Igreja ---------------- */
 
 export function ChurchView({ c, now, portrait }) {

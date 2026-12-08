@@ -48,3 +48,5 @@ export * from './musicvote.js';
 export * from './appstyle.js';
 export * from './aovivo.js';
 export * from './publico.js';
+export * from './inteligencia.js';
+export * from './recorte.js';

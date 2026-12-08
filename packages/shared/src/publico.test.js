@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   normalizePhone, ticketStatus, ticketNotices, normalizeCampaign, canIssue, couponState, abTest, normalCdf,
-  parseReviews, reviewerName, coverRect, parseKiosk, kioskSearch, pulseScore,
+  coverRect, parseKiosk, kioskSearch, pulseScore,
 } from './publico.js';
 
 describe('fila virtual', () => {
@@ -49,17 +49,7 @@ describe('cupons e A/B', () => {
   });
 });
 
-describe('avaliações, moldura, totem e opinião', () => {
-  it('avaliações do Places API', () => {
-    const r = parseReviews({ displayName: { text: 'Padaria' }, rating: 4.7, userRatingCount: 312, reviews: [
-      { rating: 5, originalText: { text: 'Pão ótimo' }, authorAttribution: { displayName: 'Ana Souza' } },
-      { rating: 2, originalText: { text: 'Demorou' } },
-      { rating: 4, text: { text: '' } },
-    ] }, 4);
-    expect(r).toMatchObject({ name: 'Padaria', rating: 4.7, total: 312 });
-    expect(r.reviews).toHaveLength(1);
-    expect(reviewerName('Ana Souza')).toBe('Ana S.');
-  });
+describe('moldura, totem e opinião', () => {
   it('foto cobre a moldura', () => {
     expect(coverRect(4000, 3000, 1080, 1080)).toEqual({ x: -180, y: 0, w: 1440, h: 1080 });
   });

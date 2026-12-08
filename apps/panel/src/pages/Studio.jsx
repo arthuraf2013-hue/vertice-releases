@@ -14,8 +14,14 @@ import {
 } from '../ui/kit.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { AppPreview } from './Apps.jsx';
+import { CampaignModal, PhotoOfferModal, LangFields } from './StudioIA.jsx';
 
 const TEMPLATES = Object.entries(STUDIO_TEMPLATES);
+/** Idiomas e foto recortada. */
+const extrasOf = (c) => ({
+  langs: (c.langs || []).filter((l) => c.i18n?.[l]).length ? c.langs : [], i18n: c.i18n || {}, langSec: c.langSec || 15,
+  imageCutout: !!c.imageCutout,
+});
 const isPiece = (m) => m.type === 'app' && m.app?.kind === 'studio';
 
 /** Miniatura ao vivo de uma peça (o mesmo desenho da TV). */
@@ -42,6 +48,7 @@ export function Studio() {
   const playlists = useCol(`${base}/playlists`);
   const mediaById = useById(media);
   const [edit, setEdit] = useState(null);
+  const [ia, setIa] = useState(''); // 'campanha' | 'foto'
 
   const usage = useMemo(() => {
     const m = new Map();
@@ -79,7 +86,7 @@ export function Studio() {
   const start = (template, from) => {
     if (from) {
       const c = from.app.config || {};
-      return setEdit({ id: from.id, name: from.name, seconds: from.defaultDurationSec || '', template: c.template, theme: c.theme || 'brand', colors: c.colors || null, imageMediaId: c.imageMediaId || '', fields: studioFields(c.template, c.fields) });
+      return setEdit({ id: from.id, name: from.name, seconds: from.defaultDurationSec || '', template: c.template, theme: c.theme || 'brand', colors: c.colors || null, imageMediaId: c.imageMediaId || '', fields: studioFields(c.template, c.fields), ...extrasOf(c) });
     }
     setEdit({ name: STUDIO_TEMPLATES[template].label, seconds: '', template, theme: 'brand', colors: null, imageMediaId: '', fields: studioFields(template, {}) });
   };
@@ -88,7 +95,7 @@ export function Studio() {
     const data = {
       type: 'app',
       name: e.name.trim() || STUDIO_TEMPLATES[e.template].label,
-      app: { kind: 'studio', config: { template: e.template, theme: e.theme, colors: e.colors || null, imageMediaId: e.imageMediaId || '', fields: e.fields } },
+      app: { kind: 'studio', config: { template: e.template, theme: e.theme, colors: e.colors || null, imageMediaId: e.imageMediaId || '', fields: e.fields, ...extrasOf(e) } },
       defaultDurationSec: Number(e.seconds) || null,
       updatedAt: api.NOW,
       ...(e.profile ? { fromProfile: e.profile } : {}),
@@ -126,6 +133,17 @@ export function Studio() {
   return (
     <div className="vx-page">
       <PageHeader overline="CONTEÚDO" title="Estúdio" subtitle="Monte peças a partir de modelos. A TV desenha ao vivo: mudou o preço, mudou na tela." />
+
+      {can('editor') && (
+        <div className="vx-studio-ia">
+          <button type="button" className="vx-studio-ia-btn" onClick={() => setIa('campanha')}>
+            <Icon name="sparkles" /><div><b>Campanha com IA</b><span>Objetivo e produtos → peças, playlist e grade prontas.</span></div>
+          </button>
+          <button type="button" className="vx-studio-ia-btn" onClick={() => setIa('foto')}>
+            <Icon name="image" /><div><b>Foto do produto vira oferta</b><span>Tira o fundo, escreve o texto e põe o preço.</span></div>
+          </button>
+        </div>
+      )}
 
       <Card title={`Modelos para ${businessProfile(ramo).label.toLowerCase()}`} icon="sparkles"
         actions={(
@@ -190,6 +208,16 @@ export function Studio() {
 
       {where && <MediaWhere mediaIds={where} onClose={() => setWhere(null)} title="Onde as peças passam" />}
       {edit && <PieceEditor value={edit} onChange={setEdit} images={images} imgUrl={imgUrl} onClose={() => setEdit(null)} onSave={save} />}
+      {ia === 'campanha' && (
+        <CampaignModal onClose={() => setIa('')} onCreated={(r) => { setIa(''); toast(`Campanha "${r.name}" criada: ${r.pieces} peças, uma playlist e uma grade em rascunho. Confira e publique em Grades.`); }} />
+      )}
+      {ia === 'foto' && (
+        <PhotoOfferModal onClose={() => setIa('')} onReady={(r) => {
+          setIa('');
+          if (r.note) toast(r.note, 'offline');
+          setEdit({ name: r.fields.product || 'Oferta', seconds: '', template: 'offer', theme: 'brand', colors: null, imageMediaId: r.imageMediaId, imageUrl: r.imageUrl, fields: studioFields('offer', r.fields), ...extrasOf({ imageCutout: r.cutout }) });
+        }} />
+      )}
       {confirmDialog}
     </div>
   );
@@ -203,7 +231,8 @@ function PieceEditor({ value, onChange, images, imgUrl, onClose, onSave }) {
   const setField = (k, v) => onChange({ ...value, fields: { ...value.fields, [k]: v } });
   const base = appTheme(value.theme);
   const colors = value.colors || null;
-  const config = { template: value.template, theme: value.theme, colors, imageMediaId: value.imageMediaId, fields: value.fields };
+  const config = { template: value.template, theme: value.theme, colors, imageMediaId: value.imageMediaId, fields: value.fields, ...extrasOf(value) };
+  const photo = imgUrl(value.imageMediaId) || value.imageUrl || null;
   const submit = async () => { setBusy(true); try { await onSave(value); } finally { setBusy(false); } };
 
   return (
@@ -241,13 +270,15 @@ function PieceEditor({ value, onChange, images, imgUrl, onClose, onSave }) {
             <div className="vx-field">
               <span className="vx-label">Foto</span>
               <div className="vx-studio-photo">
-                {value.imageMediaId && imgUrl(value.imageMediaId) ? <img src={imgUrl(value.imageMediaId)} alt="" /> : <span className="vx-faint">Sem foto</span>}
+                {value.imageMediaId && photo ? <img src={photo} alt="" /> : <span className="vx-faint">Sem foto</span>}
                 <Button size="sm" icon="image" onClick={() => setPicking(true)}>{value.imageMediaId ? 'Trocar' : 'Escolher da biblioteca'}</Button>
                 {value.imageMediaId && <Button size="sm" variant="ghost" onClick={() => set({ imageMediaId: '' })}>Tirar</Button>}
               </div>
               <span className="vx-help">A foto vem de Mídias e é baixada pela TV junto com a peça (funciona sem internet).</span>
+              {value.imageMediaId && <Toggle label="Foto recortada (sem fundo)" help="Mostra o produto inteiro, sem cortar, sobre as cores da peça." checked={!!value.imageCutout} onChange={(imageCutout) => set({ imageCutout })} />}
             </div>
           )}
+          <LangFields value={value} onChange={set} />
 
           <div className="vx-form-row">
             <Select label="Cores" value={value.theme} onChange={(e) => set({ theme: e.target.value })} options={Object.entries(APP_THEMES).map(([k, t]) => ({ value: k, label: t.label }))} />
@@ -264,7 +295,7 @@ function PieceEditor({ value, onChange, images, imgUrl, onClose, onSave }) {
             </div>
           )}
         </div>
-        <AppPreview app={{ kind: 'studio', config }} imageSrc={imgUrl(value.imageMediaId)} />
+        <AppPreview app={{ kind: 'studio', config }} imageSrc={photo} />
       </div>
       {picking && (
         <Modal open onClose={() => setPicking(false)} width={860} icon="image" title="Escolher foto" subtitle="Imagens enviadas em Mídias.">

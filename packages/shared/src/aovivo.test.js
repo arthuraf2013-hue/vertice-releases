@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parsePrizes, pickPrize, wheelStopAngle, couponCode, wheelPublic, raffleNames, drawWinner, scoreClock, mmss,
-  cellRef, parseAmount, goalProgress, formatAmount, parseBusLines, nextDepartures, parseFlights, flightStatus,
+  cellRef, parseAmount, goalProgress, formatAmount, parseBusLines, nextDepartures,
   parseVerses, verseOfDay, parseCanteen, parcelsOnScreen, shortName, normalizeParcel, recentVisitors, normalizeVisitor, dayKey,
 } from './aovivo.js';
 
@@ -73,19 +73,6 @@ describe('ônibus', () => {
     expect(nextDepartures(lines, sexNoite)).toEqual([]);
     const sexMadrugada = new Date(2026, 11, 12, 4, 0); // sábado 4h
     expect(nextDepartures(lines, sexMadrugada)[0]).toMatchObject({ time: '08:00', inMin: 240 });
-  });
-});
-
-describe('voos', () => {
-  it('converte o AeroDataBox', () => {
-    const j = { departures: [
-      { number: 'G3 1234', airline: { name: 'GOL' }, status: 'Boarding', departure: { scheduledTime: { local: '2026-12-08 14:30-03:00' }, gate: '5' }, arrival: { airport: { iata: 'GRU', municipalityName: 'São Paulo' } } },
-      { number: 'AD 4000', airline: { name: 'Azul' }, status: 'Expected', departure: { scheduledTime: { local: '2026-12-08 13:10-03:00' }, revisedTime: { local: '2026-12-08 13:40-03:00' } }, arrival: { airport: { iata: 'VCP', name: 'Viracopos' } } },
-    ] };
-    const f = parseFlights(j, 'departures');
-    expect(f[0]).toMatchObject({ number: 'AD 4000', time: '13:40', sched: '13:10', city: 'Viracopos', status: 'Previsto' });
-    expect(f[1]).toMatchObject({ city: 'São Paulo', code: 'GRU', gate: '5', status: 'Embarcando' });
-    expect(flightStatus('Canceled')).toBe('Cancelado');
   });
 });
 
