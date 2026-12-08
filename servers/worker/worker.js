@@ -29,6 +29,7 @@ import { inQuiet, screenTransitions, offlineMessage, billingNotices, zonedDate, 
 import { startMcp } from './mcp.js';
 import { sendWhatsApp as sendWhatsAppTo } from './whatsapp.js';
 import { startVeraWhatsapp } from './vera-whatsapp.js';
+import { startPublico } from './publico.js';
 import { healthIssue, healthText, hoursFor, isOpen, normalizeHealthSettings, HEALTH_KINDS, isAway } from '@vertice/shared';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -263,6 +264,8 @@ if (ONCE) {
   safe('financeiro-escuta', () => finance.watch());
   // Assistente de IA pelo ChatGPT/Claude (o Caddy repassa /v1/mcp).
   if (process.env.MCP_DISABLED !== '1') startMcp({ db, FieldValue, log });
+  // Serviços do público (roleta, cupons…) e integrações: o Caddy repassa /v1/x.
+  if (process.env.PUBLICO_DISABLED !== '1') startPublico({ db, auth: getAuth(), FieldValue, Timestamp, log });
   // Vera no WhatsApp (o Caddy repassa /v1/whatsapp): liga quando há provedor e chave da IA.
   if (process.env.VERA_WA_DISABLED !== '1') startVeraWhatsapp({ db, FieldValue, log });
   log(`Serviço de alertas no ar. Fuso ${TZ}. E-mail: ${mailer ? 'ligado' : 'desligado'}. WhatsApp: ${process.env.WHATSAPP_PROVIDER || 'desligado'}.`);

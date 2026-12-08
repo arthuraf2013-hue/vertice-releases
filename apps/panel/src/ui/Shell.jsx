@@ -19,7 +19,7 @@ import { Notifications } from './Notifications.jsx';
 // Itens com "app": só aparecem se a empresa tiver esse aplicativo configurado.
 const NAV = [
   ['PAINEL', [['/', 'dashboard', 'Dashboard']]],
-  ['OPERAÇÃO', [['/telas', 'screen', 'Telas'], ['/monitoramento', 'pulse', 'Monitoramento'], ['/mapa', 'map', 'Mapa de telas'], ['/capturas', 'camera', 'Capturas'], ['/tarefas', 'calendar', 'Tarefas agendadas'], ['/alerta', 'siren', 'Emergência'], ['/senhas', 'bell', 'Chamar senha', 'queue'], ['/cronometro', 'hourglass', 'Cronômetro', 'timer']]],
+  ['OPERAÇÃO', [['/telas', 'screen', 'Telas'], ['/monitoramento', 'pulse', 'Monitoramento'], ['/mapa', 'map', 'Mapa de telas'], ['/capturas', 'camera', 'Capturas'], ['/tarefas', 'calendar', 'Tarefas agendadas'], ['/alerta', 'siren', 'Emergência'], ['/senhas', 'bell', 'Chamar senha', 'queue'], ['/cronometro', 'hourglass', 'Cronômetro', 'timer'], ['/aovivo', 'bolt', 'Ao vivo', 'aovivo']]],
   ['CONTEÚDO', [['/midias', 'image', 'Mídias'], ['/aplicativos', 'apps', 'Aplicativos'], ['/estudio', 'palette', 'Estúdio'], ['/biblioteca', 'library', 'Biblioteca'], ['/playlists', 'playlist', 'Playlists'], ['/programacao', 'calendar', 'Programação'], ['/sobreposicao', 'layers', 'Sobreposição'], ['/comentarios', 'message', 'Interação'], ['/price', 'tag', 'Price'], ['/videowall', 'wall', 'Video wall']]],
   ['COMERCIAL', [['/anunciantes', 'megaphone', 'Anunciantes'], ['/crm', 'funnel', 'CRM'], ['/calculadora', 'calculator', 'Calculadora'], ['/midia-indoor', 'building', 'Mídia indoor'], ['/audiencia', 'users', 'Audiência'], ['/relatorios', 'chart', 'Relatórios'], ['/leituras-qr', 'qr', 'Leituras de QR']]],
   ['GESTÃO', [['/empresa', 'building', 'Empresa'], ['/energia', 'bolt', 'Energia das telas'], ['/loja', 'cart', 'Loja'], ['/indique', 'gift', 'Indique e ganhe'], ['/downloads', 'download', 'Downloads']]],
@@ -57,8 +57,9 @@ export function Shell() {
   const { isVetta, vettaRole, company, companyId, base, user, member } = useSession();
   useEffect(() => setAuditActor({ uid: user?.uid || null, name: member?.name || user?.name || user?.email || '', companyId }), [user?.uid, member?.name, companyId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Atalhos de operação (senha, cronômetro) só para quem tem o aplicativo.
-  const liveApps = useCol(base ? `${base}/media` : null, { where: [['app.kind', 'in', ['queue', 'timer']]] });
+  const liveApps = useCol(base ? `${base}/media` : null, { where: [['app.kind', 'in', ['queue', 'timer', 'scoreboard', 'raffle', 'goal', 'visitors', 'wheel', 'parcels']]] });
   const kinds = new Set((liveApps || []).map((m) => m.app?.kind));
+  if ([...kinds].some((k) => !['queue', 'timer'].includes(k))) kinds.add('aovivo');
   // Ordem das páginas dentro de cada grupo: alfabética (padrão) ou a ordem de configuração
   // (a sequência de uso: telas → mídias → playlists → programação…). Fica salva por pessoa.
   const ordemKey = `vx-menu-ordem:${user?.uid || ''}`;
@@ -76,7 +77,7 @@ export function Shell() {
   const [mode, setModeState] = useState(() => { try { return localStorage.getItem(modeKey); } catch { return null; } });
   const essential = !!segment && mode !== 'completo';
   const setMode = (m) => { setModeState(m); try { localStorage.setItem(modeKey, m); } catch { /* sem armazenamento */ } };
-  const keep = navEssentials(segment, [...(kinds.has('queue') ? ['/senhas'] : []), ...(kinds.has('timer') ? ['/cronometro'] : []), loc.pathname.replace(/\/$/, '') || '/']);
+  const keep = navEssentials(segment, [...(kinds.has('queue') ? ['/senhas'] : []), ...(kinds.has('timer') ? ['/cronometro'] : []), ...(kinds.has('aovivo') ? ['/aovivo'] : []), loc.pathname.replace(/\/$/, '') || '/']);
   const NAV_SHOWN = essential ? NAV_ON.map(([g, items]) => [g, items.filter(([to]) => keep.has(to))]).filter(([, items]) => items.length) : NAV_ON;
   const hiddenCount = NAV_ON.reduce((n, [, items]) => n + items.length, 0) - NAV_SHOWN.reduce((n, [, items]) => n + items.length, 0);
   const vettaNav = vettaRole === 'revenda' ? ['REVENDA', [['/vetta', 'building', 'Meus clientes']]] : VETTA_NAV;

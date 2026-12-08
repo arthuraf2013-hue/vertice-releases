@@ -46,3 +46,4 @@ export * from './academy.js';
 export * from './screenfiles.js';
 export * from './musicvote.js';
 export * from './appstyle.js';
+export * from './aovivo.js';

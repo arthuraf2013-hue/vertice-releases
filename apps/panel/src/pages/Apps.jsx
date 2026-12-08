@@ -7,7 +7,7 @@ import {
   APP_PRESETS, surveyLink, normalizeSurveyQuestions, parseM3u, companyProfile, businessProfile,
   liveQuestions, publicQuestions, quizLink, sampleLiveQuiz, liveImages,
   musicTracks, musicVoteLink, nextDuel,
-  fixFeedUrl,
+  fixFeedUrl, wheelPublic,
 } from '@vertice/shared';
 import { AppView } from '@vertice/shared/apps';
 import { useSession } from '../session.jsx';
@@ -24,6 +24,7 @@ import { AppStyleFields } from './AppStyle.jsx';
 import { NewsFields } from './NewsFields.jsx';
 import { NewAppFields, validateNewApp, useSourcePreview, CityField, OPEN_METEO_KEY } from './AppFields.jsx';
 import { MoreAppFields, validateMoreApp, ClockExtra, YoutubeFields, SheetMode, usePhotoUrl } from './MoreFields.jsx';
+import { LiveAppFields, validateLiveApp } from './LiveFields.jsx';
 
 // Catálogo: os tipos de aplicativo e os atalhos prontos (portais, campeonatos, playlist, IPTV).
 const CATALOG = [
@@ -142,6 +143,8 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
     if (e.kind === 'poll') return savePoll(e, data);
     if (e.kind === 'livequiz') return saveLiveQuiz(e, data);
     if (e.kind === 'queue' || e.kind === 'timer') return saveLive(e, data);
+    if (['wheel', 'raffle', 'scoreboard', 'goal', 'visitors'].includes(e.kind)) return saveLiveDoc(e, data);
+    if (e.kind === 'flights') { e = { ...e, config: { ...e.config, server: api.mediaServerUrl || e.config.server || '' } }; data.app = { kind: e.kind, config: e.config }; }
     if (e.kind === 'survey') return saveSurvey(e, data);
     if (e.kind === 'spotify' && (e.config.vote || e.id)) return saveSpotify(e, data);
     if (e.id) {
@@ -341,6 +344,39 @@ export function Apps({ interaction = false, editId = null, onDone = null } = {})
     await api.batch(ops);
     if (usage.has(id)) await rebuildManifests(companyId);
     toast(e.id ? 'Aplicativo salvo.' : e.kind === 'queue' ? 'Fila criada. Coloque numa playlist e chame as senhas em Operação › Chamar senha.' : 'Cronômetro criado. Coloque numa playlist e comande em Operação › Cronômetro.');
+    setEdit(null);
+  };
+
+  /**
+   * Roleta, sorteio, placar, meta e recepção: a mídia e o documento ao vivo (mesmo id), com o link
+   * público no próprio app (a TV mostra o QR).
+   */
+  const saveLiveDoc = async (e, data) => {
+    const id = e.id || api.newId(`${base}/media`);
+    const site = siteBase().replace(/\/$/, '');
+    const cid = encodeURIComponent(companyId);
+    const c = e.config;
+    const spec = {
+      wheel: { col: 'wheels', key: 'wheelId', link: `${site}/roleta?e=${cid}&r=${id}`, doc: { ...wheelPublic(c, company?.name), theme: c.theme || 'night' } },
+      raffle: { col: 'raffles', key: 'raffleId', link: `${site}/sorteio?e=${cid}&s=${id}`, doc: { title: String(c.title || 'Sorteio').slice(0, 60), prize: String(c.prize || '').slice(0, 80), allowJoin: c.allowJoin !== false, companyName: company?.name || '' } },
+      scoreboard: { col: 'scoreboards', key: 'scoreId', doc: { title: c.title || '', teamA: c.teamA || 'Time A', teamB: c.teamB || 'Time B' } },
+      goal: { col: 'goals', key: 'goalId', doc: { title: c.title || '', target: Number(c.target) || 0 } },
+      visitors: { col: 'visitorDesks', key: 'deskId', link: `${site}/visita?e=${cid}&v=${id}`, doc: { title: c.title || 'Check-in', companyName: company?.name || '', hosts: String(c.hosts || '').split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean).slice(0, 40), open: true } },
+    }[e.kind];
+    const config = { ...c, [spec.key]: id, ...(spec.link ? { link: spec.link } : {}) };
+    const fresh = { scoreboard: { scoreA: 0, scoreB: 0, period: 1, running: false, startedAt: null, elapsedMs: 0 }, goal: { current: 0 }, raffle: { state: { phase: 'idle', winners: [] } } }[e.kind] || {};
+    const ops = [
+      e.id
+        ? { op: 'update', path: `${base}/media/${id}`, data: { ...data, app: { kind: e.kind, config } } }
+        : { op: 'set', path: `${base}/media/${id}`, data: { ...data, app: { kind: e.kind, config }, sizeBytes: 0, createdAt: api.NOW, createdBy: member?.name || '' } },
+      e.id
+        ? { op: 'set', merge: true, path: `${base}/${spec.col}/${id}`, data: { ...spec.doc, updatedAt: api.NOW } }
+        : { op: 'set', path: `${base}/${spec.col}/${id}`, data: { ...spec.doc, ...fresh, updatedAt: api.NOW } },
+    ];
+    await api.batch(ops);
+    if (usage.has(id)) await rebuildManifests(companyId);
+    const where = { wheel: 'Os cupons aparecem em Operação › Ao vivo › Cupons.', raffle: 'Sorteie em Operação › Ao vivo › Sorteio.', scoreboard: 'Comande o placar em Operação › Ao vivo › Placar.', goal: c.source === 'sheet' ? 'O valor vem da planilha.' : 'Atualize o valor em Operação › Ao vivo › Meta.', visitors: 'Imprima o QR e veja quem chegou em Operação › Ao vivo › Visitantes.' }[e.kind];
+    toast(e.id ? 'Aplicativo salvo.' : `Aplicativo criado. Coloque numa playlist. ${where}`);
     setEdit(null);
   };
 
@@ -595,6 +631,7 @@ function AppEditor({ value, onChange, onClose, onSave }) {
           )}
           <NewAppFields kind={value.kind} c={c} set={set} />
           <MoreAppFields kind={value.kind} c={c} set={set} />
+          <LiveAppFields kind={value.kind} c={c} set={set} />
           {!['youtube', 'web', 'html', 'powerbi', 'stream', 'cinema'].includes(value.kind) && <AppStyleFields kind={value.kind} c={c} set={set} />}
           {problem && <p className="vx-help vx-help-warn"><Icon name="alert" />{problem}</p>}
         </div>
@@ -606,7 +643,7 @@ function AppEditor({ value, onChange, onClose, onSave }) {
 
 function validate(v) {
   const c = v.config;
-  const fresh = validateNewApp(v.kind, c) || validateMoreApp(v.kind, c);
+  const fresh = validateNewApp(v.kind, c) || validateMoreApp(v.kind, c) || validateLiveApp(v.kind, c);
   if (fresh) return fresh;
   if (v.kind === 'weather' && (c.lat == null || c.lon == null)) return 'Escolha a cidade.';
   if (v.kind === 'rss' && !safeHttpUrl(c.url)) return 'Informe o endereço do feed (começando com https://).';

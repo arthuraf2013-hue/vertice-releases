@@ -15,6 +15,7 @@ import {
   YouTubeFrame,
 } from './MoreApps.jsx';
 import { NoticesView } from './Mural.jsx';
+import { WheelView, RaffleView, ScoreboardView, GoalView, BusView, FlightsView, ChurchView, CanteenView, ParcelsView, VisitorsView } from './AoVivoApps.jsx';
 import { compactOf, CompactView, fitText } from './Compact.jsx';
 import { artMask } from './Illustrations.jsx';
 import { normalizeStyle, styleColors, APP_FONTS } from '../appstyle.js';
@@ -108,6 +109,16 @@ export function AppView({ app, weather = null, feed = null, table = null, data =
           {app.kind === 'poll' && <PollView c={c} d={data} portrait={portrait} />}
           {app.kind === 'livequiz' && <LiveQuizView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'queue' && <QueueView c={c} d={data} portrait={portrait} />}
+          {app.kind === 'wheel' && <WheelView c={c} d={data} now={now} portrait={portrait} />}
+          {app.kind === 'raffle' && <RaffleView c={c} d={data} now={now} portrait={portrait} />}
+          {app.kind === 'scoreboard' && <ScoreboardView c={c} d={data} now={now} portrait={portrait} />}
+          {app.kind === 'goal' && <GoalView c={c} d={data} status={status} portrait={portrait} />}
+          {app.kind === 'bus' && <BusView c={c} now={now} portrait={portrait} />}
+          {app.kind === 'flights' && <FlightsView c={c} d={data} status={status} portrait={portrait} />}
+          {app.kind === 'church' && <ChurchView c={c} now={now} portrait={portrait} />}
+          {app.kind === 'canteen' && <CanteenView c={c} now={now} portrait={portrait} />}
+          {app.kind === 'parcels' && <ParcelsView c={c} d={data} now={now} portrait={portrait} />}
+          {app.kind === 'visitors' && <VisitorsView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'timer' && <TimerView c={c} d={data} now={now} portrait={portrait} />}
           {app.kind === 'drive' && <DriveView c={c} d={data} status={status} now={now} />}
           {app.kind === 'lottery' && <LotteryView c={c} d={data} status={status} now={now} portrait={portrait} />}

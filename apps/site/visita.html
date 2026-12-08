@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Check-in de visitantes</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+</head>
+<body class="cm">
+  <main class="cm-main" aria-live="polite">
+    <p class="cm-store" data-store>Carregando…</p>
+    <section class="cm-card" data-view="form" hidden>
+      <h1 class="cm-q" data-title>Check-in</h1>
+      <form class="cm-form" data-form>
+        <label class="cm-field"><span>Seu nome</span><input name="name" maxlength="50" autocomplete="name" required placeholder="Nome e sobrenome" /></label>
+        <label class="cm-field"><span>Empresa <em>(opcional)</em></span><input name="company" maxlength="50" autocomplete="organization" /></label>
+        <label class="cm-field"><span>Veio falar com</span><input name="host" maxlength="50" list="vs-hosts" placeholder="Nome da pessoa ou setor" /><datalist id="vs-hosts" data-hosts></datalist></label>
+        <p class="cm-error" data-error hidden></p>
+        <button class="cm-send" type="submit">Fazer check-in</button>
+        <p class="cm-legal">Seu nome aparece na TV da recepção por 2 minutos. <a href="/privacidade">Política de privacidade</a></p>
+      </form>
+    </section>
+    <section class="cm-card cm-done" data-view="done" hidden>
+      <h1>Check-in feito</h1>
+      <p data-done-text>Bem-vindo! Aguarde que já vamos te atender.</p>
+    </section>
+    <section class="cm-card cm-done" data-view="closed" hidden>
+      <h1 data-closed-title>Fechado agora</h1>
+      <p data-closed-text></p>
+    </section>
+  </main>
+  <footer class="cm-foot">Feito com o <a href="/">Vértice</a></footer>
+  <script type="module" src="/src/visita.js"></script>
+</body>
+</html>

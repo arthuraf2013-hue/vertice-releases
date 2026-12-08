@@ -375,6 +375,86 @@ service cloud.firestore {
               && request.resource.data.status in ['running', 'paused', 'stopped']);
       }
 
+      // Roleta da sorte: a página pública lê título e prêmios; quem gira é o serviço da Vetta (Admin
+      // SDK), que escolhe o prêmio, gera o cupom e grava "last" (a TV anima). A equipe só configura.
+      match /wheels/{wid} {
+        allow get: if true;
+        allow list: if isMember(cid);
+        allow create, update: if hasRole(cid, 'editor')
+          && request.resource.data.keys().hasOnly(['title', 'prizes', 'perDay', 'validDays', 'open', 'companyName', 'theme', 'last', 'updatedAt'])
+          && request.resource.data.prizes is list && request.resource.data.prizes.size() <= 12;
+        allow delete: if hasRole(cid, 'editor');
+        match /spins/{sid} {
+          allow read: if isMember(cid);
+        }
+      }
+      // Cupons (roleta, campanhas): criados pelo serviço; a equipe confere e dá baixa no caixa.
+      match /coupons/{code} {
+        allow read: if isMember(cid);
+        allow update: if isMember(cid) && changesOnly(['status', 'redeemedAt', 'redeemedBy'])
+          && request.resource.data.status in ['redeemed', 'active']
+          && request.resource.data.redeemedAt == request.time;
+        allow create, delete: if hasRole(cid, 'admin');
+      }
+      // Sorteio ao vivo: o público se inscreve com um nome (um por aparelho); quem apresenta sorteia.
+      match /raffles/{rid} {
+        allow get: if true;
+        allow list: if isMember(cid);
+        allow create: if hasRole(cid, 'editor');
+        allow update: if hasRole(cid, 'editor') || (isMember(cid) && changesOnly(['state', 'updatedAt']));
+        allow delete: if hasRole(cid, 'editor');
+        match /entries/{eid} {
+          allow read: if isMember(cid) || isAnyScreen(cid);
+          allow create: if signedIn() && eid == uid()
+            && request.resource.data.keys().hasOnly(['name', 'at'])
+            && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 40
+            && request.resource.data.at == request.time
+            && get(/databases/$(database)/documents/companies/$(cid)/raffles/$(rid)).data.get('allowJoin', true) == true
+            && licensed(cid);
+          allow delete: if isMember(cid);
+        }
+      }
+      // Placar e meta: a equipe muda pelo celular; a TV só lê.
+      match /scoreboards/{sid} {
+        allow read: if isMember(cid) || (isAnyScreen(cid) && licensed(cid));
+        allow create, delete: if hasRole(cid, 'editor');
+        allow update: if isMember(cid);
+      }
+      match /goals/{gid} {
+        allow read: if isMember(cid) || (isAnyScreen(cid) && licensed(cid));
+        allow create, delete: if hasRole(cid, 'editor');
+        allow update: if isMember(cid) && request.resource.data.get('current', 0) is number;
+      }
+      // Encomendas da portaria: qualquer pessoa da equipe (inclusive o porteiro, visualizador) registra.
+      match /parcels/{pid} {
+        allow read: if isMember(cid) || (isAnyScreen(cid) && licensed(cid));
+        allow create, update: if isMember(cid)
+          && request.resource.data.keys().hasOnly(['unit', 'name', 'carrier', 'note', 'status', 'at', 'pickedAt', 'by'])
+          && request.resource.data.unit is string && request.resource.data.unit.size() >= 1 && request.resource.data.unit.size() <= 20
+          && request.resource.data.status in ['waiting', 'picked'];
+        allow delete: if isMember(cid);
+      }
+      // Recepção: o ponto de check-in (público) e os visitantes do dia.
+      match /visitorDesks/{did} {
+        allow get: if true;
+        allow list: if isMember(cid);
+        allow write: if hasRole(cid, 'editor');
+      }
+      match /visitors/{vid} {
+        allow read: if isMember(cid) || (isAnyScreen(cid) && licensed(cid));
+        allow create: if signedIn()
+          && vid == request.resource.data.day + '_' + uid()
+          && request.resource.data.keys().hasOnly(['name', 'company', 'host', 'day', 'deskId', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 50
+          && request.resource.data.get('company', '') is string && request.resource.data.get('company', '').size() <= 50
+          && request.resource.data.get('host', '') is string && request.resource.data.get('host', '').size() <= 50
+          && request.resource.data.day is string && request.resource.data.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && request.resource.data.at == request.time
+          && get(/databases/$(database)/documents/companies/$(cid)/visitorDesks/$(request.resource.data.deskId)).data.get('open', true) == true
+          && licensed(cid);
+        allow delete: if isMember(cid);
+      }
+
       // Enquete: pergunta pública; um voto por aparelho e por rodada; o placar sobe 1 no mesmo lote.
       match /polls/{pid} {
         allow get: if true;
